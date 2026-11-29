@@ -138,14 +138,14 @@ Scenario 1, FNR 0.05, HMARL DSR (%), mean [95% CI]; in brackets the Random / Cri
 | 2 | gaps decided before the run | yes: decisions 1-25 before any run; 26 (machine) after 9 results, operational only | `DECISIONS.md` |
 | 3 | authors asked about every gap | **not yet**: the e-mail is drafted, to be sent by the user | `AUTHOR_CONTACT.md` |
 | 4 | exact sources and licence | yes (no code or data released; the paper's PDF SHA-256 recorded) | `SOURCES.md` |
-| 5 | variance: two machines identical, or 10+ seeds with CI | yes: 10 independent training seeds per configuration, 95% CI (t, 9 df), verdicts from the CI. Jobs ran on two machines (9 on the development PC, the rest on PC 2); no job was run on both, so cross-machine identity is not shown | `out/runs/` |
+| 5 | variance: two machines identical, or 10+ seeds with CI | yes: 10 independent training seeds per configuration, 95% CI (t, 9 df), verdicts from the CI. Jobs ran on two machines (9 on the development PC, the rest on PC 2) with different Python and torch versions (item 7); no job was run on both, so cross-machine identity is not shown. The only target mixing the two is T3.HiC (seeds 0-7 and 9 on the development PC, seed 8 on PC 2): all 10 values are 100 | `out/runs/` |
 | 6 | every target reported | yes | table above, `audit.py` |
-| 7 | environment recorded | partly: `run.py` writes no environment; recorded afterwards by `report_hawk.py env`: ENVIRONMENT_DESKTOP-Q1DMJ51.json | `out/ENVIRONMENT_*.json` |
+| 7 | environment recorded | partly: `run.py` writes no environment; recorded after the run by `report_hawk.py env` on each machine (so these are the versions at recording time): DESKTOP-JV86IM7: Python 3.13.15, torch 2.11.0+cu128, NumPy 2.5.4, Windows-11-10.0.26200-SP0, 24 logical CPUs; DESKTOP-Q1DMJ51: Python 3.12.4, torch 2.4.1+cpu, NumPy 2.3.2, Windows-11-10.0.26100-SP0, 12 logical CPUs | `out/ENVIRONMENT_*.json` |
 | 8 | one command from public inputs, outputs hashed | yes: `run.py run` rebuilds all 940 jobs from the paper's text (no external inputs); every output's SHA-256 in `out/HASHES.txt` | `run.py`, `report_hawk.py` |
 | 9 | unit tests for each rule | yes: network (old and new), attacker strategies, the gate, decision 24's prediction; report rules | `tests/` |
 | 10 | comparison only after this report; adaptations declared | not started | - |
 
 ## Environment
 
-- ENVIRONMENT_DESKTOP-Q1DMJ51.json (in `out/`).
+- ENVIRONMENT_DESKTOP-JV86IM7.json; ENVIRONMENT_DESKTOP-Q1DMJ51.json (in `out/`).
 - Every output's SHA-256 (LF line endings): `out/HASHES.txt`.

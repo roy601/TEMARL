@@ -316,7 +316,14 @@ def placements_in_web(jobs, key):
     return {k: c[k] / tot for k in (0, 1, 2)}
 
 
+def env_summary(out=OUT):
+    envs = [json.loads(p.read_text(encoding="utf-8")) for p in sorted(out.glob("ENVIRONMENT_*.json"))]
+    return "; ".join(f"{e['machine']}: Python {e['python']}, torch {e['torch']}, NumPy {e['numpy']}, {e['os']}, "
+                     f"{e['logical_cpus']} logical CPUs" for e in envs)
+
+
 def checklist(n_runs, env_files, asked):
+    envs = env_summary()
     rows = [
         ("targets committed before any result", "yes", "`audit.py` ORDER"),
         ("gaps decided before the run", "yes: decisions 1-25 before any run; 26 (machine) after 9 results, "
@@ -326,10 +333,13 @@ def checklist(n_runs, env_files, asked):
         ("exact sources and licence", "yes (no code or data released; the paper's PDF SHA-256 recorded)", "`SOURCES.md`"),
         ("variance: two machines identical, or 10+ seeds with CI", "yes: 10 independent training seeds per "
          "configuration, 95% CI (t, 9 df), verdicts from the CI. Jobs ran on two machines (9 on the development "
-         "PC, the rest on PC 2); no job was run on both, so cross-machine identity is not shown", "`out/runs/`"),
+         "PC, the rest on PC 2) with different Python and torch versions (item 7); no job was run on both, so "
+         "cross-machine identity is not shown. The only target mixing the two is T3.HiC (seeds 0-7 and 9 on the "
+         "development PC, seed 8 on PC 2): all 10 values are 100", "`out/runs/`"),
         ("every target reported", "yes", "table above, `audit.py`"),
-        ("environment recorded", ("partly: `run.py` writes no environment; recorded afterwards by `report_hawk.py env`: "
-                                  + (", ".join(env_files) if env_files else "**none yet**")),
+        ("environment recorded", ("partly: `run.py` writes no environment; recorded after the run by `report_hawk.py "
+                                  "env` on each machine (so these are the versions at recording time): "
+                                  + (envs if envs else "**none yet**")),
          "`out/ENVIRONMENT_*.json`"),
         ("one command from public inputs, outputs hashed", f"yes: `run.py run` rebuilds all {n_runs} jobs from the "
          "paper's text (no external inputs); every output's SHA-256 in `out/HASHES.txt`", "`run.py`, `report_hawk.py`"),
