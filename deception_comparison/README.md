@@ -25,13 +25,21 @@ comparison is on engagement (E1) only.
 
 ## Folders
 
-| Folder | What | Status |
-|---|---|---|
-| `track_a_our_env/hawkeyes/` | Hawkeyes adapted into our environment | design drafted, adapter coded, tests |
-| `track_a_our_env/qmix/` | QMIX baseline | not started |
-| `track_a_our_env/wang2020/` | Wang 2020 descriptive arm | waits for the D7 decision |
-| `track_b_their_env/cado_sim/` | TEMARL in CADO's simulator | not started |
-| `track_b_their_env/cage4/` | TEMARL in CAGE 4 (vs H-MARL, cybermonic) | not started |
+All five are **ready as drafts** (2026-11-29): design with decisions for approval, code, tests,
+smoke runs on training and validation data only. None is frozen; none has touched a test set.
+
+| Folder | What | Python | Tests | Status |
+|---|---|---|---|---|
+| `track_a_our_env/hawkeyes/` | Hawkeyes adapted into our environment | main Python | 12 pass | ready (draft); HA1-HA9 to approve |
+| `track_a_our_env/qmix/` | QMIX (PyMARL) | main Python | 8 pass | ready (draft); QA1-QA7 to approve; pin the PyMARL commit |
+| `track_a_our_env/wang2020/` | Wang 2020 descriptive arm | main Python | 5 pass | ready (draft); runs only if the user relaxes D7 |
+| `track_b_their_env/cado_sim/` | TEMARL in CADO's simulator | `cado_sim/venv` | 8 pass | ready (draft); CB1-CB9 to approve |
+| `track_b_their_env/cage4/` | TEMARL in CAGE 4 (vs H-MARL, cybermonic) | `reproductions/cage4/external/venv` | 7 pass | ready (draft); CG1-CG10 to approve |
+
+Track A shares `track_a_our_env/common.py` (load a world, a fold's data, evaluation as D1.0).
+
+**Before any real run:** the user approves each design and says "freeze"; then a runner per comparator
+(all folds and seeds, sealed test outputs, open once) is added and frozen with it.
 
 ## Rules
 
