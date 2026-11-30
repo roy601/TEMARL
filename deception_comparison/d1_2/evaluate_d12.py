@@ -32,6 +32,8 @@ FAMILIES = {"camlds": [("allpos", "hawkeyes_gated", "P1"), ("allpos", "hawkeyes_
 DESCRIPTIVE = {"camlds": [("allpos", "hawkeyes_gated", "E1"), ("allpos", "hawkeyes_ungated", "E1")],
                "casinolimit": []}
 OUTCOMES = {"camlds": ("E1", "P1"), "casinolimit": ("E1",)}
+PRIMARY_UNITS = {"camlds": 29, "casinolimit": 114}           # E1 units the protocol states
+RESULTS = HERE / "out_test"                                   # tests redirect this to a temporary folder
 
 
 def E1D():
@@ -80,6 +82,9 @@ def dry_run(world):
         raise SystemExit("; ".join(bad))
     CM.load_world(world)
     cells, folds = all_cells(world)
+    missing = [k for k, d in cells.items() if not (d / "result.json").exists()]
+    if missing:
+        raise SystemExit(f"{len(missing)} of {len(cells)} cells missing, e.g. {missing[:3]}")
     by_id = {f["fold"]: f for f in folds}
     cfg, ms = RD.config(world)
     mism, hashes = [], {}
@@ -101,6 +106,8 @@ def dry_run(world):
                   {"pass": not mism, "cells": len(cells), "mismatches": mism, "spec_sha256": spec_sha(),
                    "cell_hashes": hashes})
     print(f"{world} dry run: {'PASS' if not mism else 'FAIL'} ({len(cells)} cells, {len(mism)} mismatches)")
+    if mism:
+        raise SystemExit(1)                                  # a failed dry run stops any chained command
 
 
 def temarl_rows(world, fold_id, seed):
@@ -113,15 +120,18 @@ def temarl_rows(world, fold_id, seed):
         d = run_cl.cell_dir(CM.REPO / "casinolimit_d1" / "results_cl", "main", run_cl.DEFAULT_NAME, "allpos",
                             fold_id, seed, "MAPPO")
     res, s = E.read_sealed(d)
-    if res["test_seed"] != RD.TEST_SEED + seed or res["eval_repeats"] != RD.REPEATS:
-        raise RuntimeError(f"{d}: TEMARL cell does not use D1.2's test seed and repeats")
+    cfg, _ = RD.config(world)
+    if (res["test_seed"] != RD.TEST_SEED + seed or res["eval_repeats"] != RD.REPEATS
+            or res["arm"] != "allpos" or res["learner"] != "MAPPO" or res["env_config"] != cfg.to_dict()
+            or str(res["fold"]) != str(fold_id) or res["seed"] != seed):
+        raise RuntimeError(f"{d}: not TEMARL's main allpos/MAPPO cell with D1.2's setting, test seed and repeats")
     return s["test"]
 
 
 def temarl_opened(world) -> Path:
     if world == "camlds":
         return CM.REPO / "camlds_real_full_arch" / "results_d1" / "main" / "TEST_OPENED.json"
-    return CM.REPO / "casinolimit_d1" / "results_cl" / "main" / "TEST_OPENED.json"
+    return CM.REPO / "casinolimit_d1" / "results_cl" / "TEST_OPENED.json"     # CL-D1.0's single opening marker
 
 
 def verdict(c):
@@ -141,7 +151,8 @@ def family(values, pairs):
 
 
 def open_test(world):
-    """Everything is checked and computed in memory first; the marker and the results are written last."""
+    """Everything is checked and computed in memory first; then the results, then the marker (with the
+    results' SHA-256)."""
     import spec_d12
     bad = spec_d12.check()
     if bad:
@@ -162,13 +173,16 @@ def open_test(world):
     if not dry["pass"] or dry.get("spec_sha256") != spec_sha():
         raise SystemExit("the dry run did not pass under this freeze record")
     E = E1D()
+    cfg, _ = RD.config(world)
     sealed = {}
     for (arm, fid, s), d in cells.items():
         if dry["cell_hashes"].get(f"{arm}/{fid}/s{s}") != cell_hashes(d):
             raise SystemExit(f"{arm}/{fid}/s{s} changed after the dry run")
         res, blob = E.read_sealed(d)
         if (res.get("spec_sha256") != spec_sha() or res["test_seed"] != RD.TEST_SEED + s
-                or res["eval_repeats"] != RD.REPEATS or res["test_split"] != RD.TEST_SPLIT):
+                or res["eval_repeats"] != RD.REPEATS or res["test_split"] != RD.TEST_SPLIT
+                or (res["world"], res["arm"], res["fold"], res["seed"]) != (world, arm, fid, s)
+                or res["env_config"] != cfg.to_dict()):
             raise SystemExit(f"{arm}/{fid}/s{s}: not trained and tested under this protocol")
         sealed[(arm, fid, s)] = blob["test"]
     primary = [f for f in folds if world == "casinolimit" or f["family"] == "variant_held_out"]
@@ -189,16 +203,28 @@ def open_test(world):
         for m in OUTCOMES[world]:
             if set(values[(arm, m)]) != set(values[("allpos", m)]):
                 raise RuntimeError(f"{arm} {m}: units differ from TEMARL's")
+    if RD.n_folds(world) == {"camlds": 32, "casinolimit": 5}[world] and             len(values[("allpos", "E1")]) != PRIMARY_UNITS[world]:
+        raise RuntimeError(f"{len(values[('allpos', 'E1')])} E1 units, the protocol states {PRIMARY_UNITS[world]}")
     fam = family(values, FAMILIES[world])
     desc = [{"a": a, "b": b, "outcome": m, **E.contrast(values[(a, m)], values[(b, m)]),
              "note": "descriptive: not tested, no claim"} for a, b, m in DESCRIPTIVE[world]]
     means = {f"{NAMES[a]}|{m}": float(np.mean(list(v.values()))) for (a, m), v in values.items()}
     unseen_means = {f"{NAMES[a]}|{m}": float(np.mean(list(v.values()))) for (a, m), v in unseen.items() if v}
+    primary_ids = {f["fold"] for f in primary}
     for arm in RD.ARMS:
         if arm.startswith("hawkeyes"):
-            curves = [json.loads((d / "result.json").read_text(encoding="utf-8"))["curve"]
-                      for (a, _, _), d in cells.items() if a == arm]
-            idle[NAMES[arm]] = float(np.mean([c[-1]["idle_share"] for c in curves if c]))
+            for group in ("primary", "unseen"):
+                shares = []
+                for (a, fid, _), d in cells.items():
+                    if a != arm or ((fid in primary_ids) != (group == "primary")):
+                        continue
+                    r = json.loads((d / "result.json").read_text(encoding="utf-8"))
+                    kept = [c for c in r["curve"] if c["step"] == r["best_step"]]
+                    if not kept:
+                        raise RuntimeError(f"{d}: no curve entry at the kept step {r['best_step']}")
+                    shares.append(kept[0]["idle_share"])
+                if shares:
+                    idle[f"{NAMES[arm]} ({group} folds)"] = float(np.mean(shares))
     out = {"protocol": "D1.2", "world": world, "units": {m: len(values[("allpos", m)]) for m in OUTCOMES[world]},
            "family": fam, "descriptive": desc, "means_primary": means, "means_unseen": unseen_means,
            "hawkeyes_idle_share_last_validation": idle}
@@ -216,12 +242,13 @@ def open_test(world):
         lines += ["  unseen-scenario folds: " + "; ".join(f"{k} {v:.3f}" for k, v in unseen_means.items())]
     lines += ["  Hawkeyes idle-honeypot share: " + "; ".join(f"{k} {v:.2f}" for k, v in idle.items())]
     text = "\n".join(lines) + "\n"
-    results = HERE / "out_test"
-    results.mkdir(exist_ok=True)
+    RESULTS.mkdir(parents=True, exist_ok=True)
+    RD.write_json(RESULTS / f"D1_2_RESULTS_{world}.json", out)
+    (RESULTS / f"D1_2_RESULTS_{world}.txt").write_text(text, encoding="utf-8")
+    digest = hashlib.sha256((RESULTS / f"D1_2_RESULTS_{world}.json").read_bytes()).hexdigest()
     RD.write_json(marker(world, "TEST_OPENED.json"), {"opened": True, "protocol": "D1.2", "world": world,
-                                                      "cells": len(cells), "spec_sha256": spec_sha()})
-    RD.write_json(results / f"D1_2_RESULTS_{world}.json", out)
-    (results / f"D1_2_RESULTS_{world}.txt").write_text(text, encoding="utf-8")
+                                                      "cells": len(cells), "spec_sha256": spec_sha(),
+                                                      "results_sha256": digest})
     print(text, end="")
 
 

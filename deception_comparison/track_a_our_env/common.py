@@ -39,6 +39,8 @@ def load_world(name: str = "camlds"):
     elif name == "casinolimit":
         sys.path.insert(0, str(REPO / "casinolimit_d1"))
         import cl_world  # noqa: F401  (verifies the pinned D1.0 files on import, or raises)
+        import spec_cl_d1
+        spec_cl_d1.require()                  # the pinned CL-D1.0 files, or refuse
     else:
         raise ValueError(name)
     E = sys.modules["env_cmd"]

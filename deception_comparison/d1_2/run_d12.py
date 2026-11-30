@@ -8,7 +8,9 @@ From the repository root, one world per process (CasinoLimit needs its own proce
     python deception_comparison/frozen/d1_2/run_d12.py run  --world casinolimit --workers 20
 
 `run` refuses unless the protocol is frozen and unchanged (spec_d12.py). Finished cells are skipped; a cell
-that played its test but did not finish stops with an error instead of playing it again.
+that started its test but did not finish stops with an error instead of playing it again (TEST_STARTED marker,
+written before the first test episode). Failed workers are listed in results/<world>/FAILED_CELLS.txt and the
+run exits with code 1.
 """
 from __future__ import annotations
 
@@ -121,8 +123,8 @@ def run_cell(world, arm, fold_index, seed, env_steps=ENV_STEPS, out=None):
     if (dest / "result.json").exists():
         print(f"{world} {arm} {fold['fold']} s{seed}: already done")
         return
-    if (dest / "sealed_test.json").exists():
-        raise SystemExit(f"{dest}: sealed_test.json exists without result.json. Investigate; do not rerun.")
+    if (dest / "sealed_test.json").exists() or (dest / "TEST_STARTED.json").exists():
+        raise SystemExit(f"{dest}: the test was started but result.json is missing. Investigate; do not rerun.")
     torch.set_num_threads(1)
     t0 = time.time()
     cfg, max_steps = config(world)
@@ -130,11 +132,12 @@ def run_cell(world, arm, fold_index, seed, env_steps=ENV_STEPS, out=None):
           else __import__("cl_world").runs(fold, "train"))
     va = specs(world, fold, "val", seed, cfg)
     pol, rec, state = train_arm(arm, tr, va, cfg, seed, max_steps, env_steps)
+    dest.mkdir(parents=True, exist_ok=True)
+    torch.save(state, dest / "model.pt")
+    write_json(dest / "TEST_STARTED.json", {"started": time.strftime("%Y-%m-%d %H:%M:%S")})   # before any test episode
     te = specs(world, fold, TEST_SPLIT, seed, cfg)
     rows = CM.evaluate(pol, te, cfg, max_steps)
     blob = json.dumps({"test": rows}, sort_keys=True, default=float).encode("utf-8")
-    dest.mkdir(parents=True, exist_ok=True)
-    torch.save(state, dest / "model.pt")
     tmp = dest / "sealed_test.json.tmp"
     tmp.write_bytes(blob)
     os.replace(tmp, dest / "sealed_test.json")
@@ -179,16 +182,31 @@ def main():
     bad = spec_d12.check()
     if bad:
         raise SystemExit("refusing to run: " + "; ".join(bad))
-    running, queue = [], list(todo)
+    running, queue, failed = [], list(todo), []
     while queue or running:
         while queue and len(running) < a.workers:
             arm, f, s = queue.pop(0)
-            running.append(subprocess.Popen([sys.executable, "-W", "ignore", __file__, "cell", "--world", a.world,
-                                             "--arm", arm, "--fold", str(f), "--seed", str(s)]))
+            running.append(((arm, f, s), subprocess.Popen([sys.executable, "-W", "ignore", __file__, "cell",
+                                                           "--world", a.world, "--arm", arm, "--fold", str(f),
+                                                           "--seed", str(s)])))
         time.sleep(5)
-        running = [p for p in running if p.poll() is None]
+        still = []
+        for job, p in running:
+            if p.poll() is None:
+                still.append((job, p))
+            elif p.returncode != 0:
+                failed.append(f"{job[0]} fold {job[1]} seed {job[2]}: exit code {p.returncode}")
+        running = still
+    if failed:
+        log = OUT / a.world / "FAILED_CELLS.txt"
+        log.parent.mkdir(parents=True, exist_ok=True)
+        with log.open("a", encoding="utf-8") as fh:
+            fh.write("".join(f"{time.strftime('%Y-%m-%d %H:%M:%S')} {x}\n" for x in failed))
     left = [j for j in jobs(a.world) if not (cell_dir(a.world, j[0], folds[j[1]]["fold"], j[2]) / "result.json").exists()]
-    print(f"{a.world}: all cells finished (test sealed)" if not left else f"{len(left)} cells missing")
+    print(f"{a.world}: all cells finished (test sealed)" if not left else
+          f"{len(left)} cells missing; {len(failed)} workers failed (see FAILED_CELLS.txt)")
+    if left or failed:
+        sys.exit(1)
 
 
 if __name__ == "__main__":

@@ -39,7 +39,8 @@ COMPARATORS = {"common.py": "common.py", "hawkeyes_d12.py": "hawkeyes/hawkeyes_d
                "QMIX_DESIGN.md": "qmix/DESIGN.md"}                  # frozen name -> draft path in TRACK_A
 EXTERNAL = ["reproductions/hawkeyes2025/run.py", "reproductions/hawkeyes2025/hawk_env.py",
             "camlds_real_full_arch/evaluate_d1.py", "camlds_real_full_arch/SPEC_D1.json",
-            "casinolimit_d1/SPEC_CL_D1.json", "casinolimit_d1/run_cl.py"]
+            "casinolimit_d1/SPEC_CL_D1.json", "casinolimit_d1/run_cl.py", "casinolimit_d1/cl_world.py",
+            "casinolimit_d1/spec_cl_d1.py"]
 PACKAGES = ["numpy", "scipy", "torch"]
 
 

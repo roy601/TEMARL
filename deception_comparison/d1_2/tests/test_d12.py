@@ -91,8 +91,10 @@ class Rehearsal(unittest.TestCase):
 
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp())
-        self.saved = (RD.OUT, RD.SEEDS, RD.TEST_SPLIT, RD.n_folds, SP.check, SP.SPEC, EV.temarl_opened, EV.temarl_rows)
+        self.saved = (RD.OUT, RD.SEEDS, RD.TEST_SPLIT, RD.n_folds, SP.check, SP.SPEC, EV.temarl_opened, EV.temarl_rows,
+                      EV.RESULTS)
         RD.OUT, RD.SEEDS, RD.TEST_SPLIT = self.tmp / "results", range(1), "val"
+        EV.RESULTS = self.tmp / "out_test"                         # never the draft folder
         RD.n_folds = lambda world: 1
         SP.check = lambda folder=None: []
         SP.SPEC = self.tmp / "SPEC_D12.json"
@@ -102,7 +104,8 @@ class Rehearsal(unittest.TestCase):
         EV.temarl_opened = lambda world: opened
 
     def tearDown(self):
-        (RD.OUT, RD.SEEDS, RD.TEST_SPLIT, RD.n_folds, SP.check, SP.SPEC, EV.temarl_opened, EV.temarl_rows) = self.saved
+        (RD.OUT, RD.SEEDS, RD.TEST_SPLIT, RD.n_folds, SP.check, SP.SPEC, EV.temarl_opened, EV.temarl_rows,
+         EV.RESULTS) = self.saved
         shutil.rmtree(self.tmp, ignore_errors=True)
 
     def test_end_to_end(self):
@@ -112,21 +115,34 @@ class Rehearsal(unittest.TestCase):
         res = json.loads((RD.cell_dir("camlds", "qmix", fold, 0) / "result.json").read_text(encoding="utf-8"))
         self.assertNotIn("test", res)
         self.assertEqual((res["test_seed"], res["eval_repeats"], res["test_split"]), (200000, 20, "val"))
-        with self.assertRaises(SystemExit):                         # an existing sealed file without a result
-            d = RD.cell_dir("camlds", "qmix", fold, 0)
-            (d / "result.json").rename(d / "result.bak")
-            try:
+        d = RD.cell_dir("camlds", "qmix", fold, 0)
+        self.assertTrue((d / "TEST_STARTED.json").exists())
+        (d / "result.json").rename(d / "result.bak")
+        (d / "sealed_test.json").rename(d / "sealed.bak")
+        try:
+            with self.assertRaises(SystemExit):                     # test started, no result: never replayed
                 RD.run_cell("camlds", "qmix", 0, 0, env_steps=300, out=RD.OUT)
-            finally:
-                (d / "result.bak").rename(d / "result.json")
+        finally:
+            (d / "result.bak").rename(d / "result.json")
+            (d / "sealed.bak").rename(d / "sealed_test.json")
         EV.dry_run("camlds")
         self.assertTrue(json.loads(EV.marker("camlds", "DRY_RUN_VALIDATION.json").read_text(encoding="utf-8"))["pass"])
         qmix_rows = json.loads((RD.cell_dir("camlds", "qmix", fold, 0) / "sealed_test.json").read_text(encoding="utf-8"))["test"]
         EV.temarl_rows = lambda world, fid, s: [dict(r, dwell=r["dwell"] + 1.0) for r in qmix_rows]
         EV.open_test("camlds")
-        self.assertTrue(EV.marker("camlds", "TEST_OPENED.json").exists())
+        m = json.loads(EV.marker("camlds", "TEST_OPENED.json").read_text(encoding="utf-8"))
+        self.assertEqual(len(m["results_sha256"]), 64)
+        self.assertTrue((EV.RESULTS / "D1_2_RESULTS_camlds.json").exists())
+        self.assertFalse((HERE / "out_test").exists())              # nothing written into the draft
         with self.assertRaises(SystemExit):
             EV.open_test("camlds")
+
+
+class TemarlMarker(unittest.TestCase):
+    def test_casinolimit_marker_is_cl_d10s(self):
+        p = EV.temarl_opened("casinolimit")
+        self.assertEqual(p.parent.name, "results_cl")
+        self.assertEqual(p.name, "TEST_OPENED.json")
 
 
 class CasinoLimitCell(unittest.TestCase):

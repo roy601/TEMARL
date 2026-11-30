@@ -46,7 +46,8 @@ TEMARL's side is **not rerun**: its already-trained, already-sealed main cells a
 - **Family L (CasinoLimit, 3 tests):** TEMARL vs each of the three arms on E1. Stated with every result:
   Hawkeyes was not designed for engagement, and CasinoLimit offers no protection outcome.
 - **Descriptive (no test, no claim):** each arm's means; Hawkeyes vs TEMARL on E1 (CAM-LDS); the unseen-
-  scenario folds; Hawkeyes' idle-honeypot share (HA10).
+  scenario folds; Hawkeyes' idle-honeypot share at the kept checkpoint (HA10), primary and unseen folds
+  separately. QMIX stores its replay buffer in float16 (QA6).
 
 ## 4. Order of work
 
@@ -55,17 +56,23 @@ TEMARL's side is **not rerun**: its already-trained, already-sealed main cells a
    rebuild's code, D1.0's and CL-D1.0's freeze records and the package versions. Every later step runs
    from the frozen copy and refuses if anything changed.
 2. `run_d12.py run --world camlds` and `--world casinolimit` (separate processes; PC 1 and PC 2):
-   resumable; a cell interrupted after playing its test stops with an error instead of playing it again.
+   resumable; each cell saves its model, then writes `TEST_STARTED.json` before its first test episode; a
+   cell with that marker but no `result.json` stops with an error instead of playing its test again. Failed
+   workers are listed in `FAILED_CELLS.txt` and the run exits with code 1.
 3. `evaluate_d12.py --validation-dry-run --world <w>` on the PC that holds the models: every saved policy
    must reproduce its recorded validation summary exactly; per-cell fingerprints recorded.
 4. `evaluate_d12.py --open-test --world <w>`, **once per world**. It refuses unless every cell exists,
    was trained under this freeze, is unchanged since the dry run, every sealed file matches its SHA-256,
    and **TEMARL's own test is already opened** (CAM-LDS: D1.0, done; CasinoLimit: CL-D1.0, opened first).
-   It computes everything, then writes `TEST_OPENED.json` and the results together.
+   It checks each cell's world, arm, fold, seed and environment setting, and TEMARL's cells (main
+   `allpos`/MAPPO, same setting), and the unit counts (29 CAM-LDS runs, 114 CasinoLimit attackers). It
+   computes everything, writes the results, then `TEST_OPENED.json` with the results' SHA-256.
 
 Pinned files: this protocol, `run_d12.py`, `evaluate_d12.py`, `spec_d12.py`, `tests/test_d12.py`, and the
 comparator code copied with them: `common.py`, `hawkeyes_d12.py`, `qmix_d12.py`, `HAWKEYES_DESIGN.md`,
-`QMIX_DESIGN.md`; plus `reproductions/hawkeyes2025/run.py` and `hawk_env.py` by hash.
+`QMIX_DESIGN.md`; plus, by hash, `reproductions/hawkeyes2025/run.py` and `hawk_env.py`, D1.0's
+`evaluate_d1.py` and `SPEC_D1.json`, and CL-D1.0's `SPEC_CL_D1.json`, `run_cl.py`, `cl_world.py` and
+`spec_cl_d1.py` (both freeze records are also checked on every load).
 
 **Versions.** Every frozen version that is run is reported, whatever it shows.
 
