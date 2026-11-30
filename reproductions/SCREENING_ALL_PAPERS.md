@@ -237,3 +237,36 @@ our environment, turn into one of these.
 5. **Idea 3 has real new options:** Hawkeyes (our rebuilt network), Foureye 2 (public simulator) and
    NASim-MTD (public, workshop). Q-Cowrie joins if its data arrives.
 6. **Every relaxed result is exploratory:** "adapted X, not replicated", never "TEMARL outperforms X".
+
+## 6. Stricter variant (2026-11-30): reproduce first, then compare both ways
+
+**Rules applied:**
+- L1, L3 and L4 from Section 1.
+- **Rule 5:** before any comparison is shown, the paper's own published table must be reproduced with its
+  original data or generator, with similar results (MATCH/CLOSE).
+- Rule 5 replaces L2 ("no replication first").
+
+**"Fully possible" means all three parts:**
+- **F1, exact reproduction:** a published table, from the original data.
+- **F2, their model on our data:** CAM-LDS and CasinoLimit, with identical splits and metrics.
+- **F3, our model on their data or environment:** Transformer, GRU and LSTM, scored with their metrics.
+
+| Paper | F1 exact reproduction | F2 their model on CAM-LDS and CasinoLimit | F3 our models on their data | Verdict |
+|---|---|---|---|---|
+| Kuwano et al. 2023 (prediction) | **done**: Tables 5-7 from the original ATT&CK + CISA data; TP/FP/FN 48/48 rows, TN 44/48 | CAM-LDS **in progress** (Idea 01 Stage 2); CasinoLimit possible, not started, needs its own frozen protocol (CasinoLimit's test stays sealed) | possible, not started (public inputs) | **fully possible** |
+| CADO (Future Internet 2026) | **done**: 208/208 primary MATCH, Supplement S1 | possible, but it becomes D1.0's greedy policy (already compared) | **done** with the Transformer (IDEA03-CADO 1.0); GRU/LSTM need a new version 1.1 | fully possible; F2 adds nothing |
+| CAGE 4, cybermonic (AI Magazine 2025) | **done** for the rows that have code: cybermonic MATCH (punch CLOSE) | possible, but its GNN over many hosts becomes a small MLP over 4 zones | drafted (`track_b_their_env/cage4`) | technically possible; excluded by the 30 Nov decision (cyber defence) |
+
+**One part missing:**
+
+| Paper | Missing part |
+|---|---|
+| Hawkeyes | F1: only HiC matched (1 of 6 Table 3 rows). Under rule 5 its D1.2 comparison cannot be shown as a comparison with Hawkeyes |
+| H-MARL | F1: its main rows did not match (NO MATCH); F2: our environment has no investigate/recover actions |
+| Shell Attack Evolution | F2: a dataset paper, with no model to move |
+| Foureye 2 | F1 not yet run: the public simulator could regenerate its tables (classifier checkpoints missing); F2 unclear |
+| QMIX | F1 possible from the EPyMARL benchmark tables (public code, small public environments); F3 meaningless (no attacker in those tasks) |
+| Yu 2022, DeepOP 2025, Q-Cowrie, MD2VH | F1 needs data the authors have not released (DeepOP also needs its ontology and rules; Q-Cowrie's results were live) |
+| Wang 2020, Li 2025, Lin 2026, Co-ADAM | F1 failed or impossible (see Section 4) |
+
+Every other paper in Section 4 fails F1: no original data or code, or results produced against live attackers.
