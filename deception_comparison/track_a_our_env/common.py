@@ -13,7 +13,15 @@ from pathlib import Path
 import numpy as np
 import torch
 
-REPO = Path(__file__).resolve().parents[2]
+def _find_repo(start: Path) -> Path:
+    """The repository root, found upward (works from the draft folders and from a frozen copy)."""
+    for p in start.parents:
+        if (p / "camlds_real_full_arch").is_dir() and (p / "casinolimit_d1").is_dir():
+            return p
+    raise RuntimeError("repository root not found")
+
+
+REPO = _find_repo(Path(__file__).resolve())
 E = None
 WORLD = None
 VAL_SEED = 100_000            # D1.0 and CL-D1.0: validation randomness 100000 + seed
@@ -50,6 +58,8 @@ def world_data(fold_index: int, seed: int, repeats: int = REPEATS):
         raise RuntimeError("call load_world first")
     import cl_world as C
     import run_cl
+    if not np.array_equal(E.PAYOFF, C.PAYOFF):          # CL-D1.0's main table (D1.0's rule), not a sensitivity one
+        raise RuntimeError("the CasinoLimit environment's payoff table is not CL-D1.0's main table")
     fold = C.folds()[fold_index]
     cfg = run_cl.setting("main")              # D1.0's primary setting (proposal reward); payoff = CL rule
     va = C.specs(C.runs(fold, "val"), VAL_SEED + seed, repeats)
