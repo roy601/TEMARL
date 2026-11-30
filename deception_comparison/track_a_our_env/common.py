@@ -26,9 +26,11 @@ def load_world(name: str = "camlds"):
     if name == "camlds":
         sys.path.insert(0, str(REPO / "camlds_real_full_arch"))
         import run_d1  # noqa: F401
+        import spec_d1
+        spec_d1.require()                     # the pinned D1.0 environment, or refuse
     elif name == "casinolimit":
         sys.path.insert(0, str(REPO / "casinolimit_d1"))
-        import cl_world  # noqa: F401
+        import cl_world  # noqa: F401  (verifies the pinned D1.0 files on import, or raises)
     else:
         raise ValueError(name)
     E = sys.modules["env_cmd"]
@@ -44,6 +46,8 @@ def world_data(fold_index: int, seed: int, repeats: int = REPEATS):
         cfg, _ = R.setting(None)
         va = R.specs(R.P.runs(fold, "val"), VAL_SEED + seed, repeats, cfg)
         return fold["fold"], cfg, R.P.runs(fold, "train"), va, 64
+    if WORLD != "casinolimit":
+        raise RuntimeError("call load_world first")
     import cl_world as C
     import run_cl
     fold = C.folds()[fold_index]
@@ -64,6 +68,8 @@ def evaluate(policy, specs, cfg, max_steps):
 
 
 def summary(rows):
-    e1 = float(np.mean([r["dwell"] for r in rows])) if rows else float("nan")
+    if not rows:
+        raise ValueError("no episodes to summarise (empty specs)")
+    e1 = float(np.mean([r["dwell"] for r in rows]))
     p = [r["protected"] for r in rows if r.get("p1", 0) > 0]
     return {"E1": e1, "P1": float(np.mean(p)) if p else None, "episodes": len(rows)}
