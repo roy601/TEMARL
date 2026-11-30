@@ -1,6 +1,6 @@
 # Protocol IDEA03-CADO 1.0: TEMARL inside CADO's simulator
 
-**Status: DRAFT, 2026-11-30. Becomes FROZEN only when `spec_cado.py --freeze <date>` is run after the
+**Status: DRAFT, 2026-11-30 (revised after an independent code review). Becomes FROZEN only when `spec_cado.py --freeze <date>` is run after the
 user's explicit "freeze". At that point no cell has been trained and CADO's evaluation seeds have never
 been played by TEMARL.**
 
@@ -47,16 +47,27 @@ The design decisions are `DESIGN.md` CB1-CB9, frozen with this file. In short:
 
 ## 5. Order of work
 
-1. The user approves `DESIGN.md` and this file and says "freeze"; `spec_cado.py --freeze <date>` pins
-   every file below by SHA-256 and records the git commit.
-2. `run_cado.py run` trains the 20 cells (it refuses unless the spec check passes); test outputs sealed.
+1. The user approves `DESIGN.md` and this file and says "freeze". `spec_cado.py --freeze <date>`, run in
+   the draft folder, **copies** the files below into `deception_comparison/frozen/idea03_cado_1.0/` and
+   writes `SPEC_CADO.json` there: their SHA-256, the authors' two simulator files (also checked against
+   the authors' own `SHA256SUMS.txt`), the Python, NumPy, SciPy, pandas and PyTorch versions, and the
+   draft's git commit. The draft folder stays editable; **every step below runs from the frozen copy**,
+   and its check fails if any pinned file, the file list or a version changes.
+2. `run_cado.py run` trains the 20 cells (it refuses unless the check passes); test outputs sealed. A cell
+   that was interrupted after playing the test episodes stops with an error instead of playing them again.
 3. `evaluate_cado.py --validation-dry-run`: every cell's saved policy must reproduce its validation
-   utility exactly.
-4. `evaluate_cado.py --open-test`, **once**. It refuses unless all 20 cells exist, every sealed file
-   matches its SHA-256 and the dry run passed. It writes `TEST_OPENED.json`; never again.
+   utility exactly; the dry run records each cell's file fingerprints.
+4. `evaluate_cado.py --open-test`, **once**. It refuses unless all 20 cells exist, each was trained
+   under this freeze record, each is unchanged since the dry run, every sealed file matches its SHA-256
+   and the dry run passed. It computes everything first, then writes `TEST_OPENED.json` and the results
+   together; never again.
 
-Pinned files: this protocol, `DESIGN.md`, `cado_temarl.py`, `run_cado.py`, `evaluate_cado.py`, and the
-authors' `run_experiments.py` and `generate_cado_architecture.py`.
+Pinned files: this protocol, `DESIGN.md`, `cado_temarl.py`, `run_cado.py`, `evaluate_cado.py`,
+`spec_cado.py`, the two test files, and the authors' `run_experiments.py` and
+`generate_cado_architecture.py`.
+
+**Versions.** If a later protocol version is frozen and run, every run version is reported, including
+any result that does not favour TEMARL.
 
 ## 6. Known limits (stated with every result)
 

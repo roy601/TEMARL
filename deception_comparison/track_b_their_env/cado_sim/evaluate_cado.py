@@ -94,6 +94,18 @@ def load_sealed(arm):
 
 
 # ----------------------------------------------------------------------------- stages
+def spec_sha() -> str:
+    import spec_cado
+    return hashlib.sha256(spec_cado.SPEC.read_bytes()).hexdigest()
+
+
+def cell_hashes(arm, s) -> dict:
+    """SHA-256 of the cell's record and models, so the opening can prove the dry run checked these files."""
+    d = RC.cell_dir(arm, s)
+    names = ["result.json", "net.pt"] + (["encoder.pt"] if arm == "temarl" else [])
+    return {n: hashlib.sha256((d / n).read_bytes()).hexdigest() for n in names}
+
+
 def dry_run():
     import torch
     import cado_temarl as C
@@ -101,7 +113,7 @@ def dry_run():
     bad = spec_cado.check()
     if bad:
         raise SystemExit("; ".join(bad))
-    mism = []
+    mism, hashes = [], {}
     for arm, s in RC.jobs():
         d = RC.cell_dir(arm, s)
         res = json.loads((d / "result.json").read_text(encoding="utf-8"))
@@ -116,11 +128,15 @@ def dry_run():
         vu = float(np.mean([r["utility"] for r in rows]))
         if abs(vu - res["best_val_utility"]) > 1e-9:
             mism.append({"cell": f"{arm}/s{s}", "recomputed": vu, "recorded": res["best_val_utility"]})
-    RC.write_json(DRY, {"pass": not mism, "cells": len(RC.jobs()), "mismatches": mism})
+        hashes[f"{arm}/s{s}"] = cell_hashes(arm, s)
+    RC.write_json(DRY, {"pass": not mism, "cells": len(RC.jobs()), "mismatches": mism,
+                        "spec_sha256": spec_sha(), "cell_hashes": hashes})
     print(f"dry run: {'PASS' if not mism else 'FAIL'} ({len(RC.jobs())} cells, {len(mism)} mismatches)")
 
 
 def open_test():
+    """Everything is checked and computed in memory first; the opening marker and the results are written
+    together at the end, so a failure before that point does not use up the single opening."""
     import spec_cado
     import cado_temarl as C
     bad = spec_cado.check()
@@ -131,15 +147,25 @@ def open_test():
     missing = [f"{a}/s{s}" for a, s in RC.jobs() if not (RC.cell_dir(a, s) / "result.json").exists()]
     if missing:
         raise SystemExit(f"cells missing: {missing}")
-    if not DRY.exists() or not json.loads(DRY.read_text(encoding="utf-8"))["pass"]:
-        raise SystemExit("the validation dry run has not passed")
+    if not DRY.exists():
+        raise SystemExit("the validation dry run has not run")
+    dry = json.loads(DRY.read_text(encoding="utf-8"))
+    if not dry["pass"]:
+        raise SystemExit("the validation dry run did not pass")
+    if dry.get("spec_sha256") != spec_sha():
+        raise SystemExit("the dry run was made under a different freeze record")
+    for a, s in RC.jobs():
+        if dry["cell_hashes"].get(f"{a}/s{s}") != cell_hashes(a, s):
+            raise SystemExit(f"{a}/s{s} changed after the dry run")
+        res = json.loads((RC.cell_dir(a, s) / "result.json").read_text(encoding="utf-8"))
+        if res.get("spec_sha256") != spec_sha():
+            raise SystemExit(f"{a}/s{s} was trained under a different freeze record")
     seeds = list(C.EVAL_SEEDS)
     R = C.R
     sealed = {arm: load_sealed(arm) for arm in RC.ARMS}
-    RC.write_json(OPENED, {"opened": True, "protocol": "IDEA03-CADO 1.0", "cells": len(RC.jobs())})
 
-    # every arm's units: mean over its 10 training seeds of each evaluation seed's episode mean
     def arm_units(arm, block, metric):
+        """Each evaluation seed's episode mean, averaged over the arm's 10 training seeds."""
         return np.nanmean(np.stack([seed_units(c[block], metric, seeds) for c in sealed[arm]]), axis=0)
 
     theirs = {p: [R.evaluate_episode(s, sc, at, p) for s in seeds for sc in R.SCENARIOS for at in R.ATTACKERS]
@@ -155,21 +181,24 @@ def open_test():
 
     def describe(values):
         v = values[np.isfinite(values)]
+        if len(v) == 0:
+            return {"mean": None, "ci": [None, None], "n": 0}
         lo, hi = bootstrap_ci(v)
         return {"mean": float(v.mean()), "ci": [lo, hi], "n": int(len(v))}
 
-    desc = {}
+    desc, ood = {}, {}
     for m in METRICS:
         desc[m] = {names[a]: describe(arm_units(a, "primary", m)) for a in RC.ARMS}
         desc[m].update({p: describe(seed_units(theirs[p], m, seeds)) for p in R.POLICIES})
-    ood = {}
     for m in OOD_METRICS:
         ood[m] = {names[a]: describe(arm_units(a, "ood", m)) for a in RC.ARMS}
         ood[m].update({p: describe(seed_units(theirs_ood[p], m, seeds)) for p in R.POLICIES})
     out = {"protocol": "IDEA03-CADO 1.0", "units": len(seeds), "families": fams,
            "descriptive_primary": desc, "descriptive_ood": ood}
-    RESULTS.mkdir(exist_ok=True)
-    RC.write_json(RESULTS / "IDEA03_CADO_RESULTS.json", out)
+
+    def f(x, spec):
+        return "n/a" if x is None else format(x, spec)
+
     lines = ["Protocol IDEA03-CADO 1.0 results (test opened once; CADO's simulator; simulation only)", "",
              f"units: {len(seeds)} CADO evaluation seeds (each the mean of its 12 episodes)", ""]
     for fam, rows in fams.items():
@@ -180,13 +209,19 @@ def open_test():
         lines.append("")
     lines.append("Descriptive (CADO's Table 2 metrics): mean [95% CI]")
     for m in METRICS:
-        lines.append(f"  {m}: " + "; ".join(f"{k} {v['mean']:.4f} [{v['ci'][0]:.4f}, {v['ci'][1]:.4f}]"
+        lines.append(f"  {m}: " + "; ".join(f"{k} {f(v['mean'], '.4f')} [{f(v['ci'][0], '.4f')}, {f(v['ci'][1], '.4f')}]"
                                             for k, v in desc[m].items()))
     lines.append("Out-of-distribution attacker (slow_blend), descriptive")
     for m in OOD_METRICS:
-        lines.append(f"  {m}: " + "; ".join(f"{k} {v['mean']:.4f}" for k, v in ood[m].items()))
-    (RESULTS / "IDEA03_CADO_RESULTS.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
-    print("\n".join(lines))
+        lines.append(f"  {m}: " + "; ".join(f"{k} {f(v['mean'], '.4f')}" for k, v in ood[m].items()))
+
+    RESULTS.mkdir(exist_ok=True)
+    RC.write_json(OPENED, {"opened": True, "protocol": "IDEA03-CADO 1.0", "cells": len(RC.jobs()),
+                           "spec_sha256": spec_sha()})
+    RC.write_json(RESULTS / "IDEA03_CADO_RESULTS.json", out)
+    text = "\n".join(lines) + "\n"
+    (RESULTS / "IDEA03_CADO_RESULTS.txt").write_text(text, encoding="utf-8")
+    print(text, end="")
 
 
 if __name__ == "__main__":

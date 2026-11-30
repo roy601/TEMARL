@@ -61,6 +61,49 @@ class Guards(unittest.TestCase):
             EV.open_test()
 
 
+class FreezeRecord(unittest.TestCase):
+    """spec_cado: copy into a separate frozen folder; any change, missing file or version change fails."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.saved_root = SP.FROZEN_ROOT
+        SP.FROZEN_ROOT = self.tmp / "frozen" / "idea03_cado_1.0"
+        self.saved_run = SP.subprocess.run
+
+        class Done:                                             # pretend the draft files are committed
+            stdout = ""
+        SP.subprocess.run = lambda *a, **k: Done()
+
+    def tearDown(self):
+        SP.FROZEN_ROOT, SP.subprocess.run = self.saved_root, self.saved_run
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def test_freeze_copies_and_checks(self):
+        SP.freeze("2099-01-01")
+        root = SP.FROZEN_ROOT
+        self.assertTrue(all((root / f).exists() for f in SP.OWN_FILES))
+        self.assertEqual(SP.check(root), [])
+        with self.assertRaises(SystemExit):
+            SP.freeze("2099-01-02")                              # never twice
+        (root / "run_cado.py").write_text((root / "run_cado.py").read_text(encoding="utf-8") + "\n# edit\n",
+                                          encoding="utf-8")
+        self.assertTrue(any("run_cado.py changed" in p for p in SP.check(root)))
+
+    def test_version_and_file_set_changes_fail(self):
+        SP.freeze("2099-01-01")
+        root = SP.FROZEN_ROOT
+        spec = json.loads((root / "SPEC_CADO.json").read_text(encoding="utf-8"))
+        spec["versions"]["numpy"] = "0.0.0"
+        spec["files"].pop("DESIGN.md")
+        (root / "SPEC_CADO.json").write_text(json.dumps(spec), encoding="utf-8")
+        problems = SP.check(root)
+        self.assertTrue(any("numpy" in p for p in problems))
+        self.assertTrue(any("set of pinned files" in p for p in problems))
+
+    def test_draft_folder_is_not_frozen(self):
+        self.assertTrue(SP.check())                              # the draft has no SPEC_CADO.json
+
+
 class Rehearsal(unittest.TestCase):
     """Train -> seal -> dry run -> open, in a temporary folder, on unused seeds (200-202) only."""
 
@@ -97,6 +140,24 @@ class Rehearsal(unittest.TestCase):
             EV.open_test()                                                  # never twice
         out = json.loads((EV.RESULTS / "IDEA03_CADO_RESULTS.json").read_text(encoding="utf-8"))
         self.assertEqual(set(out["families"]), {"P (primary)", "R", "H (history)"})
+
+    def test_guards_around_cells_and_opening(self):
+        with self.assertRaises(SystemExit):
+            RC.run_cell("temarl", 99, env_steps=10, out=RC.OUT)            # outside the 20 cells
+        d = RC.cell_dir("nohistory", 0)
+        d.mkdir(parents=True)
+        (d / "sealed_test.json").write_text("{}", encoding="utf-8")      # played but not finished
+        with self.assertRaises(SystemExit):
+            RC.run_cell("nohistory", 0, env_steps=10, out=RC.OUT)
+        shutil.rmtree(d)
+        for arm in RC.ARMS:
+            RC.run_cell(arm, 0, env_steps=3840, out=RC.OUT)
+        EV.dry_run()
+        res = RC.cell_dir("temarl", 0) / "result.json"
+        res.write_text(res.read_text(encoding="utf-8").replace('"seed": 0', '"seed": 0 '), encoding="utf-8")
+        with self.assertRaises(SystemExit):
+            EV.open_test()                                                  # changed after the dry run
+        self.assertFalse(EV.OPENED.exists())                                # the opening was not used up
 
 
 if __name__ == "__main__":

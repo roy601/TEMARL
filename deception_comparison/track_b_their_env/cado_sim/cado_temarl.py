@@ -39,21 +39,26 @@ ENC_SEED0 = 2_000_000                      # CB4: encoder pretraining episodes
 COMBOS = [(s, a) for s in R.SCENARIOS for a in R.ATTACKERS]
 W = 16                                     # TEMARL's window (CB4)
 N_ACT = len(R.ACTION_LABELS)               # observe, honeypoint, honeyproxy, honeytrace
-# D1.0's MAPPO settings (mappo_cmd.HP), one agent (CB5)
-HP = {"lr": 5e-4, "ppo_epochs": 10, "clip": 0.2, "gamma": 0.99, "gae_lambda": 0.95, "entropy_coef": 0.01,
+# D1.0's MAPPO settings (mappo_cmd.HP), one agent (CB5), with ONE change: gamma = 0 (CB5a). In CADO's
+# simulator every episode's alerts are generated in advance and no action changes a later alert or its
+# reward, so the return of an alert is its own reward; discounting later rewards only adds noise.
+HP = {"lr": 5e-4, "ppo_epochs": 10, "clip": 0.2, "gamma": 0.0, "gae_lambda": 0.95, "entropy_coef": 0.01,
       "max_grad_norm": 10.0, "episodes_per_update": 32, "hidden": 64}
 H_DIM, N_LAYERS, N_HEADS, D_FF, DROPOUT = 64, 2, 4, 128, 0.1   # TEMARL's Transformer (encoders_cmd)
+OBS_FIELDS = ("confidence", "severity", "criticality", "capacity", "completeness")
 
 
 # ----------------------------------------------------------------------------- observation (CB2)
 def obs(event) -> np.ndarray:
-    """The alert fields CADO's own policies read; never the latent label, ideal action or draws."""
-    return np.array([event["confidence"], event["severity"], event["risk"], event["criticality"],
-                     event["capacity"], event["completeness"], event["stage"] / R.MAX_ATTACK_STAGE,
-                     *event["observed_features"]], np.float32)
+    """CB2 (revised 2026-11-30, after the code review, before any freeze): CADO's observable alert fields
+    WITHOUT `stage` and `risk`. In the simulator a benign alert always has stage 0 (0 of 28,506 benign vs
+    13,106 of 14,694 malicious alerts on seeds 100-129 have stage > 0), and risk = a known linear function of
+    confidence, severity, criticality and stage, so either field reveals the latent label. Never the latent
+    label, the ideal action or the random draws."""
+    return np.array([*(event[k] for k in OBS_FIELDS), *event["observed_features"]], np.float32)
 
 
-OBS_DIM = 12
+OBS_DIM = len(OBS_FIELDS) + 5
 
 
 def episode(seed, scenario, attacker, ood=False):
@@ -141,8 +146,22 @@ def pretrain_encoder(seed, n_episodes=1200, max_updates=9152, check_every=143, p
     va = encoder_windows([(s, c) for s in VAL_SEEDS for c in COMBOS][::6])
     enc = AlertEncoder()
     opt = torch.optim.Adam(enc.parameters(), lr=1e-3)
-    best, bad, n = (float("inf"), None), 0, tr[0].shape[0]
+    best = {"mse": float("inf"), "state": None, "update": 0}
+    bad, n, last_check = 0, tr[0].shape[0], 0
     g = torch.Generator().manual_seed(seed)
+
+    def check(upd):
+        enc.eval()
+        with torch.no_grad():
+            vl = float(enc.loss(*va))
+        if verbose:
+            print(f"  encoder update {upd}: validation MSE {vl:.5f}", flush=True)
+        if vl < best["mse"]:
+            best.update(mse=vl, state=copy.deepcopy(enc.state_dict()), update=upd)
+            return 0
+        return 1
+
+    upd = 0
     for upd in range(1, max_updates + 1):
         enc.train()
         idx = torch.randint(0, n, (256,), generator=g)
@@ -152,22 +171,17 @@ def pretrain_encoder(seed, n_episodes=1200, max_updates=9152, check_every=143, p
         nn.utils.clip_grad_norm_(enc.parameters(), 1.0)
         opt.step()
         if upd % check_every == 0:
-            enc.eval()
-            with torch.no_grad():
-                vl = float(enc.loss(*va))
-            if vl < best[0]:
-                best, bad = (vl, copy.deepcopy(enc.state_dict())), 0
-            else:
-                bad += 1
-            if verbose:
-                print(f"  encoder update {upd}: validation MSE {vl:.5f}", flush=True)
+            last_check = upd
+            bad = 0 if check(upd) == 0 else bad + 1
             if bad >= patience:
                 break
-    enc.load_state_dict(best[1])
+    if last_check != upd:                       # the budget ended between checks: check the last state too
+        check(upd)
+    enc.load_state_dict(best["state"])
     enc.eval()
     for p in enc.parameters():
         p.requires_grad_(False)
-    return enc, {"validation_mse": best[0], "updates": upd}
+    return enc, {"validation_mse": best["mse"], "kept_update": best["update"], "updates_run": upd}
 
 
 # ----------------------------------------------------------------------------- PPO (CB5, CB6)
@@ -316,7 +330,7 @@ def train(seed, env_steps, enc, use_history, n_evals=10, verbose=False):
 
 def smoke(steps, seed):
     enc, info = pretrain_encoder(seed, n_episodes=60, max_updates=286, check_every=143)
-    print(f"encoder: validation MSE {info['validation_mse']:.5f} after {info['updates']} updates")
+    print(f"encoder: validation MSE {info['validation_mse']:.5f} (kept update {info['kept_update']} of {info['updates_run']})")
     for use_h in (True, False):
         res = train(seed, steps, enc, use_h, n_evals=2, verbose=True)
         print(f"{'TEMARL' if use_h else 'NoHistory'}: best validation utility {res['best_val_utility']:.4f} "

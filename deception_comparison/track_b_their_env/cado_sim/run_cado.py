@@ -52,10 +52,15 @@ def run_cell(arm: str, seed: int, env_steps: int = ENV_STEPS, out: Path = None):
     bad = spec_cado.check()
     if bad:
         raise SystemExit("refusing to run: " + "; ".join(bad))
+    if arm not in ARMS or seed not in SEEDS:
+        raise SystemExit(f"cell must be one of {ARMS} x seeds {list(SEEDS)}, got {arm!r}, {seed!r}")
     dest = cell_dir(arm, seed, out)
     if (dest / "result.json").exists():
         print(f"{arm} s{seed}: already done")
         return
+    if (dest / "sealed_test.json").exists():
+        # the evaluation episodes were played but the cell did not finish: never play them again silently
+        raise SystemExit(f"{dest}: sealed_test.json exists without result.json. Investigate; do not rerun.")
     torch.set_num_threads(1)
     t0 = time.time()
     enc, enc_info = (C.pretrain_encoder(seed) if arm == "temarl" else (None, None))
@@ -65,10 +70,12 @@ def run_cell(arm: str, seed: int, env_steps: int = ENV_STEPS, out: Path = None):
     ood = C.evaluate(agent, C.EVAL_SEEDS, ood=True, allow_eval_seeds=True)
     blob = json.dumps({"primary": primary, "ood": ood}, sort_keys=True, default=float).encode("utf-8")
     dest.mkdir(parents=True, exist_ok=True)
-    (dest / "sealed_test.json").write_bytes(blob)
     torch.save(res["net"].state_dict(), dest / "net.pt")
     if enc is not None:
         torch.save(enc.state_dict(), dest / "encoder.pt")
+    tmp = dest / "sealed_test.json.tmp"
+    tmp.write_bytes(blob)
+    os.replace(tmp, dest / "sealed_test.json")          # sealed output complete, then the cell's record
     write_json(dest / "result.json", {
         "protocol": "IDEA03-CADO 1.0", "arm": arm, "seed": seed, "env_steps": env_steps,
         "curve": res["curve"], "best_step": res["best_step"], "best_val_utility": res["best_val_utility"],
@@ -92,6 +99,8 @@ def main():
         print(f"{len(jobs())} cells, {len(jobs()) - len(todo)} done, {len(todo)} to do")
         return
     if a.stage == "cell":
+        if a.arm is None or a.seed is None:
+            raise SystemExit("cell needs --arm and --seed")
         run_cell(a.arm, a.seed)
         return
     import spec_cado

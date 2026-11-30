@@ -30,9 +30,23 @@ class Observation(unittest.TestCase):
         e = C.episode(100, "office", "credential")[0]
         o = C.obs(e)
         for k, v in (("malicious", not e["malicious"]), ("ideal", 3), ("capture_draw", 0.0),
-                     ("fault_draw", 0.5), ("tactic", "web")):
+                     ("fault_draw", 0.5), ("tactic", "web"), ("stage", 3), ("risk", 0.99)):
             np.testing.assert_array_equal(C.obs({**e, k: v}), o)
         self.assertEqual(o.shape, (C.OBS_DIM,))
+
+    def test_no_observed_field_reveals_the_label(self):             # CB2, code review 2026-11-30
+        """For every observed field, benign and malicious alerts overlap: no threshold on one field
+        separates them perfectly (stage and risk did; both are removed)."""
+        ben, mal = [], []
+        for s in list(C.VAL_SEEDS)[:5]:
+            for sc, at in C.COMBOS:
+                for e in C.episode(s, sc, at):
+                    (mal if e["malicious"] else ben).append(C.obs(e))
+        ben, mal = np.stack(ben), np.stack(mal)
+        for j in range(C.OBS_DIM):
+            overlap = min(ben[:, j].max(), mal[:, j].max()) - max(ben[:, j].min(), mal[:, j].min())
+            if np.ptp(np.concatenate([ben[:, j], mal[:, j]])) > 0:      # constant fields reveal nothing
+                self.assertGreater(overlap, 0.0, f"observed field {j} separates benign from malicious")
 
     def test_window_is_past_only(self):
         o = np.arange(5 * C.OBS_DIM, dtype=np.float32).reshape(5, C.OBS_DIM)
