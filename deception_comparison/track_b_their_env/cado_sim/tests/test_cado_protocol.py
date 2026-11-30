@@ -101,6 +101,8 @@ class FreezeRecord(unittest.TestCase):
         self.assertTrue(any("set of pinned files" in p for p in problems))
 
     def test_draft_folder_is_not_frozen(self):
+        if (SP.HERE / "SPEC_CADO.json").exists():
+            self.skipTest("this is a frozen copy")              # frozen/NOTES.md, 2026-11-30
         self.assertTrue(SP.check())                              # the draft has no SPEC_CADO.json
 
 
