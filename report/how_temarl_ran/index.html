@@ -1,0 +1,647 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How TEMARL Ran</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Libre+Caslon+Text:wght@400;700&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a technical explainer for a thesis defence, exact and calm
+   IDEA an engineering datasheet: one numbered route through the study, every panel exact
+   PICTURE the end-to-end pipeline (prediction study feeding the deception study) as the first figure
+   COLOUR white ground, ink #14161a, deep teal #0b5d63 for TEMARL's own parts, red only for the sealed test
+   TYPE Libre Caslon Text for headings + Inter for text and diagram labels
+   LAYOUT title across the top, pipeline two-thirds + ruled column of figures; each section text then figure; phone: stacked, diagrams scroll */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0d1416);--ink:light-dark(#14161a,#e4ecec);--muted:light-dark(#545c62,#9db0b2);--teal:light-dark(#0b5d63,#5cc0c7);--tsoft:light-dark(#e2f0f0,#11302f);--panel:light-dark(#f3f5f6,#152225);--rule:light-dark(#d4d9dc,#2a3a3d);--red:light-dark(#b3261e,#ff8a80);--band:light-dark(#0b5d63,#0f3d40)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:64px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16.5px/1.6 Inter,system-ui,-apple-system,Segoe UI,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Libre Caslon Text",Georgia,serif;font-weight:400;line-height:1.1;letter-spacing:-.01em;text-wrap:balance;margin:0}
+h1{font-size:clamp(34px,5vw,50px)}
+h2{font-size:clamp(25px,3vw,32px);margin-bottom:12px}
+h3{font-size:19px;margin:22px 0 8px}
+p{margin:0 0 12px;max-width:72ch}
+.band{padding-block:clamp(26px,4vw,52px);padding-inline:max(5vw,16px);border-top:1px solid var(--rule)}
+.wrap{max-width:1240px;margin:0 auto}
+.top{background:var(--band);color:#fff;padding:clamp(26px,4vw,46px) max(5vw,16px) 22px}
+.top p{max-width:68ch;color:#eaf6f6;font-size:17px;margin-top:12px}
+.nav{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--rule);padding:8px max(5vw,16px)}
+.nav .scroll{display:flex;gap:4px;overflow-x:auto;max-width:1240px;margin:0 auto}
+.nav a{flex:none;color:var(--ink);text-decoration:none;font-size:14px;padding:10px 10px;border-radius:6px;min-height:44px;display:flex;align-items:center}
+.nav a:hover,.nav a:focus-visible{background:var(--tsoft);outline:2px solid var(--teal);outline-offset:-2px}
+.hero{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:28px;align-items:start}
+.facts{border-top:2px solid var(--ink)}
+.facts div{display:flex;justify-content:space-between;gap:12px;border-bottom:1px solid var(--rule);padding:9px 0}
+.facts b{font-weight:600;white-space:nowrap;font-variant-numeric:tabular-nums}
+.facts span{color:var(--muted)}
+.scroll{overflow-x:auto}
+figure{margin:16px 0 8px}
+figcaption{font-size:14.5px;color:var(--muted);max-width:90ch;margin-top:8px}
+.dg{display:block;width:100%;height:auto}
+.dg text{font:13px Inter,system-ui,sans-serif;fill:var(--ink)}
+.dg .s{font-size:11.5px;fill:var(--muted)}
+.dg .b{font-weight:600}
+.dg .h{font:16px "Libre Caslon Text",Georgia,serif}
+.dg .lab{font-size:11.5px;paint-order:stroke;stroke:var(--bg);stroke-width:4px;stroke-linejoin:round}
+.dg .w{fill:#fff}
+.bx{fill:var(--panel);stroke:var(--ink);stroke-width:1}
+.bt{fill:var(--tsoft);stroke:var(--teal);stroke-width:1.7}
+.bs{fill:var(--bg);stroke:var(--red);stroke-width:1.7;stroke-dasharray:6 4}
+.bf{fill:var(--teal)}
+.ln{fill:none;stroke:var(--ink);stroke-width:1.3}
+.lt{fill:none;stroke:var(--teal);stroke-width:2.2}
+.ld{fill:none;stroke:var(--muted);stroke-width:1.3;stroke-dasharray:4 4}
+.ah{fill:var(--ink)}
+.at{fill:var(--teal)}
+.sq0{fill:var(--red)}
+.sq1{fill:var(--bg);stroke:var(--ink);stroke-width:1.2}
+.sq2{fill:var(--teal)}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px}
+table{border-collapse:collapse;width:100%;font-size:15px;margin:10px 0 6px}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--rule);vertical-align:top}
+th{font-weight:600;border-bottom:2px solid var(--ink)}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.win{color:var(--teal);font-weight:600}
+.no{color:var(--muted)}
+.note{border-left:3px solid var(--teal);padding:4px 0 4px 14px;margin:14px 0;max-width:80ch}
+.qa{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:0 32px}
+.qa div{border-top:1px solid var(--rule);padding:14px 0}
+.qa b{display:block;font-weight:600;margin-bottom:4px}
+.qa p{font-size:15.5px;margin:0}
+code{font-size:13.5px;overflow-wrap:anywhere;background:var(--panel);padding:1px 4px;border-radius:3px}
+footer{padding:26px max(5vw,16px);color:var(--muted);font-size:14px;border-top:1px solid var(--rule)}
+@media(max-width:900px){.hero,.two{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){table{font-size:13px}th,td{padding:6px 4px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flex;justify-content:space-between;gap:12px;border:0;padding:3px 0}.stack td::before{content:attr(data-l);color:var(--muted)}.dg{min-width:760px}}
+@media(prefers-reduced-motion:no-preference){.flow{stroke-dasharray:6 6;animation:run 1.4s linear infinite}@keyframes run{to{stroke-dashoffset:-12}}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<header class="top">
+<div class="wrap">
+<h1>How TEMARL ran, from data to verdict</h1>
+<p>A history encoder learns to predict the attacker's next command. Its frozen summary of the past, <b>h</b>, is then given to four deception agents trained with MAPPO. The test is sealed and opened once. With h, the agents engaged <b>2.27 more attacker commands per episode</b> and protected the goal more often (<b>+0.042</b>) than the same agents without h.</p>
+</div>
+</header>
+
+<nav class="nav" aria-label="Sections"><div class="scroll">
+<a href="#overview">Overview</a><a href="#data">Data</a><a href="#folds">Folds</a><a href="#encoder">Encoder</a><a href="#environment">Environment</a><a href="#agents">Agents</a><a href="#training">Training</a><a href="#tuning">Tuning</a><a href="#design">Design</a><a href="#safeguards">Safeguards</a><a href="#statistics">Statistics</a><a href="#results">Results</a><a href="#casinolimit">CasinoLimit</a><a href="#comparisons">Comparisons</a><a href="#questions">Questions</a>
+</div></nav>
+
+<section class="band" id="overview"><div class="wrap">
+<h2>Two studies in a chain: prediction first, deception second</h2>
+<div class="hero">
+<figure>
+<div class="scroll">
+<svg class="dg" viewBox="0 0 900 330" role="img" aria-label="Pipeline: CAM-LDS data is split into 32 folds; a history encoder is trained per fold to predict the next command and frozen; its output h feeds MAPPO agents trained in a replay environment on the same folds; the best actor plays a sealed test once; statistics give the verdict.">
+<defs><marker id="a1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ah" d="M0,0L10,5L0,10z"/></marker><marker id="t1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="at" d="M0,0L10,5L0,10z"/></marker></defs>
+<text class="s" x="20" y="24">Prediction study · encoder protocol 1.2</text>
+<rect class="bx" x="20" y="36" width="170" height="92" rx="6"/><text class="b" x="105" y="66" text-anchor="middle">CAM-LDS v1</text><text x="105" y="88" text-anchor="middle">34 runs · 904 commands</text><text x="105" y="108" text-anchor="middle">81 ATT&amp;CK labels</text>
+<rect class="bx" x="240" y="36" width="170" height="92" rx="6"/><text class="b" x="325" y="66" text-anchor="middle">32 folds</text><text x="325" y="88" text-anchor="middle">train / val / test</text><text x="325" y="108" text-anchor="middle">by run or scenario</text>
+<rect class="bt" x="460" y="36" width="190" height="92" rx="6"/><text class="b" x="555" y="66" text-anchor="middle">History encoder</text><text x="555" y="88" text-anchor="middle">Transformer, predicts</text><text x="555" y="108" text-anchor="middle">the next command</text>
+<rect class="bt" x="700" y="36" width="180" height="92" rx="6"/><text class="b" x="790" y="66" text-anchor="middle">h: 64 numbers</text><text x="790" y="88" text-anchor="middle">summary of the past</text><text x="790" y="108" text-anchor="middle">frozen after training</text>
+<line class="ln" x1="190" y1="82" x2="238" y2="82" marker-end="url(#a1)"/><text class="lab" x="214" y="74" text-anchor="middle">split</text>
+<line class="ln" x1="410" y1="82" x2="458" y2="82" marker-end="url(#a1)"/><text class="lab" x="434" y="74" text-anchor="middle">train</text>
+<line class="lt" x1="650" y1="82" x2="698" y2="82" marker-end="url(#t1)"/><text class="lab" x="674" y="74" text-anchor="middle">encode</text>
+<text class="s" x="880" y="204" text-anchor="end">Deception study · protocol D1.0</text>
+<rect class="bx" x="20" y="216" width="170" height="92" rx="6"/><text class="b" x="105" y="246" text-anchor="middle">Replay environment</text><text x="105" y="268" text-anchor="middle">4 zone agents</text><text x="105" y="288" text-anchor="middle">6 actions · K = 2</text>
+<rect class="bt" x="240" y="216" width="170" height="92" rx="6"/><text class="b" x="325" y="246" text-anchor="middle">MAPPO training</text><text x="325" y="268" text-anchor="middle">2,000,000 steps</text><text x="325" y="288" text-anchor="middle">best by validation E1</text>
+<rect class="bs" x="460" y="216" width="190" height="92" rx="6"/><text class="b" x="555" y="246" text-anchor="middle">Sealed test</text><text x="555" y="268" text-anchor="middle">20 repeats per run</text><text x="555" y="288" text-anchor="middle">opened once</text>
+<rect class="bx" x="700" y="216" width="180" height="92" rx="6"/><text class="b" x="790" y="246" text-anchor="middle">Statistics</text><text x="790" y="268" text-anchor="middle">29 test runs · Holm</text><text x="790" y="288" text-anchor="middle">a verdict per question</text>
+<line class="ln" x1="190" y1="262" x2="238" y2="262" marker-end="url(#a1)"/><text class="lab" x="214" y="254" text-anchor="middle">play</text>
+<line class="ln" x1="410" y1="262" x2="458" y2="262" marker-end="url(#a1)"/><text class="lab" x="434" y="254" text-anchor="middle">actor</text>
+<line class="ln" x1="650" y1="262" x2="698" y2="262" marker-end="url(#a1)"/><text class="lab" x="674" y="254" text-anchor="middle">score</text>
+<polyline class="ln" points="290,128 290,166 150,166 150,214" marker-end="url(#a1)"/><text class="lab" x="220" y="160" text-anchor="middle">same folds</text>
+<polyline class="lt flow" points="790,128 790,182 360,182 360,214" marker-end="url(#t1)"/><text class="lab" x="575" y="175" text-anchor="middle">h at every step (frozen)</text>
+</svg>
+</div>
+<figcaption>The encoder is trained first, separately, by supervised learning. In the deception study it is only read, never trained (its weights are frozen). The agents in the NoHistory arm get h = 0 and are otherwise identical.</figcaption>
+</figure>
+<div class="facts" aria-label="Key figures">
+<div><span>Recorded attack runs</span><b>34</b></div>
+<div><span>Commands, one per step</span><b>904</b></div>
+<div><span>ATT&amp;CK labels (parent techniques)</span><b>81</b></div>
+<div><span>Folds (29 tested + 3 descriptive)</span><b>32</b></div>
+<div><span>Training seeds per cell</span><b>10</b></div>
+<div><span>Main cells, D1.0</span><b>2,240</b></div>
+<div><span>E1: engaged commands, history − none</span><b class="win">+2.27</b></div>
+<div><span>P1: goal protected, history − none</span><b class="win">+0.042</b></div>
+<div><span>Test openings per protocol</span><b>1</b></div>
+</div>
+</div>
+</div></section>
+
+<section class="band" id="data"><div class="wrap">
+<h2>The attacker is recorded, not simulated: every episode replays one real run</h2>
+<p>CAM-LDS v1 (Zenodo 10.5281/zenodo.18390561) contains 34 scripted attack runs over 7 scenarios on the AttackBed testbed. Each run is a list of commands. Every command carries a set of ATT&amp;CK techniques, its tactic labels and the zone where it executed. We read every file, and the corpus file <code>steps.jsonl</code> is never edited.</p>
+<figure>
+<div class="scroll">
+<svg class="dg" viewBox="0 0 900 270" role="img" aria-label="From the AttackBed testbed and AttackMate scripts to the CAM-LDS CSV, to our corpus, to one episode; each command carries a technique set, a recorded zone and a goal flag.">
+<defs><marker id="a2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ah" d="M0,0L10,5L0,10z"/></marker></defs>
+<rect class="bx" x="20" y="30" width="140" height="86" rx="6"/><text class="b" x="90" y="58" text-anchor="middle">AttackBed</text><text x="90" y="80" text-anchor="middle">testbed with</text><text x="90" y="100" text-anchor="middle">7 scenarios</text>
+<rect class="bx" x="200" y="30" width="140" height="86" rx="6"/><text class="b" x="270" y="58" text-anchor="middle">AttackMate</text><text x="270" y="80" text-anchor="middle">scripted attacks</text><text x="270" y="100" text-anchor="middle">34 runs</text>
+<rect class="bx" x="380" y="30" width="140" height="86" rx="6"/><text class="b" x="450" y="58" text-anchor="middle">CAM-LDS v1</text><text x="450" y="80" text-anchor="middle">904 commands</text><text x="450" y="100" text-anchor="middle">labelled</text>
+<rect class="bx" x="560" y="30" width="140" height="86" rx="6"/><text class="b" x="630" y="58" text-anchor="middle">Our corpus</text><text x="630" y="80" text-anchor="middle">steps.jsonl</text><text x="630" y="100" text-anchor="middle">never edited</text>
+<rect class="bt" x="740" y="30" width="140" height="86" rx="6"/><text class="b" x="810" y="58" text-anchor="middle">One episode</text><text x="810" y="80" text-anchor="middle">a run's commands</text><text x="810" y="100" text-anchor="middle">in recorded order</text>
+<line class="ln" x1="160" y1="73" x2="198" y2="73" marker-end="url(#a2)"/><line class="ln" x1="340" y1="73" x2="378" y2="73" marker-end="url(#a2)"/><line class="ln" x1="520" y1="73" x2="558" y2="73" marker-end="url(#a2)"/><line class="ln" x1="700" y1="73" x2="738" y2="73" marker-end="url(#a2)"/>
+<line class="ln" x1="810" y1="116" x2="810" y2="168" marker-end="url(#a2)"/>
+<text class="h" x="180" y="160">Each command carries</text>
+<rect class="bx" x="180" y="172" width="233" height="74"/><text class="b" x="296" y="202" text-anchor="middle">Technique set</text><text x="296" y="224" text-anchor="middle">1 or more of 81 labels</text>
+<rect class="bx" x="413" y="172" width="233" height="74"/><text class="b" x="529" y="202" text-anchor="middle">Recorded zone</text><text x="529" y="224" text-anchor="middle">where it executed</text>
+<rect class="bx" x="646" y="172" width="234" height="74"/><text class="b" x="763" y="202" text-anchor="middle">Goal flag</text><text x="763" y="224" text-anchor="middle">tactic = scenario's goal</text>
+</svg>
+</div>
+<figcaption>A run's commands are replayed in their frozen order. The agents can engage a command, end the episode early or redirect one command with a lure. They can never change or invent a command. The encoder's input at step t is the 16 commands before t, as a 16 × 81 grid of 0/1, padded on the left. Across the corpus this gives 870 such windows: every command except the first of each run.</figcaption>
+</figure>
+<h3>The seven scenarios as the environment uses them (<code>d1_data.SCENARIOS</code>)</h3>
+<div class="scroll"><table class="stack">
+<thead><tr><th>Scenario</th><th class="n">Runs</th><th>Entry</th><th>Target</th><th>Goal tactic</th><th>Counted in P1</th></tr></thead>
+<tbody>
+<tr><td>S1 video server</td><td class="n">18</td><td>Internet</td><td>DMZ</td><td>persistence</td><td>yes</td></tr>
+<tr><td>S2 Linux malware</td><td class="n">2</td><td>DMZ</td><td>DMZ</td><td>exfiltration</td><td>yes</td></tr>
+<tr><td>S3 lateral movement</td><td class="n">6</td><td>Internet</td><td>LAN</td><td>impact</td><td>yes</td></tr>
+<tr><td>S4 network</td><td class="n">1</td><td>DMZ</td><td>Firewall</td><td>defense-evasion</td><td>no: the firewall has no agent</td></tr>
+<tr><td>S5 LAN Turtle</td><td class="n">1</td><td>LAN</td><td>LAN</td><td>credential-access</td><td>yes</td></tr>
+<tr><td>S6 client</td><td class="n">5</td><td>User</td><td>User</td><td>persistence</td><td>yes</td></tr>
+<tr><td>S7 docker</td><td class="n">1</td><td>Internet</td><td>DMZ</td><td>credential-access</td><td>yes</td></tr>
+</tbody></table></div>
+<p class="note">Two data decisions were checked against the sources before the freeze (D1–D3). Commands run in their <b>recorded</b> zone, not in a random walk: the walk made 9.3 zone changes per run, against 1.5 recorded. Goal commands come from each command's <b>own</b> released tactic labels, which gives every run a goal command. S6's goal is persistence, as AttackBed's own description states.</p>
+</div></section>
+
+<section class="band" id="folds"><div class="wrap">
+<h2>32 folds: 29 test one held-out run, 3 test a whole unseen scenario</h2>
+<p>The folds come from split protocol 1.0, frozen on 2026-10-24 before any confirmatory run. Validation is always the first run, in sorted order, of each training scenario that has at least two runs. The encoder and the agents use the same folds, so a test run is never seen in training by either.</p>
+<figure>
+<div class="scroll">
+<svg class="dg" viewBox="0 0 900 300" role="img" aria-label="Variant-held-out folds stay inside one scenario: for S1, 1 test, 1 validation and 16 training runs. Scenario-held-out folds test all runs of one scenario and train on the others.">
+<text class="h" x="20" y="26">Variant held out: 29 folds, tested</text>
+<text class="s" x="20" y="44">one fold per run of S1, S3 and S6; trains on its own scenario only</text>
+<text class="b" x="20" y="80">S1</text><text class="b" x="20" y="110">S3</text><text class="b" x="20" y="140">S6</text>
+<g id="r1">
+<rect class="sq0" x="60" y="68" width="13" height="13"/><rect class="sq1" x="76" y="68" width="13" height="13"/>
+<rect class="sq2" x="92" y="68" width="13" height="13"/><rect class="sq2" x="108" y="68" width="13" height="13"/><rect class="sq2" x="124" y="68" width="13" height="13"/><rect class="sq2" x="140" y="68" width="13" height="13"/><rect class="sq2" x="156" y="68" width="13" height="13"/><rect class="sq2" x="172" y="68" width="13" height="13"/><rect class="sq2" x="188" y="68" width="13" height="13"/><rect class="sq2" x="204" y="68" width="13" height="13"/><rect class="sq2" x="220" y="68" width="13" height="13"/><rect class="sq2" x="236" y="68" width="13" height="13"/><rect class="sq2" x="252" y="68" width="13" height="13"/><rect class="sq2" x="268" y="68" width="13" height="13"/><rect class="sq2" x="284" y="68" width="13" height="13"/><rect class="sq2" x="300" y="68" width="13" height="13"/><rect class="sq2" x="316" y="68" width="13" height="13"/><rect class="sq2" x="332" y="68" width="13" height="13"/>
+</g>
+<text x="356" y="80">× 18 folds</text>
+<rect class="sq0" x="60" y="98" width="13" height="13"/><rect class="sq1" x="76" y="98" width="13" height="13"/><rect class="sq2" x="92" y="98" width="13" height="13"/><rect class="sq2" x="108" y="98" width="13" height="13"/><rect class="sq2" x="124" y="98" width="13" height="13"/><rect class="sq2" x="140" y="98" width="13" height="13"/>
+<text x="164" y="110">× 6 folds</text>
+<rect class="sq0" x="60" y="128" width="13" height="13"/><rect class="sq1" x="76" y="128" width="13" height="13"/><rect class="sq2" x="92" y="128" width="13" height="13"/><rect class="sq2" x="108" y="128" width="13" height="13"/><rect class="sq2" x="124" y="128" width="13" height="13"/>
+<text x="148" y="140">× 5 folds</text>
+<text class="s" x="20" y="176">S2's two variant folds are excluded by split protocol 1.0.</text>
+<text class="s" x="20" y="194">S4, S5 and S7 have one run each, so none is a variant test run.</text>
+<rect class="sq0" x="20" y="226" width="13" height="13"/><text x="40" y="237">test run</text>
+<rect class="sq1" x="120" y="226" width="13" height="13"/><text x="140" y="237">validation run</text>
+<rect class="sq2" x="250" y="226" width="13" height="13"/><text x="270" y="237">training run</text>
+<line class="ld" x1="440" y1="12" x2="440" y2="290"/>
+<text class="h" x="470" y="26">Scenario held out: 3 folds, descriptive</text>
+<text class="s" x="470" y="44">example: S3 held out (S2 and S6 are the other two)</text>
+<text class="b" x="470" y="80">S1</text><text class="b" x="470" y="104">S2</text><text class="b" x="470" y="128">S3</text><text class="b" x="470" y="152">S4</text><text class="b" x="470" y="176">S5</text><text class="b" x="470" y="200">S6</text><text class="b" x="470" y="224">S7</text>
+<rect class="sq1" x="510" y="68" width="13" height="13"/>
+<rect class="sq2" x="526" y="68" width="13" height="13"/><rect class="sq2" x="542" y="68" width="13" height="13"/><rect class="sq2" x="558" y="68" width="13" height="13"/><rect class="sq2" x="574" y="68" width="13" height="13"/><rect class="sq2" x="590" y="68" width="13" height="13"/><rect class="sq2" x="606" y="68" width="13" height="13"/><rect class="sq2" x="622" y="68" width="13" height="13"/><rect class="sq2" x="638" y="68" width="13" height="13"/><rect class="sq2" x="654" y="68" width="13" height="13"/><rect class="sq2" x="670" y="68" width="13" height="13"/><rect class="sq2" x="686" y="68" width="13" height="13"/><rect class="sq2" x="702" y="68" width="13" height="13"/><rect class="sq2" x="718" y="68" width="13" height="13"/><rect class="sq2" x="734" y="68" width="13" height="13"/><rect class="sq2" x="750" y="68" width="13" height="13"/><rect class="sq2" x="766" y="68" width="13" height="13"/><rect class="sq2" x="782" y="68" width="13" height="13"/>
+<rect class="sq1" x="510" y="92" width="13" height="13"/><rect class="sq2" x="526" y="92" width="13" height="13"/>
+<rect class="sq0" x="510" y="116" width="13" height="13"/><rect class="sq0" x="526" y="116" width="13" height="13"/><rect class="sq0" x="542" y="116" width="13" height="13"/><rect class="sq0" x="558" y="116" width="13" height="13"/><rect class="sq0" x="574" y="116" width="13" height="13"/><rect class="sq0" x="590" y="116" width="13" height="13"/>
+<rect class="sq2" x="510" y="140" width="13" height="13"/>
+<rect class="sq2" x="510" y="164" width="13" height="13"/>
+<rect class="sq1" x="510" y="188" width="13" height="13"/><rect class="sq2" x="526" y="188" width="13" height="13"/><rect class="sq2" x="542" y="188" width="13" height="13"/><rect class="sq2" x="558" y="188" width="13" height="13"/><rect class="sq2" x="574" y="188" width="13" height="13"/>
+<rect class="sq2" x="510" y="212" width="13" height="13"/>
+<text class="s" x="470" y="262">S1, S4, S5 and S7 are never held out as scenarios:</text>
+<text class="s" x="470" y="280">S1 would leave less training than test; the others are too small.</text>
+</svg>
+</div>
+<figcaption>Counts are taken from the code (<code>camlds_encoder/data.py</code>): an S1 variant fold has 16 training runs, an S3 fold 4 and an S6 fold 3. All tested claims use the 29 variant-held-out folds, which gives 29 test runs, one per fold. The 3 unseen-scenario folds are reported but never tested: three units are too few.</figcaption>
+</figure>
+</div></section>
+
+<section class="band" id="encoder"><div class="wrap">
+<h2>The encoder turns the last 16 commands into h, a 64-number summary</h2>
+<p>The history encoder is a small causal Transformer. It was trained to predict the <b>next</b> command's labels, which forces it to summarise what the attacker has done. Its last hidden state is <b>h</b>. In the deception study only h is used, and the encoder never changes.</p>
+<figure>
+<div class="scroll">
+<svg class="dg" viewBox="0 0 900 340" role="img" aria-label="A 16 by 81 multi-hot window passes through a set embedding, a fixed positional signal and two causal Transformer layers; the last state is h, which feeds a prediction head during training and the agents afterwards.">
+<defs><marker id="a4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ah" d="M0,0L10,5L0,10z"/></marker><marker id="t4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="at" d="M0,0L10,5L0,10z"/></marker></defs>
+<text class="s" x="20" y="96">16 past commands →</text>
+<rect class="bx" x="20" y="104" width="114" height="72"/>
+<g class="bf">
+<rect x="54" y="110" width="5" height="5"/><rect x="61" y="124" width="5" height="5"/><rect x="68" y="117" width="5" height="5"/><rect x="68" y="145" width="5" height="5"/><rect x="75" y="124" width="5" height="5"/><rect x="82" y="152" width="5" height="5"/><rect x="89" y="131" width="5" height="5"/><rect x="96" y="131" width="5" height="5"/><rect x="96" y="159" width="5" height="5"/><rect x="103" y="138" width="5" height="5"/><rect x="110" y="117" width="5" height="5"/><rect x="117" y="145" width="5" height="5"/><rect x="124" y="166" width="5" height="5"/><rect x="124" y="124" width="5" height="5"/>
+</g>
+<text class="s" x="20" y="194">81 labels (0/1); left</text><text class="s" x="20" y="208">columns empty = padding</text>
+<rect class="bx" x="164" y="104" width="128" height="72" rx="6"/><text class="b" x="228" y="130" text-anchor="middle">Set embedding</text><text x="228" y="150" text-anchor="middle">81 → 64, sums</text><text x="228" y="168" text-anchor="middle">label vectors</text>
+<rect class="bx" x="318" y="104" width="110" height="72" rx="6"/><text class="b" x="373" y="130" text-anchor="middle">+ position</text><text x="373" y="150" text-anchor="middle">sinusoid,</text><text x="373" y="168" text-anchor="middle">not trained</text>
+<rect class="bt" x="454" y="104" width="150" height="72" rx="6"/><text class="b" x="529" y="130" text-anchor="middle">Transformer × 2</text><text x="529" y="150" text-anchor="middle">4 heads, FF 128</text><text x="529" y="168" text-anchor="middle">causal mask</text>
+<rect class="bx" x="630" y="104" width="110" height="72" rx="6"/><text class="b" x="685" y="130" text-anchor="middle">16 states</text><text x="685" y="150" text-anchor="middle">64 each, then</text><text x="685" y="168" text-anchor="middle">LayerNorm</text>
+<rect class="bt" x="766" y="104" width="114" height="72" rx="6"/><text class="b" x="823" y="134" text-anchor="middle">h = last state</text><text x="823" y="156" text-anchor="middle">64 numbers</text>
+<line class="ln" x1="134" y1="140" x2="162" y2="140" marker-end="url(#a4)"/><line class="ln" x1="292" y1="140" x2="316" y2="140" marker-end="url(#a4)"/><line class="ln" x1="428" y1="140" x2="452" y2="140" marker-end="url(#a4)"/><line class="ln" x1="604" y1="140" x2="628" y2="140" marker-end="url(#a4)"/><line class="ln" x1="740" y1="140" x2="764" y2="140" marker-end="url(#a4)"/>
+<rect class="bx" x="700" y="14" width="180" height="58" rx="6"/><text class="b" x="790" y="38" text-anchor="middle">Head 64 → 81</text><text x="790" y="58" text-anchor="middle">sigmoid per label</text>
+<line class="ln" x1="823" y1="104" x2="823" y2="74" marker-end="url(#a4)"/><text class="lab" x="700" y="92">prediction study only</text>
+<rect class="bt" x="700" y="216" width="180" height="58" rx="6"/><text class="b" x="790" y="240" text-anchor="middle">To the agents</text><text x="790" y="260" text-anchor="middle">frozen, no gradient</text>
+<line class="lt" x1="823" y1="176" x2="823" y2="214" marker-end="url(#t4)"/>
+<text class="h" x="20" y="252">Training signal ("allpos")</text>
+<g>
+<rect class="bx" x="20" y="268" width="56" height="30"/><rect class="bx" x="92" y="268" width="56" height="30"/><rect class="bx" x="164" y="268" width="56" height="30"/><rect class="bx" x="236" y="268" width="56" height="30"/><rect class="bt" x="308" y="268" width="56" height="30"/>
+<text x="48" y="288" text-anchor="middle">k=1</text><text x="120" y="288" text-anchor="middle">k=2</text><text x="192" y="288" text-anchor="middle">k=3</text><text x="264" y="288" text-anchor="middle">…</text><text x="336" y="288" text-anchor="middle">last</text>
+<path class="ln" d="M48,268 C48,256 120,256 120,266" marker-end="url(#a4)"/><path class="ln" d="M120,268 C120,256 192,256 192,266" marker-end="url(#a4)"/><path class="ln" d="M192,268 C192,256 264,256 264,266" marker-end="url(#a4)"/>
+<line class="lt" x1="364" y1="283" x2="410" y2="283" marker-end="url(#t4)"/><text x="418" y="288">the target: next command</text>
+</g>
+<text class="s" x="20" y="322">each real position predicts the command after it (binary cross-entropy per label); validation uses the last position only</text>
+</svg>
+</div>
+<figcaption>"Causal" means each position can attend only to itself and earlier commands, so no future command reaches h. A command's labels are summed into one vector, so the order of labels inside a command cannot matter. The window is padded on the left, so the last position is always the most recent command.</figcaption>
+</figure>
+<div class="two">
+<div>
+<h3>How each encoder was trained (protocol 1.2)</h3>
+<table class="stack"><thead><tr><th>Setting</th><th>Value</th></tr></thead><tbody>
+<tr><td>Task</td><td>predict the next command's labels (multi-label, binary cross-entropy)</td></tr>
+<tr><td>Optimiser</td><td>AdamW, learning rate 5e-4, weight decay 0.01, batch 32, gradient clip 1.0</td></tr>
+<tr><td>Checks</td><td>validation BCE every 64 updates; stop after 16 checks without gain</td></tr>
+<tr><td>Budget</td><td>9,152 updates (Transformer), 18,304 (GRU, LSTM)</td></tr>
+<tr><td>Kept weights</td><td>the update with the lowest validation BCE</td></tr>
+<tr><td>Runs</td><td>32 folds × 10 seeds = 320 checkpoints per encoder</td></tr>
+<tr><td>Size</td><td>Transformer 77,713 trainable parameters; LSTM 77,793; GRU 77,920 (matched within 10%)</td></tr>
+</tbody></table>
+</div>
+<div>
+<h3>How the design was chosen (validation only)</h3>
+<p>Three changes to the original Transformer were tested in a fixed order, under a rule declared on 2026-11-07 before any result. A change was kept only if it improved novel validation points, in at least 8 of 10 seeds, without losing more than 0.01 overall.</p>
+<table class="stack"><thead><tr><th>Candidate</th><th>Outcome</th></tr></thead><tbody>
+<tr><td>allpos: causal mask, loss at every position (SASRec)</td><td class="win">kept: novel +0.044, 10 of 10 seeds</td></tr>
+<tr><td>Repeat/new head (RepeatNet)</td><td class="no">rejected: novel −0.068</td></tr>
+<tr><td>Asymmetric loss (two tries)</td><td class="no">rejected: −0.017, then −0.009</td></tr>
+</tbody></table>
+<p>The prediction test was opened once, on 2026-11-10, over 29 folds. Micro-F1 was 0.861 for the Transformer, 0.866 for the GRU and 0.863 for the LSTM: <b>no difference shown</b>.</p>
+</div>
+</div>
+</div></section>
+
+<section class="band" id="environment"><div class="wrap">
+<h2>Four agents guard four zones and share a budget of two decoys</h2>
+<p>Each defended zone has one agent. At every step each agent chooses no decoy or one of five D3FEND decoy types: network resource, environment, credential, file or persona. Commands that run on the attacker's own machine (132, 14.6%) or on the firewall (12, 1.3%) have no agent and cannot be engaged.</p>
+<figure>
+<div class="scroll">
+<svg class="dg" viewBox="0 0 900 250" role="img" aria-label="Six positions: Internet and Firewall have no agent; DMZ, LAN, User and Admin each have one agent; the four agents share a capacity of two decoys; a credential or file lure moves the next command to another zone with a decoy.">
+<defs><marker id="t5" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="at" d="M0,0L10,5L0,10z"/></marker></defs>
+<rect class="bx" x="20" y="60" width="130" height="90" rx="6" stroke-dasharray="5 4"/><text class="b" x="85" y="94" text-anchor="middle">Internet</text><text x="85" y="114" text-anchor="middle">attacker machine</text><text class="s" x="85" y="134" text-anchor="middle">no agent</text>
+<rect class="bt" x="168" y="60" width="130" height="90" rx="6"/><text class="b" x="233" y="94" text-anchor="middle">DMZ</text><text x="233" y="114" text-anchor="middle">agent 1</text>
+<rect class="bt" x="316" y="60" width="130" height="90" rx="6"/><text class="b" x="381" y="94" text-anchor="middle">LAN</text><text x="381" y="114" text-anchor="middle">agent 2</text>
+<rect class="bt" x="464" y="60" width="130" height="90" rx="6"/><text class="b" x="529" y="94" text-anchor="middle">User</text><text x="529" y="114" text-anchor="middle">agent 3</text>
+<rect class="bt" x="612" y="60" width="130" height="90" rx="6"/><text class="b" x="677" y="94" text-anchor="middle">Admin</text><text x="677" y="114" text-anchor="middle">agent 4</text>
+<rect class="bx" x="760" y="60" width="130" height="90" rx="6" stroke-dasharray="5 4"/><text class="b" x="825" y="94" text-anchor="middle">Firewall</text><text x="825" y="114" text-anchor="middle">between zones</text><text class="s" x="825" y="134" text-anchor="middle">no agent</text>
+<path class="lt" d="M381,60 C381,30 529,30 529,58" marker-end="url(#t5)"/><text class="lab" x="455" y="24" text-anchor="middle">engaged lure: next command goes to another zone with a decoy</text>
+<text class="s" x="85" y="172" text-anchor="middle">132 commands</text><text class="s" x="825" y="172" text-anchor="middle">12 commands</text>
+<rect class="bx" x="168" y="188" width="574" height="40" rx="4"/><text x="455" y="213" text-anchor="middle">shared capacity K = 2: with n &gt; 2 decoys out, each works at strength 2 / n</text>
+</svg>
+</div>
+<figcaption>These are positions, not a network map: the order of the tiles says nothing about how the zones connect. In the recorded runs the Admin zone is never visited, and 27 of 34 runs touch only one defended zone. The agents therefore interact mainly through the shared capacity and through lures (stated as a limit in protocol D1.0, Section 12).</figcaption>
+</figure>
+<h3>One step of the environment (<code>env_cmd.step</code>)</h3>
+<figure>
+<div class="scroll">
+<svg class="dg" viewBox="0 0 900 640" role="img" aria-label="One step: agents choose decoys; a capacity factor is computed; the command runs in its recorded zone; if a decoy is out there and deception is not exposed, the engagement chance is phi times efficacy times the best payoff over the command's labels; an engaged command adds to E1 and can expose the deception or trigger a lure; an unengaged goal command in the target zone ends the episode with P1 failed.">
+<defs><marker id="a6" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ah" d="M0,0L10,5L0,10z"/></marker></defs>
+<rect class="bx" x="20" y="16" width="300" height="48" rx="6"/><text class="b" x="170" y="36" text-anchor="middle">Agents choose</text><text x="170" y="55" text-anchor="middle">each: no decoy, or one of 5 types</text>
+<rect class="bx" x="20" y="88" width="300" height="48" rx="6"/><text class="b" x="170" y="108" text-anchor="middle">Capacity factor φ</text><text x="170" y="127" text-anchor="middle">1 if ≤ 2 decoys out, else 2 / n</text>
+<rect class="bx" x="20" y="160" width="300" height="48" rx="6"/><text class="b" x="170" y="180" text-anchor="middle">Command t runs in its recorded zone</text><text x="170" y="199" text-anchor="middle">or in the zone a lure chose last step</text>
+<polygon class="bx" points="170,232 320,276 170,320 20,276"/><text x="170" y="272" text-anchor="middle">decoy out in that zone</text><text x="170" y="290" text-anchor="middle">and not yet exposed?</text>
+<rect class="bt" x="20" y="346" width="300" height="48" rx="6"/><text class="b" x="170" y="366" text-anchor="middle">Chance ρ = φ · efficacy · max PAYOFF</text><text x="170" y="385" text-anchor="middle">max over the command's labels</text>
+<polygon class="bx" points="170,420 280,456 170,492 60,456"/><text x="170" y="461" text-anchor="middle">random u &lt; ρ ?</text>
+<rect class="bt" x="20" y="512" width="300" height="52" rx="6"/><text class="b" x="170" y="533" text-anchor="middle">Engaged: E1 + 1</text><text x="170" y="553" text-anchor="middle">reward +1, and +1 if a new technique</text>
+<line class="ln" x1="170" y1="64" x2="170" y2="86" marker-end="url(#a6)"/><line class="ln" x1="170" y1="136" x2="170" y2="158" marker-end="url(#a6)"/><line class="ln" x1="170" y1="208" x2="170" y2="230" marker-end="url(#a6)"/>
+<line class="ln" x1="170" y1="320" x2="170" y2="344" marker-end="url(#a6)"/><text class="lab" x="182" y="336">yes</text>
+<line class="ln" x1="170" y1="394" x2="170" y2="418" marker-end="url(#a6)"/>
+<line class="ln" x1="170" y1="492" x2="170" y2="510" marker-end="url(#a6)"/><text class="lab" x="182" y="506">yes</text>
+<rect class="bx" x="400" y="252" width="190" height="48" rx="6"/><text class="b" x="495" y="272" text-anchor="middle">Not engaged</text><text x="495" y="291" text-anchor="middle">zone is compromised</text>
+<line class="ln" x1="320" y1="276" x2="398" y2="276" marker-end="url(#a6)"/><text class="lab" x="356" y="268" text-anchor="middle">no</text>
+<polyline class="ln" points="280,456 500,456 500,302" marker-end="url(#a6)"/><text class="lab" x="300" y="448">no</text>
+<polygon class="bx" points="740,236 860,276 740,316 620,276"/><text x="740" y="272" text-anchor="middle">goal command in</text><text x="740" y="290" text-anchor="middle">the target zone?</text>
+<line class="ln" x1="590" y1="276" x2="618" y2="276" marker-end="url(#a6)"/>
+<rect class="bs" x="640" y="340" width="200" height="52" rx="6"/><text class="b" x="740" y="361" text-anchor="middle">Goal reached</text><text x="740" y="381" text-anchor="middle">episode ends · P1 fails</text>
+<line class="ln" x1="740" y1="316" x2="740" y2="338" marker-end="url(#a6)"/><text class="lab" x="752" y="332">yes</text>
+<rect class="bx" x="370" y="512" width="230" height="52" rx="6"/><text class="b" x="485" y="533" text-anchor="middle">Exposed if u′ &lt; 0.2 · (1 − ρ)</text><text x="485" y="553" text-anchor="middle">reward −5, no more engagement</text>
+<rect class="bt" x="640" y="512" width="240" height="52" rx="6"/><text class="b" x="760" y="533" text-anchor="middle">Lure (credential or file)</text><text x="760" y="553" text-anchor="middle">next command → zone with a decoy</text>
+<line class="ln" x1="320" y1="538" x2="368" y2="538" marker-end="url(#a6)"/><text class="lab" x="344" y="530" text-anchor="middle">then</text>
+<line class="ln" x1="600" y1="538" x2="638" y2="538" marker-end="url(#a6)"/><text class="lab" x="619" y="530" text-anchor="middle">then</text>
+<rect class="bx" x="20" y="590" width="872" height="40" rx="4"/><text x="456" y="615" text-anchor="middle">Next command. After the run's last command the episode ends, and P1 succeeds if the goal was never reached.</text>
+<line class="ln" x1="760" y1="564" x2="760" y2="588" marker-end="url(#a6)"/>
+<polyline class="ln" points="860,276 886,276 886,588" marker-end="url(#a6)"/><text class="lab" x="872" y="268" text-anchor="middle">no</text>
+</svg>
+</div>
+<figcaption>All random draws (u, u′ and the lure's choice of zone) are drawn in advance for each episode. Two policies acting the same way therefore see exactly the same outcome, which keeps the comparisons paired. A lure with no partner decoy is a dead end, which exposes the deception with probability 0.2. If the deception is exposed, the lure does not fire. Rewards shape training only; E1 and P1 are counted from the events. Code: <code>camlds_real_full_arch/env_cmd.py</code>, lines 393–496.</figcaption>
+</figure>
+<div class="two">
+<div>
+<h3>Where the engagement numbers come from</h3>
+<p>PAYOFF[label, decoy] is built by a rule from D3FEND, not measured. It is 0.90 when the decoy's primary tactics include the label's tactic, 0.45 when the tactic is a kill-chain neighbour, and 0.10 otherwise. It is an audited assumption, so it is varied in the sensitivity analyses (efficacy 0.5 and 0.75).</p>
+</div>
+<div>
+<h3>What the two outcomes count</h3>
+<p><b>E1</b>: commands engaged per episode (code name <code>dwell</code>), the primary engagement outcome. <b>P1</b>: the share of episodes in which the goal command never succeeds un-engaged in the target zone (Wang et al. 2020, Def. 9, adapted). S4 is excluded from P1 because the firewall has no agent.</p>
+</div>
+</div>
+</div></section>
+
+<section class="band" id="agents"><div class="wrap">
+<h2>Agents decide from what they see locally plus h; a central critic helps only in training</h2>
+<p>This is centralised training with decentralised execution (MAPPO, Yu et al. 2022). All four agents use one shared actor network. The critic sees the whole state, but only during training. The input sizes below are computed from the code.</p>
+<figure>
+<div class="scroll">
+<svg class="dg" viewBox="0 0 900 340" role="img" aria-label="Actor: a 97-number local observation plus the 64-number h go through LayerNorm and two 64-unit layers to six action scores. Critic: a 128-number global state plus h plus a 4-number agent id go through LayerNorm and two 128-unit layers to one value.">
+<defs><marker id="a7" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ah" d="M0,0L10,5L0,10z"/></marker></defs>
+<text class="h" x="20" y="24">Actor: acts for each agent, shared weights</text>
+<rect class="bx" x="20" y="40" width="230" height="178" rx="6"/><text class="b" x="34" y="62">Local observation (97)</text>
+<text x="34" y="84">agent id, one-hot · 4</text><text x="34" y="101">attacker in my zone · 1</text><text x="34" y="118">labels of command just run · 81</text><text x="34" y="135">my current decoy · 6</text><text x="34" y="152">my decoy just engaged · 1</text><text x="34" y="169">a lure sends it to me · 1</text><text x="34" y="186">my zone compromised · 1</text><text x="34" y="203">decoys out ÷ K; step ÷ 64 · 2</text>
+<rect class="bt" x="20" y="232" width="230" height="52" rx="6"/><text class="b" x="135" y="253" text-anchor="middle">History h (64)</text><text x="135" y="273" text-anchor="middle">past commands only</text>
+<polyline class="ln" points="250,258 270,258 270,78 288,78" marker-end="url(#a7)"/><line class="ln" x1="250" y1="129" x2="270" y2="129"/>
+<rect class="bx" x="290" y="60" width="190" height="36" rx="4"/><text x="385" y="83" text-anchor="middle">LayerNorm · 161 in</text>
+<rect class="bx" x="290" y="110" width="190" height="36" rx="4"/><text x="385" y="133" text-anchor="middle">Linear 64 + ReLU</text>
+<rect class="bx" x="290" y="160" width="190" height="36" rx="4"/><text x="385" y="183" text-anchor="middle">Linear 64 + ReLU</text>
+<rect class="bx" x="290" y="210" width="190" height="36" rx="4"/><text x="385" y="233" text-anchor="middle">Linear 6: action scores</text>
+<rect class="bt" x="290" y="260" width="190" height="52" rx="6"/><text class="b" x="385" y="281" text-anchor="middle">Decoy choice</text><text x="385" y="301" text-anchor="middle">sampled; argmax in eval</text>
+<line class="ln" x1="385" y1="96" x2="385" y2="108" marker-end="url(#a7)"/><line class="ln" x1="385" y1="146" x2="385" y2="158" marker-end="url(#a7)"/><line class="ln" x1="385" y1="196" x2="385" y2="208" marker-end="url(#a7)"/><line class="ln" x1="385" y1="246" x2="385" y2="258" marker-end="url(#a7)"/>
+<text class="s" x="290" y="332">15,240 parameters</text>
+<line class="ld" x1="510" y1="12" x2="510" y2="330"/>
+<text class="h" x="530" y="24">Critic: training only</text>
+<rect class="bx" x="530" y="40" width="190" height="196" rx="6"/><text class="b" x="542" y="62">Global state (128)</text>
+<text x="542" y="83">attacker position · 6</text><text x="542" y="99">labels of command · 81</text><text x="542" y="115">every agent's decoy · 24</text><text x="542" y="131">exposed · 1</text><text x="542" y="147">goal progress · 1</text><text x="542" y="163">compromised, per zone · 6</text><text x="542" y="179">decoys out ÷ K · 1</text><text x="542" y="195">lure target · 6</text><text x="542" y="211">step; commands left · 2</text>
+<rect class="bt" x="530" y="246" width="190" height="34" rx="4"/><text x="625" y="268" text-anchor="middle">h (64)</text>
+<rect class="bx" x="530" y="288" width="190" height="34" rx="4"/><text x="625" y="310" text-anchor="middle">agent id (4)</text>
+<polyline class="ln" points="720,305 740,305 740,78 756,78" marker-end="url(#a7)"/><line class="ln" x1="720" y1="138" x2="740" y2="138"/><line class="ln" x1="720" y1="263" x2="740" y2="263"/>
+<rect class="bx" x="758" y="60" width="132" height="36" rx="4"/><text x="824" y="83" text-anchor="middle">LayerNorm · 196</text>
+<rect class="bx" x="758" y="110" width="132" height="36" rx="4"/><text x="824" y="133" text-anchor="middle">Linear 128 + ReLU</text>
+<rect class="bx" x="758" y="160" width="132" height="36" rx="4"/><text x="824" y="183" text-anchor="middle">Linear 128 + ReLU</text>
+<rect class="bt" x="758" y="210" width="132" height="36" rx="4"/><text x="824" y="233" text-anchor="middle">Linear 1: value</text>
+<line class="ln" x1="824" y1="96" x2="824" y2="108" marker-end="url(#a7)"/><line class="ln" x1="824" y1="146" x2="824" y2="158" marker-end="url(#a7)"/><line class="ln" x1="824" y1="196" x2="824" y2="208" marker-end="url(#a7)"/>
+<text class="s" x="758" y="268">42,249 parameters</text><text class="s" x="758" y="286">IPPO: local obs + h</text>
+</svg>
+</div>
+<figcaption>The actor sees only its own zone: whether the attacker is there, and if so the labels of the command it just ran. Everything else the agents know about the attacker's past comes through h. The critic's state includes how many commands remain, which no agent ever sees; it is used only to compute training targets. In the NoHistory arm, h is a vector of zeros everywhere. IPPO (a descriptive variant) gives each agent a critic that sees only its local observation and h.</figcaption>
+</figure>
+</div></section>
+
+<section class="band" id="training"><div class="wrap">
+<h2>Each cell trains for about 2 million steps and keeps its best validation checkpoint</h2>
+<p>A <b>cell</b> is one arm × one learner × one fold × one seed. Every cell runs the same loop: collect experience from training runs, compute advantages, update with PPO, and check on validation runs ten times. The test runs are played only once, at the end.</p>
+<figure>
+<div class="scroll">
+<svg class="dg" viewBox="0 0 900 290" role="img" aria-label="Training loop: collect 64 episodes by 64 steps, compute advantages, PPO update, repeat 488 times; ten validation checks keep the best actor; after the last update the best actor plays the test once and the result is sealed.">
+<defs><marker id="a8" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ah" d="M0,0L10,5L0,10z"/></marker><marker id="t8" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="at" d="M0,0L10,5L0,10z"/></marker></defs>
+<rect class="bx" x="20" y="30" width="230" height="78" rx="6"/><text class="b" x="135" y="56" text-anchor="middle">Collect</text><text x="135" y="77" text-anchor="middle">64 episodes × 64 steps</text><text x="135" y="96" text-anchor="middle">× 4 agents = 16,384 choices</text>
+<rect class="bx" x="320" y="30" width="230" height="78" rx="6"/><text class="b" x="435" y="56" text-anchor="middle">Advantages</text><text x="435" y="77" text-anchor="middle">GAE, γ 0.99, λ 0.95</text><text x="435" y="96" text-anchor="middle">value targets normalised</text>
+<rect class="bt" x="620" y="30" width="260" height="78" rx="6"/><text class="b" x="750" y="56" text-anchor="middle">PPO update</text><text x="750" y="77" text-anchor="middle">10 epochs, full batch, clip 0.2</text><text x="750" y="96" text-anchor="middle">entropy 0.01, Adam lr 5e-4</text>
+<line class="ln" x1="250" y1="69" x2="318" y2="69" marker-end="url(#a8)"/><line class="ln" x1="550" y1="69" x2="618" y2="69" marker-end="url(#a8)"/>
+<polyline class="lt flow" points="750,108 750,146 200,146 200,110" marker-end="url(#t8)"/><text class="lab" x="475" y="140" text-anchor="middle">repeat: 488 updates × 4,096 steps ≈ 2.0 M environment steps</text>
+<rect class="bx" x="20" y="186" width="230" height="78" rx="6"/><text class="b" x="135" y="212" text-anchor="middle">Training runs only</text><text x="135" y="233" text-anchor="middle">sampled with replacement</text><text x="135" y="252" text-anchor="middle">seed 900000 + s</text>
+<line class="ln" x1="80" y1="186" x2="80" y2="110" marker-end="url(#a8)"/>
+<rect class="bx" x="320" y="186" width="260" height="78" rx="6"/><text class="b" x="450" y="212" text-anchor="middle">Validation, 10 checks</text><text x="450" y="233" text-anchor="middle">validation runs × 20, seed 100000+s</text><text x="450" y="252" text-anchor="middle">keep the actor with best E1</text>
+<line class="ln" x1="450" y1="146" x2="450" y2="184" marker-end="url(#a8)"/>
+<rect class="bs" x="640" y="186" width="240" height="78" rx="6"/><text class="b" x="760" y="212" text-anchor="middle">After update 488</text><text x="760" y="233" text-anchor="middle">best actor plays the test once</text><text x="760" y="252" text-anchor="middle">20 × seed 200000+s, sealed</text>
+<line class="ln" x1="580" y1="225" x2="638" y2="225" marker-end="url(#a8)"/><text class="lab" x="609" y="217" text-anchor="middle">best</text>
+</svg>
+</div>
+<figcaption>2,000,000 requested steps ÷ 4,096 per update = 488 updates (1,998,848 steps). Validation checks fall at updates 49, 98, … 488; in evaluation each agent takes its highest-scoring action. Only the SHA-256 of <code>sealed_test.json</code> goes into <code>result.json</code>. Training also never sees a validation or test run's commands. Code: <code>mappo_cmd.train</code>, <code>run_d1.run_cell</code>.</figcaption>
+</figure>
+<h3>Every MAPPO setting (<code>mappo_cmd.HP</code>), the same for every arm</h3>
+<div class="scroll"><table class="stack">
+<thead><tr><th>Setting</th><th class="n">Value</th><th>Where it comes from</th></tr></thead>
+<tbody>
+<tr><td>Learning rate (actor and critic, Adam ε 1e-5)</td><td class="n">5e-4</td><td>MAPPO paper's SMAC value; swept in D1.1</td></tr>
+<tr><td>PPO epochs per update</td><td class="n">10</td><td>MAPPO paper (MPE, some SMAC maps); swept in D1.1</td></tr>
+<tr><td>Mini-batches</td><td class="n">1</td><td>no splitting, as the MAPPO authors suggest</td></tr>
+<tr><td>Clip</td><td class="n">0.2</td><td>MAPPO paper, most SMAC maps</td></tr>
+<tr><td>Discount γ, GAE λ</td><td class="n">0.99, 0.95</td><td>MAPPO paper's common settings</td></tr>
+<tr><td>Entropy coefficient</td><td class="n">0.01</td><td>our choice (not in the paper's MPE/SMAC tables)</td></tr>
+<tr><td>Gradient-norm clip, Huber δ</td><td class="n">10, 10</td><td>MAPPO paper's common settings</td></tr>
+<tr><td>Parallel episodes × rollout length</td><td class="n">64 × 64</td><td>ours: a large batch, as the MAPPO authors advise</td></tr>
+<tr><td>Hidden sizes: actor, critic</td><td class="n">64, 128</td><td>ours</td></tr>
+<tr><td>Environment steps per cell</td><td class="n">2,000,000</td><td>pilot curves still rose at 200,000 (decision D5)</td></tr>
+</tbody></table></div>
+</div></section>
+
+<section class="band" id="tuning"><div class="wrap">
+<h2>Hyperparameters: one standard setting, then a tuning study that changed nothing</h2>
+<p><b>D1.0</b> used one untuned setting for every arm, taken from the MAPPO authors' published settings, so that no arm could win by being tuned more. <b>D1.1</b> was frozen on 2026-11-21, before D1.0's test was opened, after our supervisor noted that untuned MARL can underperform. It tuned the learning rate and the number of PPO epochs, two settings the MAPPO authors themselves sweep, separately for each arm and fold, on validation only.</p>
+<figure>
+<div class="scroll">
+<svg class="dg" viewBox="0 0 900 300" role="img" aria-label="A 3 by 3 grid of learning rate by PPO epochs; the D1.0 setting is the centre; per fold and arm the best validation setting is chosen; with tuning, history still beats no history on E1 and P1.">
+<defs><marker id="a9" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ah" d="M0,0L10,5L0,10z"/></marker></defs>
+<text class="h" x="20" y="24">D1.1 grid: folds that chose each setting (29 variant folds)</text>
+<text class="s" x="210" y="54" text-anchor="middle">5 epochs</text><text class="s" x="310" y="54" text-anchor="middle">10 epochs</text><text class="s" x="410" y="54" text-anchor="middle">15 epochs</text>
+<text class="s" x="150" y="98" text-anchor="end">lr 1e-4</text><text class="s" x="150" y="162" text-anchor="end">lr 5e-4</text><text class="s" x="150" y="226" text-anchor="end">lr 1e-3</text>
+<rect class="bx" x="160" y="64" width="100" height="64"/><text x="210" y="92" text-anchor="middle">allpos 2</text><text class="s" x="210" y="112" text-anchor="middle">NoHistory 0</text>
+<rect class="bx" x="260" y="64" width="100" height="64"/><text x="310" y="92" text-anchor="middle">allpos 2</text><text class="s" x="310" y="112" text-anchor="middle">NoHistory 0</text>
+<rect class="bx" x="360" y="64" width="100" height="64"/><text x="410" y="92" text-anchor="middle">allpos 2</text><text class="s" x="410" y="112" text-anchor="middle">NoHistory 0</text>
+<rect class="bx" x="160" y="128" width="100" height="64"/><text x="210" y="156" text-anchor="middle">allpos 2</text><text class="s" x="210" y="176" text-anchor="middle">NoHistory 1</text>
+<rect class="bt" x="260" y="128" width="100" height="64" stroke-width="3"/><text x="310" y="152" text-anchor="middle">allpos 2</text><text class="s" x="310" y="170" text-anchor="middle">NoHistory 4</text><text class="s" x="310" y="186" text-anchor="middle">D1.0 setting</text>
+<rect class="bx" x="360" y="128" width="100" height="64"/><text x="410" y="156" text-anchor="middle">allpos 2</text><text class="s" x="410" y="176" text-anchor="middle">NoHistory 2</text>
+<rect class="bx" x="160" y="192" width="100" height="64"/><text x="210" y="220" text-anchor="middle">allpos 1</text><text class="s" x="210" y="240" text-anchor="middle">NoHistory 0</text>
+<rect class="bx" x="260" y="192" width="100" height="64"/><text x="310" y="220" text-anchor="middle">allpos 1</text><text class="s" x="310" y="240" text-anchor="middle">NoHistory 4</text>
+<rect class="bt" x="360" y="192" width="100" height="64"/><text class="b" x="410" y="220" text-anchor="middle">allpos 15</text><text class="b" x="410" y="240" text-anchor="middle">NoHistory 18</text>
+<rect class="bx" x="520" y="52" width="360" height="70" rx="6"/><text class="b" x="700" y="76" text-anchor="middle">Each arm and each fold separately</text><text x="700" y="96" text-anchor="middle">9 settings × 3 seeds × 2 M steps, equal budget</text><text x="700" y="114" text-anchor="middle">pick the highest validation E1</text>
+<rect class="bt" x="520" y="146" width="360" height="70" rx="6"/><text class="b" x="700" y="170" text-anchor="middle">Score the chosen setting's test cells</text><text x="700" y="190" text-anchor="middle">E1 +1.83 [1.46, 2.24], Holm p &lt; 0.001</text><text x="700" y="208" text-anchor="middle">P1 +0.042 [0.011, 0.086], Holm p 0.025</text>
+<line class="ln" x1="700" y1="122" x2="700" y2="144" marker-end="url(#a9)"/>
+<text x="700" y="250" text-anchor="middle">history agents still outperform agents without history</text>
+<text class="s" x="700" y="270" text-anchor="middle">1,728 cells · seeds 0–2 · opened once, 27 Nov</text>
+</svg>
+</div>
+<figcaption>Both arms preferred the largest learning rate with the most epochs. Tuning barely moved either arm on the test: allpos E1 −0.10 [−0.39, +0.11], NoHistory E1 +0.27 [+0.02, +0.56] against the D1.0 setting. Under every one of the 9 settings, allpos minus NoHistory on E1 lies between +1.59 and +2.35, and every interval excludes zero. Not swept: entropy, clip, γ, λ, rollout size, steps and network sizes. The encoders were not tuned for RL; their design was chosen by the validation rule above.</figcaption>
+</figure>
+<p class="note">One more choice was made by a declared rule, not by a search. The <b>reward</b> was chosen by pilot rule R2, written before the pilot ran, on validation only. The proposal reward (+1 per engaged command, +1 per newly engaged technique, −5 on exposure) won with E1 13.01 against 12.94 and P1 0.396 against 0.378. That margin is within noise, so the engagement-only reward is a sensitivity analysis.</p>
+</div></section>
+
+<section class="band" id="design"><div class="wrap">
+<h2>What was compared: three tested families and one descriptive set</h2>
+<figure>
+<div class="scroll">
+<svg class="dg" viewBox="0 0 900 330" role="img" aria-label="The history arm allpos is compared with NoHistory (Family 1), with six reference policies (Family 2) and with an LSTM history (Family 3); GRU, the old Transformer and IPPO are descriptive; clairvoyant is a ceiling.">
+<defs><marker id="a10" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ah" d="M0,0L10,5L0,10z"/></marker></defs>
+<rect class="bt" x="340" y="128" width="220" height="74" rx="8" stroke-width="2.5"/><text class="b" x="450" y="156" text-anchor="middle">allpos (history)</text><text x="450" y="177" text-anchor="middle">Transformer h, MAPPO</text><text class="s" x="450" y="194" text-anchor="middle">the arm under test</text>
+<rect class="bx" x="20" y="36" width="210" height="64" rx="6"/><text class="b" x="125" y="62" text-anchor="middle">NoHistory</text><text x="125" y="82" text-anchor="middle">h = 0, same network</text>
+<rect class="bx" x="20" y="232" width="210" height="64" rx="6"/><text class="b" x="125" y="258" text-anchor="middle">lstm_allpos</text><text x="125" y="278" text-anchor="middle">LSTM history, MAPPO</text>
+<rect class="bx" x="670" y="20" width="210" height="100" rx="6"/><text class="b" x="775" y="44" text-anchor="middle">Reference policies</text><text x="775" y="64" text-anchor="middle">none · random · static</text><text x="775" y="83" text-anchor="middle">fixed · greedy · planner</text><text class="s" x="775" y="104" text-anchor="middle">no learning</text>
+<rect class="bx" x="670" y="196" width="210" height="104" rx="6" stroke-dasharray="5 4"/><text class="b" x="775" y="220" text-anchor="middle">Descriptive (Q4)</text><text x="775" y="240" text-anchor="middle">GRU history · old</text><text x="775" y="258" text-anchor="middle">Transformer · IPPO</text><text class="s" x="775" y="282" text-anchor="middle">never tested</text>
+<rect class="bx" x="360" y="14" width="180" height="54" rx="6" stroke-dasharray="5 4"/><text class="b" x="450" y="36" text-anchor="middle">Clairvoyant</text><text class="s" x="450" y="56" text-anchor="middle">sees the next command</text>
+<polyline class="ln" points="340,150 280,150 280,68 232,68" marker-end="url(#a10)"/><text class="lab" x="286" y="112">Family 1</text>
+<polyline class="ln" points="340,180 280,180 280,264 232,264" marker-end="url(#a10)"/><text class="lab" x="286" y="222">Family 3</text>
+<polyline class="ln" points="560,150 620,150 620,70 668,70" marker-end="url(#a10)"/><text class="lab" x="614" y="112" text-anchor="end">Family 2</text>
+<polyline class="ld" points="560,180 620,180 620,248 668,248" marker-end="url(#a10)"/><text class="lab" x="614" y="222" text-anchor="end">Q4</text>
+<line class="ld" x1="450" y1="128" x2="450" y2="70" marker-end="url(#a10)"/><text class="lab" x="458" y="104">ceiling only</text>
+<text x="450" y="246" text-anchor="middle">640 + 320 + 1,280</text><text class="b" x="450" y="268" text-anchor="middle">= 2,240 main cells</text><text class="s" x="450" y="290" text-anchor="middle">32 folds × 10 seeds each</text>
+</svg>
+</div>
+<figcaption>Each family is corrected for multiple tests (Holm), but families are not corrected against each other. The reference policies run on the same test episodes as the arms. Static, fixed and the planner are fitted on each fold's training runs only. Also run: 6 sensitivity settings × 320 cells (seeds 0–4) and D1.1's 1,728 cells.</figcaption>
+</figure>
+<div class="scroll"><table class="stack">
+<thead><tr><th>Reference policy</th><th>What it does</th></tr></thead>
+<tbody>
+<tr><td>none</td><td>no decoys</td></tr>
+<tr><td>random</td><td>a uniformly random joint action (capacity applies)</td></tr>
+<tr><td>static</td><td>one decoy type in every zone at every step (the proposal's Baseline 1); four decoys exceed K = 2, so each works at half strength</td></tr>
+<tr><td>fixed</td><td>the best constant joint action of all 6<sup>4</sup> = 1,296 (Wang's and Anwar's static baseline)</td></tr>
+<tr><td>greedy</td><td>the payoff-best decoy for the last command, in the zone where the attacker was last seen</td></tr>
+<tr><td>planner</td><td>as greedy, but for the next command predicted from training transitions: uses history, no learning</td></tr>
+<tr><td>clairvoyant</td><td>sees the next zone and command: a ceiling, never an arm</td></tr>
+</tbody></table></div>
+</div></section>
+
+<section class="band" id="safeguards"><div class="wrap">
+<h2>Every rule was frozen before training, and every test was opened once</h2>
+<figure>
+<div class="scroll">
+<svg class="dg" viewBox="0 0 900 230" role="img" aria-label="Timeline: protocol D1.0, pilot on validation only, freeze, validity gate, preflight, 2,240 sealed cells, dry run, D1.1 frozen on 21 November, test opened on 22 November, D1.1 opened on 27 November, sensitivity opened on 30 November.">
+<line class="ln" x1="30" y1="116" x2="870" y2="116"/>
+<g><circle cx="40" cy="116" r="7" class="bt"/><circle cx="122" cy="116" r="7" class="bt"/><circle cx="204" cy="116" r="7" class="bt"/><circle cx="286" cy="116" r="7" class="bt"/><circle cx="368" cy="116" r="7" class="bt"/><circle cx="450" cy="116" r="7" class="bt"/><circle cx="532" cy="116" r="7" class="bt"/><circle cx="614" cy="116" r="7" class="bt"/><circle cx="696" cy="116" r="8" class="bs"/><circle cx="778" cy="116" r="7" class="bt"/><circle cx="860" cy="116" r="7" class="bt"/></g>
+<text class="b" x="24" y="70">Protocol D1.0</text><text class="s" x="24" y="88">17 Nov</text>
+<text class="b" x="122" y="152" text-anchor="middle">Pilot</text><text class="s" x="122" y="170" text-anchor="middle">validation only</text>
+<text class="b" x="204" y="70" text-anchor="middle">Freeze</text><text class="s" x="204" y="88" text-anchor="middle">31 files hashed</text>
+<text class="b" x="286" y="152" text-anchor="middle">Validity gate</text><text class="s" x="286" y="170" text-anchor="middle">G1, G2, G3 pass</text>
+<text class="b" x="368" y="70" text-anchor="middle">Preflight</text><text class="s" x="368" y="88" text-anchor="middle">1,280 encoders</text>
+<text class="b" x="450" y="152" text-anchor="middle">2,240 cells</text><text class="s" x="450" y="170" text-anchor="middle">test sealed</text>
+<text class="b" x="532" y="70" text-anchor="middle">Dry run</text><text class="s" x="532" y="88" text-anchor="middle">validation exact</text>
+<text class="b" x="614" y="152" text-anchor="middle">D1.1 frozen</text><text class="s" x="614" y="170" text-anchor="middle">21 Nov</text>
+<text class="b" x="696" y="70" text-anchor="middle">Test opened</text><text class="s" x="696" y="88" text-anchor="middle">22 Nov, once</text>
+<text class="b" x="778" y="152" text-anchor="middle">D1.1 opened</text><text class="s" x="778" y="170" text-anchor="middle">27 Nov</text>
+<text class="b" x="860" y="70" text-anchor="end">Sensitivity</text><text class="s" x="860" y="88" text-anchor="end">opened 30 Nov</text>
+</svg>
+</div>
+<figcaption>Freezing writes the SHA-256 of every pinned file (protocol, environment, data, learner, gate, runner, scorer, tests, encoders) into <code>SPEC_D1.json</code>. The runner and scorer refuse to run if any file changes. The preflight loaded every encoder checkpoint the run needed and checked that it reproduces its validation BCE. The dry run re-plays every cell's validation and must match the recorded E1 to 1e-9 before the test may open. Opening writes <code>TEST_OPENED.json</code>, and a second opening is refused.</figcaption>
+</figure>
+<div class="two">
+<div>
+<h3>The validity gate, before any agent was trained</h3>
+<p>The gate asks whether the environment can show an effect at all, using non-learning policies only (all 34 runs, seed 300000). G1: with no decoys, the goal is always reached (1.000). G2: the clairvoyant ceiling beats the best static and reactive policies (E1 +8.87, P1 +0.347). G3: <b>history can matter</b>, because the planner that uses the last command beats greedy (E1 +2.42 [1.64, 3.20], P1 +0.195). Had G3 failed, the study would have stopped before MARL.</p>
+</div>
+<div>
+<h3>Audit before the freeze</h3>
+<p>On validation runs only. Learning works: all 54 pilot cells improved, mean validation E1 rising from 4.6 to 13.0. The history reaches the agents: zeroing h changes 7–57% of a trained history agent's decisions, and 0% for NoHistory, as it must. The sealed-test path and the dry-run reproduction were checked.</p>
+</div>
+</div>
+</div></section>
+
+<section class="band" id="statistics"><div class="wrap">
+<h2>The unit is the test run: 29 paired numbers per comparison</h2>
+<figure>
+<div class="scroll">
+<svg class="dg" viewBox="0 0 900 150" role="img" aria-label="20 repeats of a test run are averaged, then 10 seeds are averaged, giving one number per run; 29 paired differences give a bootstrap interval and a Wilcoxon test; Holm correction gives the verdict.">
+<defs><marker id="a12" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ah" d="M0,0L10,5L0,10z"/></marker></defs>
+<rect class="bx" x="20" y="30" width="150" height="86" rx="6"/><text class="b" x="95" y="56" text-anchor="middle">20 repeats</text><text x="95" y="77" text-anchor="middle">of one test run</text><text x="95" y="96" text-anchor="middle">→ mean</text>
+<rect class="bx" x="200" y="30" width="150" height="86" rx="6"/><text class="b" x="275" y="56" text-anchor="middle">10 seeds</text><text x="275" y="77" text-anchor="middle">→ mean: one</text><text x="275" y="96" text-anchor="middle">number per run</text>
+<rect class="bx" x="380" y="30" width="150" height="86" rx="6"/><text class="b" x="455" y="56" text-anchor="middle">29 runs</text><text x="455" y="77" text-anchor="middle">allpos − other</text><text x="455" y="96" text-anchor="middle">paired</text>
+<rect class="bx" x="560" y="30" width="150" height="86" rx="6"/><text class="b" x="635" y="56" text-anchor="middle">Bootstrap CI</text><text x="635" y="77" text-anchor="middle">10,000 resamples</text><text x="635" y="96" text-anchor="middle">+ Wilcoxon</text>
+<rect class="bt" x="740" y="30" width="140" height="86" rx="6"/><text class="b" x="810" y="56" text-anchor="middle">Verdict</text><text x="810" y="77" text-anchor="middle">CI excludes 0</text><text x="810" y="96" text-anchor="middle">and Holm p &lt; 0.05</text>
+<line class="ln" x1="170" y1="73" x2="198" y2="73" marker-end="url(#a12)"/><line class="ln" x1="350" y1="73" x2="378" y2="73" marker-end="url(#a12)"/><line class="ln" x1="530" y1="73" x2="558" y2="73" marker-end="url(#a12)"/><line class="ln" x1="710" y1="73" x2="738" y2="73" marker-end="url(#a12)"/>
+</svg>
+</div>
+<figcaption>The 20 repeats are simulation repeats of the same recorded run, never independent samples, so they are averaged first. The bootstrap resamples runs (seed 20261103) and gives a percentile 95% interval. The Wilcoxon signed-rank test is two-sided, with zero differences dropped. If the verdict fails, the result is written as "no difference shown". Code: <code>evaluate_d1.py</code>.</figcaption>
+</figure>
+</div></section>
+
+<section class="band" id="results"><div class="wrap">
+<h2>History helps engagement in every setting tried, and protection in the main one</h2>
+<p>D1.0's test was opened once, on 2026-11-22. Below, positive differences favour the history arm. E1 is engaged commands per episode; P1 is the share of episodes in which the goal was never reached.</p>
+<div class="scroll"><table class="stack">
+<thead><tr><th>Comparison (29 test runs)</th><th class="n">E1 difference [95% CI]</th><th class="n">P1 difference [95% CI]</th><th>Verdict</th></tr></thead>
+<tbody>
+<tr><td>Family 1: allpos − NoHistory</td><td class="n">+2.268 [+1.737, +2.841]</td><td class="n">+0.042 [+0.012, +0.076]</td><td class="win">history outperforms on both</td></tr>
+<tr><td>Family 2: allpos − none</td><td class="n">+14.263</td><td class="n">+0.448</td><td class="win">outperforms</td></tr>
+<tr><td>Family 2: allpos − random</td><td class="n">+12.183</td><td class="n">+0.432</td><td class="win">outperforms</td></tr>
+<tr><td>Family 2: allpos − static</td><td class="n">+11.011</td><td class="n">+0.424</td><td class="win">outperforms</td></tr>
+<tr><td>Family 2: allpos − fixed</td><td class="n">+6.366</td><td class="n">+0.044</td><td class="win">outperforms</td></tr>
+<tr><td>Family 2: allpos − greedy</td><td class="n">+7.631</td><td class="n">+0.428</td><td class="win">outperforms</td></tr>
+<tr><td>Family 2: allpos − planner</td><td class="n">+5.278</td><td class="n">+0.249</td><td class="win">outperforms</td></tr>
+<tr><td>Family 3: allpos − lstm_allpos</td><td class="n">+0.296 [+0.055, +0.586]</td><td class="n">+0.023 [+0.006, +0.043]</td><td class="no">no difference shown (Holm p 0.33)</td></tr>
+</tbody></table></div>
+<div class="two">
+<div>
+<h3>Means per policy (29 test runs)</h3>
+<div class="scroll"><table class="stack">
+<thead><tr><th>Policy</th><th class="n">E1</th><th class="n">P1</th></tr></thead>
+<tbody>
+<tr><td>clairvoyant (ceiling)</td><td class="n">16.198</td><td class="n">0.519</td></tr>
+<tr><td><b>allpos (history)</b></td><td class="n"><b>14.263</b></td><td class="n"><b>0.448</b></td></tr>
+<tr><td>allpos, IPPO</td><td class="n">14.115</td><td class="n">0.440</td></tr>
+<tr><td>gru_allpos</td><td class="n">14.011</td><td class="n">0.430</td></tr>
+<tr><td>lstm_allpos</td><td class="n">13.968</td><td class="n">0.425</td></tr>
+<tr><td>baseline (old Transformer)</td><td class="n">13.538</td><td class="n">0.407</td></tr>
+<tr><td><b>NoHistory</b></td><td class="n"><b>11.995</b></td><td class="n"><b>0.406</b></td></tr>
+<tr><td>NoHistory, IPPO</td><td class="n">11.971</td><td class="n">0.408</td></tr>
+<tr><td>planner</td><td class="n">8.985</td><td class="n">0.200</td></tr>
+<tr><td>fixed</td><td class="n">7.897</td><td class="n">0.404</td></tr>
+<tr><td>greedy</td><td class="n">6.632</td><td class="n">0.020</td></tr>
+<tr><td>static</td><td class="n">3.252</td><td class="n">0.024</td></tr>
+<tr><td>random</td><td class="n">2.081</td><td class="n">0.017</td></tr>
+<tr><td>none</td><td class="n">0.000</td><td class="n">0.000</td></tr>
+</tbody></table></div>
+</div>
+<div>
+<h3>Sensitivity analyses: allpos − NoHistory (opened 30 Nov)</h3>
+<div class="scroll"><table class="stack">
+<thead><tr><th>Setting changed</th><th class="n">E1</th><th class="n">P1</th></tr></thead>
+<tbody>
+<tr><td>efficacy 0.5</td><td class="n win">+0.345</td><td class="n no">+0.005 n.s.</td></tr>
+<tr><td>efficacy 0.75</td><td class="n win">+0.934</td><td class="n no">+0.005 n.s.</td></tr>
+<tr><td>aggregation mean</td><td class="n win">+1.780</td><td class="n no">+0.035 n.s.</td></tr>
+<tr><td>random-walk movement</td><td class="n win">+2.374</td><td class="n win">+0.040 (21 runs)</td></tr>
+<tr><td>execution order</td><td class="n win">+2.145</td><td class="n no">+0.038 n.s.</td></tr>
+<tr><td>engagement-only reward</td><td class="n win">+2.096</td><td class="n no">+0.048 n.s.</td></tr>
+</tbody></table></div>
+<p>Each sensitivity setting changes one thing from the primary setting, uses 5 seeds, and is opened once on its own. E1 favours history in all six. P1 favours it only under the random walk, so the protection result depends on the assumptions; this is stated wherever P1 is reported. "n.s." means no difference shown.</p>
+</div>
+</div>
+<p class="note">The descriptive comparisons (Q4) carry no claim. GRU, the old Transformer and IPPO all sit close to allpos. Under IPPO, allpos − NoHistory is +2.145 on E1, much like under MAPPO. On the 3 unseen-scenario folds the results are only described.</p>
+</div></section>
+
+<section class="band" id="casinolimit"><div class="wrap">
+<h2>CasinoLimit repeats the whole design on human attackers, and its test is still sealed</h2>
+<p>Protocol CL-D1.0 reuses D1.0's environment, learner, settings and statistics on a second dataset of human CTF players. The run finished on 2026-11-30, with every dry run passing. The test will be opened once, only after the CasinoLimit addendum and D1.2 are frozen.</p>
+<div class="scroll"><table class="stack">
+<thead><tr><th></th><th>CAM-LDS (D1.0)</th><th>CasinoLimit (CL-D1.0)</th></tr></thead>
+<tbody>
+<tr><td>Attackers</td><td>34 scripted runs, 7 scenarios</td><td>114 human CTF attackers</td></tr>
+<tr><td>Commands, labels</td><td>904 commands, 81 techniques</td><td>8,201 commands, 66 techniques</td></tr>
+<tr><td>What the 4 agents guard</td><td>zones DMZ, LAN, User, Admin</td><td>machines start, bastion, meet, intranet</td></tr>
+<tr><td>Folds</td><td>32 (29 tested)</td><td>5 whole-attacker folds: test Fi, validation Fi+1, train the other 3</td></tr>
+<tr><td>Test units</td><td>29 runs</td><td>114 attackers (each tested once)</td></tr>
+<tr><td>Outcomes</td><td>E1 and P1</td><td>E1 only: no attacker goal is recorded</td></tr>
+<tr><td>Cells</td><td>2,240 main + 1,920 sensitivity + 1,728 tuning</td><td>350 main + 270 tuning + 250 sensitivity = 870</td></tr>
+<tr><td>Extra sensitivity</td><td>random-walk movement</td><td>a permuted decoy–tactic table (tests whether the payoff ranking creates the result)</td></tr>
+<tr><td>Status</td><td>opened once (22 Nov)</td><td><b>sealed, not opened</b></td></tr>
+</tbody></table></div>
+</div></section>
+
+<section class="band" id="comparisons"><div class="wrap">
+<h2>Comparisons with published methods are separate studies</h2>
+<div class="scroll"><table class="stack">
+<thead><tr><th>Study</th><th>What it compares</th><th>State</th></tr></thead>
+<tbody>
+<tr><td>Prediction (encoder protocol 1.2)</td><td>Transformer vs GRU vs LSTM on next-command prediction</td><td>opened 10 Nov: no difference shown</td></tr>
+<tr><td>Idea 01 (Kuwano et al. 2023)</td><td>Kuwano's predictor on CAM-LDS vs our encoders</td><td>Stage 2 still open</td></tr>
+<tr><td>IDEA03-CADO 1.0</td><td>TEMARL adapted as one agent in CADO's own simulator</td><td>opened: CADO ahead on utility (−0.0042); TEMARL beats Static, Adaptive and Consensus; NoHistory beats TEMARL there (−0.0156)</td></tr>
+<tr><td>D1.2 (draft, not frozen)</td><td>Hawkeyes (gated and ungated) and QMIX, in our environment</td><td>code and tests ready; waits for your approval and "freeze"</td></tr>
+</tbody></table></div>
+<p>The deception claim against published methods is therefore not made yet. D1.0 makes it only against no history, the reference policies and the LSTM history.</p>
+</div></section>
+
+<section class="band" id="questions"><div class="wrap">
+<h2>Questions a committee is likely to ask</h2>
+<div class="qa">
+<div><b>Did you tune the MARL hyperparameters?</b><p>D1.0 deliberately used one setting for every arm, taken from the MAPPO authors' published settings, so no arm was favoured. D1.1, frozen before D1.0's test was opened, tuned learning rate × PPO epochs (9 settings) per arm and per fold, on validation only, with equal budgets. History still won on E1 (+1.83) and P1 (+0.042).</p></div>
+<div><b>Is the encoder trained during RL?</b><p>No. It is trained beforehand on next-command prediction and frozen: no gradient flows into it, and it runs in evaluation mode. Each checkpoint is accepted only if it reproduces its recorded validation BCE. h for every step of a run is computed in advance from the commands before that step.</p></div>
+<div><b>Can anything see the future?</b><p>The actor sees only its zone's past and h, and h is built from commands before the current step with a causal mask. The centralised critic, used in training only, also sees the number of commands left. The test is sealed until its single opening.</p></div>
+<div><b>Is the attacker adaptive?</b><p>No. It replays a recorded run. Its only reaction to the defence is a lure redirecting one command, so no result is a claim about real attackers (Section 12 of the protocol).</p></div>
+<div><b>Why MAPPO?</b><p>Centralised training with decentralised execution fits agents that each see one zone. Parameter sharing keeps the agents comparable. IPPO, with independent critics, was also run and gave nearly the same numbers (descriptive).</p></div>
+<div><b>How is the checkpoint chosen?</b><p>By validation E1 only, at 10 evenly spaced checks during the 488 updates. Nothing else is chosen on validation, and the test is played once with the chosen actor.</p></div>
+<div><b>Where do the engagement probabilities come from?</b><p>A rule over D3FEND's decoy-to-tactic mapping: 0.90 primary, 0.45 adjacent, 0.10 other. They are assumptions, not measurements. Efficacy 0.5 and 0.75 bound them, and E1 still favours history.</p></div>
+<div><b>Why are 20 repeats not 20 samples?</b><p>They replay the same recorded run with fresh simulation randomness, so they are averaged first. The unit is the run (29), and the 10 training seeds are averaged per run.</p></div>
+<div><b>Is this really multi-agent?</b><p>Only weakly. 27 of 34 runs touch one defended zone, and Admin is never visited. The agents interact through the shared capacity (K = 2) and lures. Team activity is reported for every arm, and no coordination claim goes beyond it.</p></div>
+<div><b>Why the Transformer, if it does not beat the LSTM?</b><p>It was the pre-registered primary encoder, and Family 3 shows no difference. On 2026-11-30 the supervisor confirmed the framing: the history encoder is pluggable, the Transformer stays primary, and GRU and LSTM are reported alongside.</p></div>
+<div><b>Did anyone see test results before the protocol?</b><p>An earlier exploratory run of an older pipeline wrote some test outcomes unsealed before D1.0 existed. This is disclosed in protocol Section 2a. They were not looked at, not used for any decision, and are never reported as D1.0 results.</p></div>
+<div><b>Why recorded zones and the proposal reward?</b><p>Recorded zones match the execution records (1.5 zone changes per run, against 9.3 for the old random walk), and the walk is kept as a sensitivity analysis. The reward followed a pilot rule declared in advance, and the engagement-only reward is also tested.</p></div>
+</div>
+</div></section>
+
+<footer><div class="wrap">Built from the frozen protocols and the code in the thesis repository: <code>camlds_real_full_arch/</code> (PROTOCOL_D1.0, PROTOCOL_D1.1, env_cmd, mappo_cmd, run_d1, out_test_d1, gate), <code>camlds_encoder/</code> (variants, data, SELECTION_RULE, out_test), <code>camlds_real/</code> (split_spec, DATASET_REPORT) and <code>casinolimit_d1/</code> (PROTOCOL_CL_D1.0). Simulation only.</div></footer>
+</body>
+</html>
