@@ -94,9 +94,12 @@ class LinAgent:
 
 
 def joint_action(E, env, a: int):
-    """Lin's single honeypot -> TEMARL: decoy type `a` in the zone where the attacker was last seen
-    (the entry zone before the first command); no decoy if that position has no agent."""
+    """Lin's single honeypot -> TEMARL: decoy type `a` in the zone where the attacker was last seen; no
+    decoy before the first command (the entry zone is not observable, as in D1.0's greedy policy) and
+    none if that position has no agent."""
     acts = [E.NULL] * E.N_AGENTS
+    if not env.cur_cmd:
+        return acts
     ag = E.ZONE_AGENT.get(env.zone)
     if ag is not None:
         acts[ag] = int(a)

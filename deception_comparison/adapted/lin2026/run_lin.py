@@ -97,8 +97,11 @@ def temarl_rows(world, fold_id, seed):
         d = run_cl.cell_dir(CM.REPO / "casinolimit_d1" / "results_cl", "main", run_cl.DEFAULT_NAME, "allpos",
                             fold_id, seed, "MAPPO")
     res, s = ED.read_sealed(d)                         # checks the file's SHA-256
-    if res["test_seed"] != RD.TEST_SEED + seed or res["eval_repeats"] != RD.REPEATS:
-        raise RuntimeError(f"{d}: TEMARL cell does not use the same test seed and repeats")
+    cfg, _ = RD.config(world)
+    if (res["test_seed"] != RD.TEST_SEED + seed or res["eval_repeats"] != RD.REPEATS
+            or res["arm"] != "allpos" or res["learner"] != "MAPPO" or res["env_config"] != cfg.to_dict()
+            or str(res["fold"]) != str(fold_id) or res["seed"] != seed):
+        raise RuntimeError(f"{d}: not TEMARL's main allpos/MAPPO cell with the same setting, test seed and repeats")
     return s["test"]
 
 
@@ -126,6 +129,9 @@ def compare(world):
                 pr = ED.per_run(by_seed)
                 for m in outcomes:
                     vals[g][(arm, m)].update(pr[m])
+    n_units = len(vals["primary"][("TEMARL", "E1")])
+    if list(SEEDS) == list(range(10)) and n_units != {"camlds": 29, "casinolimit": 114}[world]:
+        raise RuntimeError(f"{n_units} primary units; expected 29 (CAM-LDS) or 114 (CasinoLimit)")
     lines = [f"Adapted Lin et al. 2026 vs TEMARL, {world} (simulation; same folds, seeds 0-9, 20 repeats)", ""]
     out = {"world": world}
     for g in ("primary", "unseen"):

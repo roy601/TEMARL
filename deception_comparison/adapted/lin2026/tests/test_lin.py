@@ -45,6 +45,11 @@ class InEnvironment(unittest.TestCase):
         m = L.Mapper(CM.E)
         self.assertEqual(m.state(()), L.START)
         self.assertEqual(m.state((0, 1)), 1 + max(tac[0], tac[1]))
+        class Env:                                   # no decoy before the first command
+            cur_cmd, zone = (), CM.E.AGENT_ZONE[0]
+        self.assertEqual(L.joint_action(CM.E, Env, 3), [CM.E.NULL] * CM.E.N_AGENTS)
+        Env.cur_cmd = (0,)
+        self.assertEqual(L.joint_action(CM.E, Env, 3)[0], 3)
         out = Path(tempfile.mkdtemp())
         R.run_cell("camlds", 0, 0, env_steps=2000, out=out, test=False)
         self.assertTrue(any(out.rglob("result.json")))
