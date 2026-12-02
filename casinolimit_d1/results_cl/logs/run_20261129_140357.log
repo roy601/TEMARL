@@ -1,0 +1,1016 @@
+CL-D1.0 stage 'run' on cuda, started 2026-11-29 14:03:57; log C:\Users\CMR\TEMARL\casinolimit_d1\results_cl\logs\run_20261129_140357.log
+
+[1/18] protocol frozen: ok
+
+[2/18] validity gate (once)
+    casinolimit_d1\gate_cl.py
+spec_d1 (PROTOCOL_D1.0, frozen 2026-11-17): PASS
+spec_cl_d1 (PROTOCOL_CL_D1.0, frozen 2026-11-22): PASS
+Protocol CL-D1.0 validity gate (no learned agent; CasinoLimit; E1 only)
+
+runs: 114; 20 repeats per run, seed 300000
+
+policy | E1 engaged commands | share of run length
+none | 0.000 | 0.000
+random | 4.701 | 0.121
+fixed | 16.162 | 0.400
+greedy | 14.016 | 0.336
+planner | 16.458 | 0.373
+clairvoyant | 26.181 | 0.599
+
+G2 E1: clairvoyant - fixed = 10.019 [8.284, 11.910] -> PASS
+G3 E1: planner - greedy = 2.442 [1.846, 3.080] -> PASS
+
+GATE: PASS
+
+    done in 21.6 min
+
+[3/18] preflight under the frozen spec
+    casinolimit_d1\run_cl.py --device cuda --preflight
+C:\Users\CMR\AppData\Local\Programs\Python\Python313\Lib\site-packages\torch\nn\modules\transformer.py:531: UserWarning: The PyTorch API of nested tensors is in prototype stage and will change in the near future. We recommend specifying layout=torch.jagged when constructing a nested tensor, as this layout receives active development, has better operator coverage, and works with torch.compile. (Triggered internally at C:\actions-runner\_work\pytorch\pytorch\pytorch\aten\src\ATen\NestedTensorImpl.cpp:182.)
+  output = torch._nested_tensor_from_mask(
+CL-D1.0 preflight: PASS (200 checkpoints match CL 1.0's records: identity, validation rows, validation logits (largest difference 2.86e-06) and BCE; 0 failures) -> C:\Users\CMR\TEMARL\casinolimit_d1\results_cl\PREFLIGHT.json
+    done in 0.8 min
+
+[4/18] timing + dry-run check under the frozen spec
+    casinolimit_d1\run_cl.py --device cuda --timing
+timing: one cell 95 s on cuda -> 870 CL-D1.0 cells about 22.9 h (test episodes not included)
+dry-run reproduction on cuda: recorded 17.80217391304348, re-evaluated 17.80217391304348 -> PASS
+    done in 1.6 min
+
+[5/18] main: cells (test sealed)
+    casinolimit_d1\run_cl.py --device cuda --study main
+spec_d1 (PROTOCOL_D1.0, frozen 2026-11-17): PASS
+spec_cl_d1 (PROTOCOL_CL_D1.0, frozen 2026-11-22): PASS
+CL-D1.0 cell [main]: lr5e-04_ep10 allpos MAPPO F1 s0
+CL-D1.0 cell [main]: lr5e-04_ep10 NoHistory MAPPO F1 s0
+CL-D1.0 cell [main]: lr5e-04_ep10 allpos MAPPO F1 s1
+CL-D1.0 cell [main]: lr5e-04_ep10 NoHistory MAPPO F1 s1
+CL-D1.0 cell [main]: lr5e-04_ep10 allpos MAPPO F1 s2
+CL-D1.0 cell [main]: lr5e-04_ep10 NoHistory MAPPO F1 s2
+CL-D1.0 cell [main]: lr5e-04_ep10 allpos MAPPO F1 s3
+CL-D1.0 cell [main]: lr5e-04_ep10 NoHistory MAPPO F1 s3
+CL-D1.0 cell [main]: lr5e-04_ep10 allpos MAPPO F1 s4
+CL-D1.0 cell [main]: lr5e-04_ep10 NoHistory MAPPO F1 s4
+CL-D1.0 cell [main]: lr5e-04_ep10 allpos MAPPO F1 s5
+CL-D1.0 cell [main]: lr5e-04_ep10 NoHistory MAPPO F1 s5
+CL-D1.0 cell [main]: lr5e-04_ep10 allpos MAPPO F1 s6
+CL-D1.0 cell [main]: lr5e-04_ep10 NoHistory MAPPO F1 s6
+CL-D1.0 cell [main]: lr5e-04_ep10 allpos MAPPO F1 s7
+CL-D1.0 cell [main]: lr5e-04_ep10 NoHistory MAPPO F1 s7
+CL-D1.0 cell [main]: lr5e-04_ep10 allpos MAPPO F1 s8
+CL-D1.0 cell [main]: lr5e-04_ep10 NoHistory MAPPO F1 s8
+CL-D1.0 cell [main]: lr5e-04_ep10 allpos MAPPO F1 s9
+CL-D1.0 cell [main]: lr5e-04_ep10 NoHistory MAPPO F1 s9
+CL-D1.0 cell [main]: lr5e-04_ep10 allpos MAPPO F2 s0
+CL-D1.0 cell [main]: lr5e-04_ep10 NoHistory MAPPO F2 s0
+CL-D1.0 cell [main]: lr5e-04_ep10 allpos MAPPO F2 s1
+CL-D1.0 cell [main]: lr5e-04_ep10 NoHistory MAPPO F2 s1
+CL-D1.0 cell [main]: lr5e-04_ep10 allpos MAPPO F2 s2
+CL-D1.0 cell [main]: lr5e-04_ep10 NoHistory MAPPO F2 s2
+CL-D1.0 cell [main]: lr5e-04_ep10 allpos MAPPO F2 s3
+CL-D1.0 cell [main]: lr5e-04_ep10 NoHistory MAPPO F2 s3
+CL-D1.0 cell [main]: lr5e-04_ep10 allpos MAPPO F2 s4
+CL-D1.0 cell [main]: lr5e-04_ep10 NoHistory MAPPO F2 s4
+CL-D1.0 cell [main]: lr5e-04_ep10 allpos MAPPO F2 s5
+CL-D1.0 cell [main]: lr5e-04_ep10 NoHistory MAPPO F2 s5
+CL-D1.0 cell [main]: lr5e-04_ep10 allpos MAPPO F2 s6
+CL-D1.0 cell [main]: lr5e-04_ep10 NoHistory MAPPO F2 s6
+CL-D1.0 cell [main]: lr5e-04_ep10 allpos MAPPO F2 s7
+CL-D1.0 cell [main]: lr5e-04_ep10 NoHistory MAPPO F2 s7
+CL-D1.0 cell [main]: lr5e-04_ep10 allpos MAPPO F2 s8
+CL-D1.0 cell [main]: lr5e-04_ep10 NoHistory MAPPO F2 s8
+CL-D1.0 cell [main]: lr5e-04_ep10 allpos MAPPO F2 s9
+CL-D1.0 cell [main]: lr5e-04_ep10 NoHistory MAPPO F2 s9
+CL-D1.0 cell [main]: lr5e-04_ep10 allpos MAPPO F3 s0
+CL-D1.0 cell [main]: lr5e-04_ep10 NoHistory MAPPO F3 s0
+CL-D1.0 cell [main]: lr5e-04_ep10 allpos MAPPO F3 s1
+CL-D1.0 cell [main]: lr5e-04_ep10 NoHistory MAPPO F3 s1
+CL-D1.0 cell [main]: lr5e-04_ep10 allpos MAPPO F3 s2
+CL-D1.0 cell [main]: lr5e-04_ep10 NoHistory MAPPO F3 s2
+CL-D1.0 cell [main]: lr5e-04_ep10 allpos MAPPO F3 s3
+CL-D1.0 cell [main]: lr5e-04_ep10 NoHistory MAPPO F3 s3
+CL-D1.0 cell [main]: lr5e-04_ep10 allpos MAPPO F3 s4
+CL-D1.0 cell [main]: lr5e-04_ep10 NoHistory MAPPO F3 s4
+CL-D1.0 cell [main]: lr5e-04_ep10 allpos MAPPO F3 s5
+CL-D1.0 cell [main]: lr5e-04_ep10 NoHistory MAPPO F3 s5
+CL-D1.0 cell [main]: lr5e-04_ep10 allpos MAPPO F3 s6
+CL-D1.0 cell [main]: lr5e-04_ep10 NoHistory MAPPO F3 s6
+CL-D1.0 cell [main]: lr5e-04_ep10 allpos MAPPO F3 s7
+CL-D1.0 cell [main]: lr5e-04_ep10 NoHistory MAPPO F3 s7
+CL-D1.0 cell [main]: lr5e-04_ep10 allpos MAPPO F3 s8
+CL-D1.0 cell [main]: lr5e-04_ep10 NoHistory MAPPO F3 s8
+CL-D1.0 cell [main]: lr5e-04_ep10 allpos MAPPO F3 s9
+CL-D1.0 cell [main]: lr5e-04_ep10 NoHistory MAPPO F3 s9
+CL-D1.0 cell [main]: lr5e-04_ep10 allpos MAPPO F4 s0
+CL-D1.0 cell [main]: lr5e-04_ep10 NoHistory MAPPO F4 s0
+CL-D1.0 cell [main]: lr5e-04_ep10 allpos MAPPO F4 s1
+CL-D1.0 cell [main]: lr5e-04_ep10 NoHistory MAPPO F4 s1
+CL-D1.0 cell [main]: lr5e-04_ep10 allpos MAPPO F4 s2
+CL-D1.0 cell [main]: lr5e-04_ep10 NoHistory MAPPO F4 s2
+CL-D1.0 cell [main]: lr5e-04_ep10 allpos MAPPO F4 s3
+CL-D1.0 cell [main]: lr5e-04_ep10 NoHistory MAPPO F4 s3
+CL-D1.0 cell [main]: lr5e-04_ep10 allpos MAPPO F4 s4
+CL-D1.0 cell [main]: lr5e-04_ep10 NoHistory MAPPO F4 s4
+CL-D1.0 cell [main]: lr5e-04_ep10 allpos MAPPO F4 s5
+CL-D1.0 cell [main]: lr5e-04_ep10 NoHistory MAPPO F4 s5
+CL-D1.0 cell [main]: lr5e-04_ep10 allpos MAPPO F4 s6
+CL-D1.0 cell [main]: lr5e-04_ep10 NoHistory MAPPO F4 s6
+CL-D1.0 cell [main]: lr5e-04_ep10 allpos MAPPO F4 s7
+CL-D1.0 cell [main]: lr5e-04_ep10 NoHistory MAPPO F4 s7
+CL-D1.0 cell [main]: lr5e-04_ep10 allpos MAPPO F4 s8
+CL-D1.0 cell [main]: lr5e-04_ep10 NoHistory MAPPO F4 s8
+CL-D1.0 cell [main]: lr5e-04_ep10 allpos MAPPO F4 s9
+CL-D1.0 cell [main]: lr5e-04_ep10 NoHistory MAPPO F4 s9
+CL-D1.0 cell [main]: lr5e-04_ep10 allpos MAPPO F5 s0
+CL-D1.0 cell [main]: lr5e-04_ep10 NoHistory MAPPO F5 s0
+CL-D1.0 cell [main]: lr5e-04_ep10 allpos MAPPO F5 s1
+CL-D1.0 cell [main]: lr5e-04_ep10 NoHistory MAPPO F5 s1
+CL-D1.0 cell [main]: lr5e-04_ep10 allpos MAPPO F5 s2
+CL-D1.0 cell [main]: lr5e-04_ep10 NoHistory MAPPO F5 s2
+CL-D1.0 cell [main]: lr5e-04_ep10 allpos MAPPO F5 s3
+CL-D1.0 cell [main]: lr5e-04_ep10 NoHistory MAPPO F5 s3
+CL-D1.0 cell [main]: lr5e-04_ep10 allpos MAPPO F5 s4
+CL-D1.0 cell [main]: lr5e-04_ep10 NoHistory MAPPO F5 s4
+CL-D1.0 cell [main]: lr5e-04_ep10 allpos MAPPO F5 s5
+CL-D1.0 cell [main]: lr5e-04_ep10 NoHistory MAPPO F5 s5
+CL-D1.0 cell [main]: lr5e-04_ep10 allpos MAPPO F5 s6
+CL-D1.0 cell [main]: lr5e-04_ep10 NoHistory MAPPO F5 s6
+CL-D1.0 cell [main]: lr5e-04_ep10 allpos MAPPO F5 s7
+CL-D1.0 cell [main]: lr5e-04_ep10 NoHistory MAPPO F5 s7
+CL-D1.0 cell [main]: lr5e-04_ep10 allpos MAPPO F5 s8
+CL-D1.0 cell [main]: lr5e-04_ep10 NoHistory MAPPO F5 s8
+CL-D1.0 cell [main]: lr5e-04_ep10 allpos MAPPO F5 s9
+CL-D1.0 cell [main]: lr5e-04_ep10 NoHistory MAPPO F5 s9
+CL-D1.0 cell [main]: lr5e-04_ep10 lstm_allpos MAPPO F1 s0
+CL-D1.0 cell [main]: lr5e-04_ep10 lstm_allpos MAPPO F1 s1
+CL-D1.0 cell [main]: lr5e-04_ep10 lstm_allpos MAPPO F1 s2
+CL-D1.0 cell [main]: lr5e-04_ep10 lstm_allpos MAPPO F1 s3
+CL-D1.0 cell [main]: lr5e-04_ep10 lstm_allpos MAPPO F1 s4
+CL-D1.0 cell [main]: lr5e-04_ep10 lstm_allpos MAPPO F1 s5
+CL-D1.0 cell [main]: lr5e-04_ep10 lstm_allpos MAPPO F1 s6
+CL-D1.0 cell [main]: lr5e-04_ep10 lstm_allpos MAPPO F1 s7
+CL-D1.0 cell [main]: lr5e-04_ep10 lstm_allpos MAPPO F1 s8
+CL-D1.0 cell [main]: lr5e-04_ep10 lstm_allpos MAPPO F1 s9
+CL-D1.0 cell [main]: lr5e-04_ep10 lstm_allpos MAPPO F2 s0
+CL-D1.0 cell [main]: lr5e-04_ep10 lstm_allpos MAPPO F2 s1
+CL-D1.0 cell [main]: lr5e-04_ep10 lstm_allpos MAPPO F2 s2
+CL-D1.0 cell [main]: lr5e-04_ep10 lstm_allpos MAPPO F2 s3
+CL-D1.0 cell [main]: lr5e-04_ep10 lstm_allpos MAPPO F2 s4
+CL-D1.0 cell [main]: lr5e-04_ep10 lstm_allpos MAPPO F2 s5
+CL-D1.0 cell [main]: lr5e-04_ep10 lstm_allpos MAPPO F2 s6
+CL-D1.0 cell [main]: lr5e-04_ep10 lstm_allpos MAPPO F2 s7
+CL-D1.0 cell [main]: lr5e-04_ep10 lstm_allpos MAPPO F2 s8
+CL-D1.0 cell [main]: lr5e-04_ep10 lstm_allpos MAPPO F2 s9
+CL-D1.0 cell [main]: lr5e-04_ep10 lstm_allpos MAPPO F3 s0
+CL-D1.0 cell [main]: lr5e-04_ep10 lstm_allpos MAPPO F3 s1
+CL-D1.0 cell [main]: lr5e-04_ep10 lstm_allpos MAPPO F3 s2
+CL-D1.0 cell [main]: lr5e-04_ep10 lstm_allpos MAPPO F3 s3
+CL-D1.0 cell [main]: lr5e-04_ep10 lstm_allpos MAPPO F3 s4
+CL-D1.0 cell [main]: lr5e-04_ep10 lstm_allpos MAPPO F3 s5
+CL-D1.0 cell [main]: lr5e-04_ep10 lstm_allpos MAPPO F3 s6
+CL-D1.0 cell [main]: lr5e-04_ep10 lstm_allpos MAPPO F3 s7
+CL-D1.0 cell [main]: lr5e-04_ep10 lstm_allpos MAPPO F3 s8
+CL-D1.0 cell [main]: lr5e-04_ep10 lstm_allpos MAPPO F3 s9
+CL-D1.0 cell [main]: lr5e-04_ep10 lstm_allpos MAPPO F4 s0
+CL-D1.0 cell [main]: lr5e-04_ep10 lstm_allpos MAPPO F4 s1
+CL-D1.0 cell [main]: lr5e-04_ep10 lstm_allpos MAPPO F4 s2
+CL-D1.0 cell [main]: lr5e-04_ep10 lstm_allpos MAPPO F4 s3
+CL-D1.0 cell [main]: lr5e-04_ep10 lstm_allpos MAPPO F4 s4
+CL-D1.0 cell [main]: lr5e-04_ep10 lstm_allpos MAPPO F4 s5
+CL-D1.0 cell [main]: lr5e-04_ep10 lstm_allpos MAPPO F4 s6
+CL-D1.0 cell [main]: lr5e-04_ep10 lstm_allpos MAPPO F4 s7
+CL-D1.0 cell [main]: lr5e-04_ep10 lstm_allpos MAPPO F4 s8
+CL-D1.0 cell [main]: lr5e-04_ep10 lstm_allpos MAPPO F4 s9
+CL-D1.0 cell [main]: lr5e-04_ep10 lstm_allpos MAPPO F5 s0
+CL-D1.0 cell [main]: lr5e-04_ep10 lstm_allpos MAPPO F5 s1
+CL-D1.0 cell [main]: lr5e-04_ep10 lstm_allpos MAPPO F5 s2
+CL-D1.0 cell [main]: lr5e-04_ep10 lstm_allpos MAPPO F5 s3
+CL-D1.0 cell [main]: lr5e-04_ep10 lstm_allpos MAPPO F5 s4
+CL-D1.0 cell [main]: lr5e-04_ep10 lstm_allpos MAPPO F5 s5
+CL-D1.0 cell [main]: lr5e-04_ep10 lstm_allpos MAPPO F5 s6
+CL-D1.0 cell [main]: lr5e-04_ep10 lstm_allpos MAPPO F5 s7
+CL-D1.0 cell [main]: lr5e-04_ep10 lstm_allpos MAPPO F5 s8
+CL-D1.0 cell [main]: lr5e-04_ep10 lstm_allpos MAPPO F5 s9
+CL-D1.0 cell [main]: lr5e-04_ep10 gru_allpos MAPPO F1 s0
+CL-D1.0 cell [main]: lr5e-04_ep10 baseline MAPPO F1 s0
+CL-D1.0 cell [main]: lr5e-04_ep10 allpos IPPO F1 s0
+CL-D1.0 cell [main]: lr5e-04_ep10 NoHistory IPPO F1 s0
+CL-D1.0 cell [main]: lr5e-04_ep10 gru_allpos MAPPO F1 s1
+CL-D1.0 cell [main]: lr5e-04_ep10 baseline MAPPO F1 s1
+CL-D1.0 cell [main]: lr5e-04_ep10 allpos IPPO F1 s1
+CL-D1.0 cell [main]: lr5e-04_ep10 NoHistory IPPO F1 s1
+CL-D1.0 cell [main]: lr5e-04_ep10 gru_allpos MAPPO F1 s2
+CL-D1.0 cell [main]: lr5e-04_ep10 baseline MAPPO F1 s2
+CL-D1.0 cell [main]: lr5e-04_ep10 allpos IPPO F1 s2
+CL-D1.0 cell [main]: lr5e-04_ep10 NoHistory IPPO F1 s2
+CL-D1.0 cell [main]: lr5e-04_ep10 gru_allpos MAPPO F1 s3
+CL-D1.0 cell [main]: lr5e-04_ep10 baseline MAPPO F1 s3
+CL-D1.0 cell [main]: lr5e-04_ep10 allpos IPPO F1 s3
+CL-D1.0 cell [main]: lr5e-04_ep10 NoHistory IPPO F1 s3
+CL-D1.0 cell [main]: lr5e-04_ep10 gru_allpos MAPPO F1 s4
+CL-D1.0 cell [main]: lr5e-04_ep10 baseline MAPPO F1 s4
+CL-D1.0 cell [main]: lr5e-04_ep10 allpos IPPO F1 s4
+CL-D1.0 cell [main]: lr5e-04_ep10 NoHistory IPPO F1 s4
+CL-D1.0 cell [main]: lr5e-04_ep10 gru_allpos MAPPO F1 s5
+CL-D1.0 cell [main]: lr5e-04_ep10 baseline MAPPO F1 s5
+CL-D1.0 cell [main]: lr5e-04_ep10 allpos IPPO F1 s5
+CL-D1.0 cell [main]: lr5e-04_ep10 NoHistory IPPO F1 s5
+CL-D1.0 cell [main]: lr5e-04_ep10 gru_allpos MAPPO F1 s6
+CL-D1.0 cell [main]: lr5e-04_ep10 baseline MAPPO F1 s6
+CL-D1.0 cell [main]: lr5e-04_ep10 allpos IPPO F1 s6
+CL-D1.0 cell [main]: lr5e-04_ep10 NoHistory IPPO F1 s6
+CL-D1.0 cell [main]: lr5e-04_ep10 gru_allpos MAPPO F1 s7
+CL-D1.0 cell [main]: lr5e-04_ep10 baseline MAPPO F1 s7
+CL-D1.0 cell [main]: lr5e-04_ep10 allpos IPPO F1 s7
+CL-D1.0 cell [main]: lr5e-04_ep10 NoHistory IPPO F1 s7
+CL-D1.0 cell [main]: lr5e-04_ep10 gru_allpos MAPPO F1 s8
+CL-D1.0 cell [main]: lr5e-04_ep10 baseline MAPPO F1 s8
+CL-D1.0 cell [main]: lr5e-04_ep10 allpos IPPO F1 s8
+CL-D1.0 cell [main]: lr5e-04_ep10 NoHistory IPPO F1 s8
+CL-D1.0 cell [main]: lr5e-04_ep10 gru_allpos MAPPO F1 s9
+CL-D1.0 cell [main]: lr5e-04_ep10 baseline MAPPO F1 s9
+CL-D1.0 cell [main]: lr5e-04_ep10 allpos IPPO F1 s9
+CL-D1.0 cell [main]: lr5e-04_ep10 NoHistory IPPO F1 s9
+CL-D1.0 cell [main]: lr5e-04_ep10 gru_allpos MAPPO F2 s0
+CL-D1.0 cell [main]: lr5e-04_ep10 baseline MAPPO F2 s0
+C:\Users\CMR\AppData\Local\Programs\Python\Python313\Lib\site-packages\torch\nn\modules\transformer.py:531: UserWarning: The PyTorch API of nested tensors is in prototype stage and will change in the near future. We recommend specifying layout=torch.jagged when constructing a nested tensor, as this layout receives active development, has better operator coverage, and works with torch.compile. (Triggered internally at C:\actions-runner\_work\pytorch\pytorch\pytorch\aten\src\ATen\NestedTensorImpl.cpp:182.)
+  output = torch._nested_tensor_from_mask(
+CL-D1.0 cell [main]: lr5e-04_ep10 allpos IPPO F2 s0
+CL-D1.0 cell [main]: lr5e-04_ep10 NoHistory IPPO F2 s0
+CL-D1.0 cell [main]: lr5e-04_ep10 gru_allpos MAPPO F2 s1
+CL-D1.0 cell [main]: lr5e-04_ep10 baseline MAPPO F2 s1
+CL-D1.0 cell [main]: lr5e-04_ep10 allpos IPPO F2 s1
+CL-D1.0 cell [main]: lr5e-04_ep10 NoHistory IPPO F2 s1
+CL-D1.0 cell [main]: lr5e-04_ep10 gru_allpos MAPPO F2 s2
+CL-D1.0 cell [main]: lr5e-04_ep10 baseline MAPPO F2 s2
+CL-D1.0 cell [main]: lr5e-04_ep10 allpos IPPO F2 s2
+CL-D1.0 cell [main]: lr5e-04_ep10 NoHistory IPPO F2 s2
+CL-D1.0 cell [main]: lr5e-04_ep10 gru_allpos MAPPO F2 s3
+CL-D1.0 cell [main]: lr5e-04_ep10 baseline MAPPO F2 s3
+CL-D1.0 cell [main]: lr5e-04_ep10 allpos IPPO F2 s3
+CL-D1.0 cell [main]: lr5e-04_ep10 NoHistory IPPO F2 s3
+CL-D1.0 cell [main]: lr5e-04_ep10 gru_allpos MAPPO F2 s4
+CL-D1.0 cell [main]: lr5e-04_ep10 baseline MAPPO F2 s4
+CL-D1.0 cell [main]: lr5e-04_ep10 allpos IPPO F2 s4
+CL-D1.0 cell [main]: lr5e-04_ep10 NoHistory IPPO F2 s4
+CL-D1.0 cell [main]: lr5e-04_ep10 gru_allpos MAPPO F2 s5
+CL-D1.0 cell [main]: lr5e-04_ep10 baseline MAPPO F2 s5
+CL-D1.0 cell [main]: lr5e-04_ep10 allpos IPPO F2 s5
+CL-D1.0 cell [main]: lr5e-04_ep10 NoHistory IPPO F2 s5
+CL-D1.0 cell [main]: lr5e-04_ep10 gru_allpos MAPPO F2 s6
+CL-D1.0 cell [main]: lr5e-04_ep10 baseline MAPPO F2 s6
+CL-D1.0 cell [main]: lr5e-04_ep10 allpos IPPO F2 s6
+CL-D1.0 cell [main]: lr5e-04_ep10 NoHistory IPPO F2 s6
+CL-D1.0 cell [main]: lr5e-04_ep10 gru_allpos MAPPO F2 s7
+CL-D1.0 cell [main]: lr5e-04_ep10 baseline MAPPO F2 s7
+CL-D1.0 cell [main]: lr5e-04_ep10 allpos IPPO F2 s7
+CL-D1.0 cell [main]: lr5e-04_ep10 NoHistory IPPO F2 s7
+CL-D1.0 cell [main]: lr5e-04_ep10 gru_allpos MAPPO F2 s8
+CL-D1.0 cell [main]: lr5e-04_ep10 baseline MAPPO F2 s8
+CL-D1.0 cell [main]: lr5e-04_ep10 allpos IPPO F2 s8
+CL-D1.0 cell [main]: lr5e-04_ep10 NoHistory IPPO F2 s8
+CL-D1.0 cell [main]: lr5e-04_ep10 gru_allpos MAPPO F2 s9
+CL-D1.0 cell [main]: lr5e-04_ep10 baseline MAPPO F2 s9
+CL-D1.0 cell [main]: lr5e-04_ep10 allpos IPPO F2 s9
+CL-D1.0 cell [main]: lr5e-04_ep10 NoHistory IPPO F2 s9
+CL-D1.0 cell [main]: lr5e-04_ep10 gru_allpos MAPPO F3 s0
+CL-D1.0 cell [main]: lr5e-04_ep10 baseline MAPPO F3 s0
+CL-D1.0 cell [main]: lr5e-04_ep10 allpos IPPO F3 s0
+CL-D1.0 cell [main]: lr5e-04_ep10 NoHistory IPPO F3 s0
+CL-D1.0 cell [main]: lr5e-04_ep10 gru_allpos MAPPO F3 s1
+CL-D1.0 cell [main]: lr5e-04_ep10 baseline MAPPO F3 s1
+CL-D1.0 cell [main]: lr5e-04_ep10 allpos IPPO F3 s1
+CL-D1.0 cell [main]: lr5e-04_ep10 NoHistory IPPO F3 s1
+CL-D1.0 cell [main]: lr5e-04_ep10 gru_allpos MAPPO F3 s2
+CL-D1.0 cell [main]: lr5e-04_ep10 baseline MAPPO F3 s2
+CL-D1.0 cell [main]: lr5e-04_ep10 allpos IPPO F3 s2
+CL-D1.0 cell [main]: lr5e-04_ep10 NoHistory IPPO F3 s2
+CL-D1.0 cell [main]: lr5e-04_ep10 gru_allpos MAPPO F3 s3
+CL-D1.0 cell [main]: lr5e-04_ep10 baseline MAPPO F3 s3
+CL-D1.0 cell [main]: lr5e-04_ep10 allpos IPPO F3 s3
+CL-D1.0 cell [main]: lr5e-04_ep10 NoHistory IPPO F3 s3
+CL-D1.0 cell [main]: lr5e-04_ep10 gru_allpos MAPPO F3 s4
+CL-D1.0 cell [main]: lr5e-04_ep10 baseline MAPPO F3 s4
+CL-D1.0 cell [main]: lr5e-04_ep10 allpos IPPO F3 s4
+CL-D1.0 cell [main]: lr5e-04_ep10 NoHistory IPPO F3 s4
+CL-D1.0 cell [main]: lr5e-04_ep10 gru_allpos MAPPO F3 s5
+CL-D1.0 cell [main]: lr5e-04_ep10 baseline MAPPO F3 s5
+CL-D1.0 cell [main]: lr5e-04_ep10 allpos IPPO F3 s5
+CL-D1.0 cell [main]: lr5e-04_ep10 NoHistory IPPO F3 s5
+CL-D1.0 cell [main]: lr5e-04_ep10 gru_allpos MAPPO F3 s6
+CL-D1.0 cell [main]: lr5e-04_ep10 baseline MAPPO F3 s6
+CL-D1.0 cell [main]: lr5e-04_ep10 allpos IPPO F3 s6
+CL-D1.0 cell [main]: lr5e-04_ep10 NoHistory IPPO F3 s6
+CL-D1.0 cell [main]: lr5e-04_ep10 gru_allpos MAPPO F3 s7
+CL-D1.0 cell [main]: lr5e-04_ep10 baseline MAPPO F3 s7
+CL-D1.0 cell [main]: lr5e-04_ep10 allpos IPPO F3 s7
+CL-D1.0 cell [main]: lr5e-04_ep10 NoHistory IPPO F3 s7
+CL-D1.0 cell [main]: lr5e-04_ep10 gru_allpos MAPPO F3 s8
+CL-D1.0 cell [main]: lr5e-04_ep10 baseline MAPPO F3 s8
+CL-D1.0 cell [main]: lr5e-04_ep10 allpos IPPO F3 s8
+CL-D1.0 cell [main]: lr5e-04_ep10 NoHistory IPPO F3 s8
+CL-D1.0 cell [main]: lr5e-04_ep10 gru_allpos MAPPO F3 s9
+CL-D1.0 cell [main]: lr5e-04_ep10 baseline MAPPO F3 s9
+CL-D1.0 cell [main]: lr5e-04_ep10 allpos IPPO F3 s9
+CL-D1.0 cell [main]: lr5e-04_ep10 NoHistory IPPO F3 s9
+CL-D1.0 cell [main]: lr5e-04_ep10 gru_allpos MAPPO F4 s0
+CL-D1.0 cell [main]: lr5e-04_ep10 baseline MAPPO F4 s0
+CL-D1.0 cell [main]: lr5e-04_ep10 allpos IPPO F4 s0
+CL-D1.0 cell [main]: lr5e-04_ep10 NoHistory IPPO F4 s0
+CL-D1.0 cell [main]: lr5e-04_ep10 gru_allpos MAPPO F4 s1
+CL-D1.0 cell [main]: lr5e-04_ep10 baseline MAPPO F4 s1
+CL-D1.0 cell [main]: lr5e-04_ep10 allpos IPPO F4 s1
+CL-D1.0 cell [main]: lr5e-04_ep10 NoHistory IPPO F4 s1
+CL-D1.0 cell [main]: lr5e-04_ep10 gru_allpos MAPPO F4 s2
+CL-D1.0 cell [main]: lr5e-04_ep10 baseline MAPPO F4 s2
+CL-D1.0 cell [main]: lr5e-04_ep10 allpos IPPO F4 s2
+CL-D1.0 cell [main]: lr5e-04_ep10 NoHistory IPPO F4 s2
+CL-D1.0 cell [main]: lr5e-04_ep10 gru_allpos MAPPO F4 s3
+CL-D1.0 cell [main]: lr5e-04_ep10 baseline MAPPO F4 s3
+CL-D1.0 cell [main]: lr5e-04_ep10 allpos IPPO F4 s3
+CL-D1.0 cell [main]: lr5e-04_ep10 NoHistory IPPO F4 s3
+CL-D1.0 cell [main]: lr5e-04_ep10 gru_allpos MAPPO F4 s4
+CL-D1.0 cell [main]: lr5e-04_ep10 baseline MAPPO F4 s4
+CL-D1.0 cell [main]: lr5e-04_ep10 allpos IPPO F4 s4
+CL-D1.0 cell [main]: lr5e-04_ep10 NoHistory IPPO F4 s4
+CL-D1.0 cell [main]: lr5e-04_ep10 gru_allpos MAPPO F4 s5
+CL-D1.0 cell [main]: lr5e-04_ep10 baseline MAPPO F4 s5
+CL-D1.0 cell [main]: lr5e-04_ep10 allpos IPPO F4 s5
+CL-D1.0 cell [main]: lr5e-04_ep10 NoHistory IPPO F4 s5
+CL-D1.0 cell [main]: lr5e-04_ep10 gru_allpos MAPPO F4 s6
+CL-D1.0 cell [main]: lr5e-04_ep10 baseline MAPPO F4 s6
+CL-D1.0 cell [main]: lr5e-04_ep10 allpos IPPO F4 s6
+CL-D1.0 cell [main]: lr5e-04_ep10 NoHistory IPPO F4 s6
+CL-D1.0 cell [main]: lr5e-04_ep10 gru_allpos MAPPO F4 s7
+CL-D1.0 cell [main]: lr5e-04_ep10 baseline MAPPO F4 s7
+CL-D1.0 cell [main]: lr5e-04_ep10 allpos IPPO F4 s7
+CL-D1.0 cell [main]: lr5e-04_ep10 NoHistory IPPO F4 s7
+CL-D1.0 cell [main]: lr5e-04_ep10 gru_allpos MAPPO F4 s8
+CL-D1.0 cell [main]: lr5e-04_ep10 baseline MAPPO F4 s8
+CL-D1.0 cell [main]: lr5e-04_ep10 allpos IPPO F4 s8
+CL-D1.0 cell [main]: lr5e-04_ep10 NoHistory IPPO F4 s8
+CL-D1.0 cell [main]: lr5e-04_ep10 gru_allpos MAPPO F4 s9
+CL-D1.0 cell [main]: lr5e-04_ep10 baseline MAPPO F4 s9
+CL-D1.0 cell [main]: lr5e-04_ep10 allpos IPPO F4 s9
+CL-D1.0 cell [main]: lr5e-04_ep10 NoHistory IPPO F4 s9
+CL-D1.0 cell [main]: lr5e-04_ep10 gru_allpos MAPPO F5 s0
+CL-D1.0 cell [main]: lr5e-04_ep10 baseline MAPPO F5 s0
+CL-D1.0 cell [main]: lr5e-04_ep10 allpos IPPO F5 s0
+CL-D1.0 cell [main]: lr5e-04_ep10 NoHistory IPPO F5 s0
+CL-D1.0 cell [main]: lr5e-04_ep10 gru_allpos MAPPO F5 s1
+CL-D1.0 cell [main]: lr5e-04_ep10 baseline MAPPO F5 s1
+CL-D1.0 cell [main]: lr5e-04_ep10 allpos IPPO F5 s1
+CL-D1.0 cell [main]: lr5e-04_ep10 NoHistory IPPO F5 s1
+CL-D1.0 cell [main]: lr5e-04_ep10 gru_allpos MAPPO F5 s2
+CL-D1.0 cell [main]: lr5e-04_ep10 baseline MAPPO F5 s2
+CL-D1.0 cell [main]: lr5e-04_ep10 allpos IPPO F5 s2
+CL-D1.0 cell [main]: lr5e-04_ep10 NoHistory IPPO F5 s2
+CL-D1.0 cell [main]: lr5e-04_ep10 gru_allpos MAPPO F5 s3
+CL-D1.0 cell [main]: lr5e-04_ep10 baseline MAPPO F5 s3
+CL-D1.0 cell [main]: lr5e-04_ep10 allpos IPPO F5 s3
+CL-D1.0 cell [main]: lr5e-04_ep10 NoHistory IPPO F5 s3
+CL-D1.0 cell [main]: lr5e-04_ep10 gru_allpos MAPPO F5 s4
+CL-D1.0 cell [main]: lr5e-04_ep10 baseline MAPPO F5 s4
+CL-D1.0 cell [main]: lr5e-04_ep10 allpos IPPO F5 s4
+CL-D1.0 cell [main]: lr5e-04_ep10 NoHistory IPPO F5 s4
+CL-D1.0 cell [main]: lr5e-04_ep10 gru_allpos MAPPO F5 s5
+CL-D1.0 cell [main]: lr5e-04_ep10 baseline MAPPO F5 s5
+CL-D1.0 cell [main]: lr5e-04_ep10 allpos IPPO F5 s5
+CL-D1.0 cell [main]: lr5e-04_ep10 NoHistory IPPO F5 s5
+CL-D1.0 cell [main]: lr5e-04_ep10 gru_allpos MAPPO F5 s6
+CL-D1.0 cell [main]: lr5e-04_ep10 baseline MAPPO F5 s6
+CL-D1.0 cell [main]: lr5e-04_ep10 allpos IPPO F5 s6
+CL-D1.0 cell [main]: lr5e-04_ep10 NoHistory IPPO F5 s6
+CL-D1.0 cell [main]: lr5e-04_ep10 gru_allpos MAPPO F5 s7
+CL-D1.0 cell [main]: lr5e-04_ep10 baseline MAPPO F5 s7
+CL-D1.0 cell [main]: lr5e-04_ep10 allpos IPPO F5 s7
+CL-D1.0 cell [main]: lr5e-04_ep10 NoHistory IPPO F5 s7
+CL-D1.0 cell [main]: lr5e-04_ep10 gru_allpos MAPPO F5 s8
+CL-D1.0 cell [main]: lr5e-04_ep10 baseline MAPPO F5 s8
+CL-D1.0 cell [main]: lr5e-04_ep10 allpos IPPO F5 s8
+CL-D1.0 cell [main]: lr5e-04_ep10 NoHistory IPPO F5 s8
+CL-D1.0 cell [main]: lr5e-04_ep10 gru_allpos MAPPO F5 s9
+CL-D1.0 cell [main]: lr5e-04_ep10 baseline MAPPO F5 s9
+CL-D1.0 cell [main]: lr5e-04_ep10 allpos IPPO F5 s9
+CL-D1.0 cell [main]: lr5e-04_ep10 NoHistory IPPO F5 s9
+FINISHED (test sealed): C:\Users\CMR\TEMARL\casinolimit_d1\results_cl\main
+    done in 563.7 min
+
+[6/18] main: validation dry run
+    casinolimit_d1\evaluate_cl.py --device cuda --study main --validation-dry-run
+spec_d1 (PROTOCOL_D1.0, frozen 2026-11-17): PASS
+spec_cl_d1 (PROTOCOL_CL_D1.0, frozen 2026-11-22): PASS
+C:\Users\CMR\AppData\Local\Programs\Python\Python313\Lib\site-packages\torch\nn\modules\transformer.py:531: UserWarning: The PyTorch API of nested tensors is in prototype stage and will change in the near future. We recommend specifying layout=torch.jagged when constructing a nested tensor, as this layout receives active development, has better operator coverage, and works with torch.compile. (Triggered internally at C:\actions-runner\_work\pytorch\pytorch\pytorch\aten\src\ATen\NestedTensorImpl.cpp:182.)
+  output = torch._nested_tensor_from_mask(
+CL-D1.0 dry run [main]: PASS (350 cells, 0 mismatches)
+    done in 7.5 min
+
+[7/18] efficacy_0.5: cells (test sealed)
+    casinolimit_d1\run_cl.py --device cuda --study efficacy_0.5
+spec_d1 (PROTOCOL_D1.0, frozen 2026-11-17): PASS
+spec_cl_d1 (PROTOCOL_CL_D1.0, frozen 2026-11-22): PASS
+CL-D1.0 cell [efficacy_0.5]: lr5e-04_ep10 allpos MAPPO F1 s0
+CL-D1.0 cell [efficacy_0.5]: lr5e-04_ep10 NoHistory MAPPO F1 s0
+CL-D1.0 cell [efficacy_0.5]: lr5e-04_ep10 allpos MAPPO F1 s1
+CL-D1.0 cell [efficacy_0.5]: lr5e-04_ep10 NoHistory MAPPO F1 s1
+CL-D1.0 cell [efficacy_0.5]: lr5e-04_ep10 allpos MAPPO F1 s2
+CL-D1.0 cell [efficacy_0.5]: lr5e-04_ep10 NoHistory MAPPO F1 s2
+CL-D1.0 cell [efficacy_0.5]: lr5e-04_ep10 allpos MAPPO F1 s3
+CL-D1.0 cell [efficacy_0.5]: lr5e-04_ep10 NoHistory MAPPO F1 s3
+CL-D1.0 cell [efficacy_0.5]: lr5e-04_ep10 allpos MAPPO F1 s4
+CL-D1.0 cell [efficacy_0.5]: lr5e-04_ep10 NoHistory MAPPO F1 s4
+CL-D1.0 cell [efficacy_0.5]: lr5e-04_ep10 allpos MAPPO F2 s0
+CL-D1.0 cell [efficacy_0.5]: lr5e-04_ep10 NoHistory MAPPO F2 s0
+CL-D1.0 cell [efficacy_0.5]: lr5e-04_ep10 allpos MAPPO F2 s1
+CL-D1.0 cell [efficacy_0.5]: lr5e-04_ep10 NoHistory MAPPO F2 s1
+CL-D1.0 cell [efficacy_0.5]: lr5e-04_ep10 allpos MAPPO F2 s2
+CL-D1.0 cell [efficacy_0.5]: lr5e-04_ep10 NoHistory MAPPO F2 s2
+CL-D1.0 cell [efficacy_0.5]: lr5e-04_ep10 allpos MAPPO F2 s3
+CL-D1.0 cell [efficacy_0.5]: lr5e-04_ep10 NoHistory MAPPO F2 s3
+CL-D1.0 cell [efficacy_0.5]: lr5e-04_ep10 allpos MAPPO F2 s4
+CL-D1.0 cell [efficacy_0.5]: lr5e-04_ep10 NoHistory MAPPO F2 s4
+CL-D1.0 cell [efficacy_0.5]: lr5e-04_ep10 allpos MAPPO F3 s0
+CL-D1.0 cell [efficacy_0.5]: lr5e-04_ep10 NoHistory MAPPO F3 s0
+CL-D1.0 cell [efficacy_0.5]: lr5e-04_ep10 allpos MAPPO F3 s1
+CL-D1.0 cell [efficacy_0.5]: lr5e-04_ep10 NoHistory MAPPO F3 s1
+CL-D1.0 cell [efficacy_0.5]: lr5e-04_ep10 allpos MAPPO F3 s2
+CL-D1.0 cell [efficacy_0.5]: lr5e-04_ep10 NoHistory MAPPO F3 s2
+CL-D1.0 cell [efficacy_0.5]: lr5e-04_ep10 allpos MAPPO F3 s3
+CL-D1.0 cell [efficacy_0.5]: lr5e-04_ep10 NoHistory MAPPO F3 s3
+CL-D1.0 cell [efficacy_0.5]: lr5e-04_ep10 allpos MAPPO F3 s4
+CL-D1.0 cell [efficacy_0.5]: lr5e-04_ep10 NoHistory MAPPO F3 s4
+CL-D1.0 cell [efficacy_0.5]: lr5e-04_ep10 allpos MAPPO F4 s0
+CL-D1.0 cell [efficacy_0.5]: lr5e-04_ep10 NoHistory MAPPO F4 s0
+CL-D1.0 cell [efficacy_0.5]: lr5e-04_ep10 allpos MAPPO F4 s1
+CL-D1.0 cell [efficacy_0.5]: lr5e-04_ep10 NoHistory MAPPO F4 s1
+CL-D1.0 cell [efficacy_0.5]: lr5e-04_ep10 allpos MAPPO F4 s2
+CL-D1.0 cell [efficacy_0.5]: lr5e-04_ep10 NoHistory MAPPO F4 s2
+CL-D1.0 cell [efficacy_0.5]: lr5e-04_ep10 allpos MAPPO F4 s3
+CL-D1.0 cell [efficacy_0.5]: lr5e-04_ep10 NoHistory MAPPO F4 s3
+CL-D1.0 cell [efficacy_0.5]: lr5e-04_ep10 allpos MAPPO F4 s4
+CL-D1.0 cell [efficacy_0.5]: lr5e-04_ep10 NoHistory MAPPO F4 s4
+CL-D1.0 cell [efficacy_0.5]: lr5e-04_ep10 allpos MAPPO F5 s0
+CL-D1.0 cell [efficacy_0.5]: lr5e-04_ep10 NoHistory MAPPO F5 s0
+CL-D1.0 cell [efficacy_0.5]: lr5e-04_ep10 allpos MAPPO F5 s1
+CL-D1.0 cell [efficacy_0.5]: lr5e-04_ep10 NoHistory MAPPO F5 s1
+CL-D1.0 cell [efficacy_0.5]: lr5e-04_ep10 allpos MAPPO F5 s2
+CL-D1.0 cell [efficacy_0.5]: lr5e-04_ep10 NoHistory MAPPO F5 s2
+CL-D1.0 cell [efficacy_0.5]: lr5e-04_ep10 allpos MAPPO F5 s3
+CL-D1.0 cell [efficacy_0.5]: lr5e-04_ep10 NoHistory MAPPO F5 s3
+CL-D1.0 cell [efficacy_0.5]: lr5e-04_ep10 allpos MAPPO F5 s4
+CL-D1.0 cell [efficacy_0.5]: lr5e-04_ep10 NoHistory MAPPO F5 s4
+FINISHED (test sealed): C:\Users\CMR\TEMARL\casinolimit_d1\results_cl\efficacy_0.5
+    done in 80.4 min
+
+[8/18] efficacy_0.5: validation dry run
+    casinolimit_d1\evaluate_cl.py --device cuda --study efficacy_0.5 --validation-dry-run
+spec_d1 (PROTOCOL_D1.0, frozen 2026-11-17): PASS
+spec_cl_d1 (PROTOCOL_CL_D1.0, frozen 2026-11-22): PASS
+CL-D1.0 dry run [efficacy_0.5]: PASS (50 cells, 0 mismatches)
+    done in 1.0 min
+
+[9/18] efficacy_0.75: cells (test sealed)
+    casinolimit_d1\run_cl.py --device cuda --study efficacy_0.75
+spec_d1 (PROTOCOL_D1.0, frozen 2026-11-17): PASS
+spec_cl_d1 (PROTOCOL_CL_D1.0, frozen 2026-11-22): PASS
+CL-D1.0 cell [efficacy_0.75]: lr5e-04_ep10 allpos MAPPO F1 s0
+CL-D1.0 cell [efficacy_0.75]: lr5e-04_ep10 NoHistory MAPPO F1 s0
+CL-D1.0 cell [efficacy_0.75]: lr5e-04_ep10 allpos MAPPO F1 s1
+CL-D1.0 cell [efficacy_0.75]: lr5e-04_ep10 NoHistory MAPPO F1 s1
+CL-D1.0 cell [efficacy_0.75]: lr5e-04_ep10 allpos MAPPO F1 s2
+CL-D1.0 cell [efficacy_0.75]: lr5e-04_ep10 NoHistory MAPPO F1 s2
+CL-D1.0 cell [efficacy_0.75]: lr5e-04_ep10 allpos MAPPO F1 s3
+CL-D1.0 cell [efficacy_0.75]: lr5e-04_ep10 NoHistory MAPPO F1 s3
+CL-D1.0 cell [efficacy_0.75]: lr5e-04_ep10 allpos MAPPO F1 s4
+CL-D1.0 cell [efficacy_0.75]: lr5e-04_ep10 NoHistory MAPPO F1 s4
+CL-D1.0 cell [efficacy_0.75]: lr5e-04_ep10 allpos MAPPO F2 s0
+CL-D1.0 cell [efficacy_0.75]: lr5e-04_ep10 NoHistory MAPPO F2 s0
+CL-D1.0 cell [efficacy_0.75]: lr5e-04_ep10 allpos MAPPO F2 s1
+CL-D1.0 cell [efficacy_0.75]: lr5e-04_ep10 NoHistory MAPPO F2 s1
+CL-D1.0 cell [efficacy_0.75]: lr5e-04_ep10 allpos MAPPO F2 s2
+CL-D1.0 cell [efficacy_0.75]: lr5e-04_ep10 NoHistory MAPPO F2 s2
+CL-D1.0 cell [efficacy_0.75]: lr5e-04_ep10 allpos MAPPO F2 s3
+CL-D1.0 cell [efficacy_0.75]: lr5e-04_ep10 NoHistory MAPPO F2 s3
+CL-D1.0 cell [efficacy_0.75]: lr5e-04_ep10 allpos MAPPO F2 s4
+CL-D1.0 cell [efficacy_0.75]: lr5e-04_ep10 NoHistory MAPPO F2 s4
+CL-D1.0 cell [efficacy_0.75]: lr5e-04_ep10 allpos MAPPO F3 s0
+CL-D1.0 cell [efficacy_0.75]: lr5e-04_ep10 NoHistory MAPPO F3 s0
+CL-D1.0 cell [efficacy_0.75]: lr5e-04_ep10 allpos MAPPO F3 s1
+CL-D1.0 cell [efficacy_0.75]: lr5e-04_ep10 NoHistory MAPPO F3 s1
+CL-D1.0 cell [efficacy_0.75]: lr5e-04_ep10 allpos MAPPO F3 s2
+CL-D1.0 cell [efficacy_0.75]: lr5e-04_ep10 NoHistory MAPPO F3 s2
+CL-D1.0 cell [efficacy_0.75]: lr5e-04_ep10 allpos MAPPO F3 s3
+CL-D1.0 cell [efficacy_0.75]: lr5e-04_ep10 NoHistory MAPPO F3 s3
+CL-D1.0 cell [efficacy_0.75]: lr5e-04_ep10 allpos MAPPO F3 s4
+CL-D1.0 cell [efficacy_0.75]: lr5e-04_ep10 NoHistory MAPPO F3 s4
+CL-D1.0 cell [efficacy_0.75]: lr5e-04_ep10 allpos MAPPO F4 s0
+CL-D1.0 cell [efficacy_0.75]: lr5e-04_ep10 NoHistory MAPPO F4 s0
+CL-D1.0 cell [efficacy_0.75]: lr5e-04_ep10 allpos MAPPO F4 s1
+CL-D1.0 cell [efficacy_0.75]: lr5e-04_ep10 NoHistory MAPPO F4 s1
+CL-D1.0 cell [efficacy_0.75]: lr5e-04_ep10 allpos MAPPO F4 s2
+CL-D1.0 cell [efficacy_0.75]: lr5e-04_ep10 NoHistory MAPPO F4 s2
+CL-D1.0 cell [efficacy_0.75]: lr5e-04_ep10 allpos MAPPO F4 s3
+CL-D1.0 cell [efficacy_0.75]: lr5e-04_ep10 NoHistory MAPPO F4 s3
+CL-D1.0 cell [efficacy_0.75]: lr5e-04_ep10 allpos MAPPO F4 s4
+CL-D1.0 cell [efficacy_0.75]: lr5e-04_ep10 NoHistory MAPPO F4 s4
+CL-D1.0 cell [efficacy_0.75]: lr5e-04_ep10 allpos MAPPO F5 s0
+CL-D1.0 cell [efficacy_0.75]: lr5e-04_ep10 NoHistory MAPPO F5 s0
+CL-D1.0 cell [efficacy_0.75]: lr5e-04_ep10 allpos MAPPO F5 s1
+CL-D1.0 cell [efficacy_0.75]: lr5e-04_ep10 NoHistory MAPPO F5 s1
+CL-D1.0 cell [efficacy_0.75]: lr5e-04_ep10 allpos MAPPO F5 s2
+CL-D1.0 cell [efficacy_0.75]: lr5e-04_ep10 NoHistory MAPPO F5 s2
+CL-D1.0 cell [efficacy_0.75]: lr5e-04_ep10 allpos MAPPO F5 s3
+CL-D1.0 cell [efficacy_0.75]: lr5e-04_ep10 NoHistory MAPPO F5 s3
+CL-D1.0 cell [efficacy_0.75]: lr5e-04_ep10 allpos MAPPO F5 s4
+CL-D1.0 cell [efficacy_0.75]: lr5e-04_ep10 NoHistory MAPPO F5 s4
+FINISHED (test sealed): C:\Users\CMR\TEMARL\casinolimit_d1\results_cl\efficacy_0.75
+    done in 81.4 min
+
+[10/18] efficacy_0.75: validation dry run
+    casinolimit_d1\evaluate_cl.py --device cuda --study efficacy_0.75 --validation-dry-run
+spec_d1 (PROTOCOL_D1.0, frozen 2026-11-17): PASS
+spec_cl_d1 (PROTOCOL_CL_D1.0, frozen 2026-11-22): PASS
+CL-D1.0 dry run [efficacy_0.75]: PASS (50 cells, 0 mismatches)
+    done in 1.1 min
+
+[11/18] mean: cells (test sealed)
+    casinolimit_d1\run_cl.py --device cuda --study mean
+spec_d1 (PROTOCOL_D1.0, frozen 2026-11-17): PASS
+spec_cl_d1 (PROTOCOL_CL_D1.0, frozen 2026-11-22): PASS
+CL-D1.0 cell [mean]: lr5e-04_ep10 allpos MAPPO F1 s0
+CL-D1.0 cell [mean]: lr5e-04_ep10 NoHistory MAPPO F1 s0
+CL-D1.0 cell [mean]: lr5e-04_ep10 allpos MAPPO F1 s1
+CL-D1.0 cell [mean]: lr5e-04_ep10 NoHistory MAPPO F1 s1
+CL-D1.0 cell [mean]: lr5e-04_ep10 allpos MAPPO F1 s2
+CL-D1.0 cell [mean]: lr5e-04_ep10 NoHistory MAPPO F1 s2
+CL-D1.0 cell [mean]: lr5e-04_ep10 allpos MAPPO F1 s3
+CL-D1.0 cell [mean]: lr5e-04_ep10 NoHistory MAPPO F1 s3
+CL-D1.0 cell [mean]: lr5e-04_ep10 allpos MAPPO F1 s4
+CL-D1.0 cell [mean]: lr5e-04_ep10 NoHistory MAPPO F1 s4
+CL-D1.0 cell [mean]: lr5e-04_ep10 allpos MAPPO F2 s0
+CL-D1.0 cell [mean]: lr5e-04_ep10 NoHistory MAPPO F2 s0
+CL-D1.0 cell [mean]: lr5e-04_ep10 allpos MAPPO F2 s1
+CL-D1.0 cell [mean]: lr5e-04_ep10 NoHistory MAPPO F2 s1
+CL-D1.0 cell [mean]: lr5e-04_ep10 allpos MAPPO F2 s2
+CL-D1.0 cell [mean]: lr5e-04_ep10 NoHistory MAPPO F2 s2
+CL-D1.0 cell [mean]: lr5e-04_ep10 allpos MAPPO F2 s3
+CL-D1.0 cell [mean]: lr5e-04_ep10 NoHistory MAPPO F2 s3
+CL-D1.0 cell [mean]: lr5e-04_ep10 allpos MAPPO F2 s4
+CL-D1.0 cell [mean]: lr5e-04_ep10 NoHistory MAPPO F2 s4
+CL-D1.0 cell [mean]: lr5e-04_ep10 allpos MAPPO F3 s0
+CL-D1.0 cell [mean]: lr5e-04_ep10 NoHistory MAPPO F3 s0
+CL-D1.0 cell [mean]: lr5e-04_ep10 allpos MAPPO F3 s1
+CL-D1.0 cell [mean]: lr5e-04_ep10 NoHistory MAPPO F3 s1
+CL-D1.0 cell [mean]: lr5e-04_ep10 allpos MAPPO F3 s2
+CL-D1.0 cell [mean]: lr5e-04_ep10 NoHistory MAPPO F3 s2
+CL-D1.0 cell [mean]: lr5e-04_ep10 allpos MAPPO F3 s3
+CL-D1.0 cell [mean]: lr5e-04_ep10 NoHistory MAPPO F3 s3
+CL-D1.0 cell [mean]: lr5e-04_ep10 allpos MAPPO F3 s4
+CL-D1.0 cell [mean]: lr5e-04_ep10 NoHistory MAPPO F3 s4
+CL-D1.0 cell [mean]: lr5e-04_ep10 allpos MAPPO F4 s0
+CL-D1.0 cell [mean]: lr5e-04_ep10 NoHistory MAPPO F4 s0
+CL-D1.0 cell [mean]: lr5e-04_ep10 allpos MAPPO F4 s1
+CL-D1.0 cell [mean]: lr5e-04_ep10 NoHistory MAPPO F4 s1
+CL-D1.0 cell [mean]: lr5e-04_ep10 allpos MAPPO F4 s2
+CL-D1.0 cell [mean]: lr5e-04_ep10 NoHistory MAPPO F4 s2
+CL-D1.0 cell [mean]: lr5e-04_ep10 allpos MAPPO F4 s3
+CL-D1.0 cell [mean]: lr5e-04_ep10 NoHistory MAPPO F4 s3
+CL-D1.0 cell [mean]: lr5e-04_ep10 allpos MAPPO F4 s4
+CL-D1.0 cell [mean]: lr5e-04_ep10 NoHistory MAPPO F4 s4
+CL-D1.0 cell [mean]: lr5e-04_ep10 allpos MAPPO F5 s0
+CL-D1.0 cell [mean]: lr5e-04_ep10 NoHistory MAPPO F5 s0
+CL-D1.0 cell [mean]: lr5e-04_ep10 allpos MAPPO F5 s1
+CL-D1.0 cell [mean]: lr5e-04_ep10 NoHistory MAPPO F5 s1
+CL-D1.0 cell [mean]: lr5e-04_ep10 allpos MAPPO F5 s2
+CL-D1.0 cell [mean]: lr5e-04_ep10 NoHistory MAPPO F5 s2
+CL-D1.0 cell [mean]: lr5e-04_ep10 allpos MAPPO F5 s3
+CL-D1.0 cell [mean]: lr5e-04_ep10 NoHistory MAPPO F5 s3
+CL-D1.0 cell [mean]: lr5e-04_ep10 allpos MAPPO F5 s4
+CL-D1.0 cell [mean]: lr5e-04_ep10 NoHistory MAPPO F5 s4
+FINISHED (test sealed): C:\Users\CMR\TEMARL\casinolimit_d1\results_cl\mean
+    done in 85.1 min
+
+[12/18] mean: validation dry run
+    casinolimit_d1\evaluate_cl.py --device cuda --study mean --validation-dry-run
+spec_d1 (PROTOCOL_D1.0, frozen 2026-11-17): PASS
+spec_cl_d1 (PROTOCOL_CL_D1.0, frozen 2026-11-22): PASS
+CL-D1.0 dry run [mean]: PASS (50 cells, 0 mismatches)
+    done in 1.1 min
+
+[13/18] reward_engagement: cells (test sealed)
+    casinolimit_d1\run_cl.py --device cuda --study reward_engagement
+spec_d1 (PROTOCOL_D1.0, frozen 2026-11-17): PASS
+spec_cl_d1 (PROTOCOL_CL_D1.0, frozen 2026-11-22): PASS
+CL-D1.0 cell [reward_engagement]: lr5e-04_ep10 allpos MAPPO F1 s0
+CL-D1.0 cell [reward_engagement]: lr5e-04_ep10 NoHistory MAPPO F1 s0
+CL-D1.0 cell [reward_engagement]: lr5e-04_ep10 allpos MAPPO F1 s1
+CL-D1.0 cell [reward_engagement]: lr5e-04_ep10 NoHistory MAPPO F1 s1
+CL-D1.0 cell [reward_engagement]: lr5e-04_ep10 allpos MAPPO F1 s2
+CL-D1.0 cell [reward_engagement]: lr5e-04_ep10 NoHistory MAPPO F1 s2
+CL-D1.0 cell [reward_engagement]: lr5e-04_ep10 allpos MAPPO F1 s3
+CL-D1.0 cell [reward_engagement]: lr5e-04_ep10 NoHistory MAPPO F1 s3
+CL-D1.0 cell [reward_engagement]: lr5e-04_ep10 allpos MAPPO F1 s4
+CL-D1.0 cell [reward_engagement]: lr5e-04_ep10 NoHistory MAPPO F1 s4
+CL-D1.0 cell [reward_engagement]: lr5e-04_ep10 allpos MAPPO F2 s0
+CL-D1.0 cell [reward_engagement]: lr5e-04_ep10 NoHistory MAPPO F2 s0
+CL-D1.0 cell [reward_engagement]: lr5e-04_ep10 allpos MAPPO F2 s1
+CL-D1.0 cell [reward_engagement]: lr5e-04_ep10 NoHistory MAPPO F2 s1
+CL-D1.0 cell [reward_engagement]: lr5e-04_ep10 allpos MAPPO F2 s2
+CL-D1.0 cell [reward_engagement]: lr5e-04_ep10 NoHistory MAPPO F2 s2
+CL-D1.0 cell [reward_engagement]: lr5e-04_ep10 allpos MAPPO F2 s3
+CL-D1.0 cell [reward_engagement]: lr5e-04_ep10 NoHistory MAPPO F2 s3
+CL-D1.0 cell [reward_engagement]: lr5e-04_ep10 allpos MAPPO F2 s4
+CL-D1.0 cell [reward_engagement]: lr5e-04_ep10 NoHistory MAPPO F2 s4
+CL-D1.0 cell [reward_engagement]: lr5e-04_ep10 allpos MAPPO F3 s0
+CL-D1.0 cell [reward_engagement]: lr5e-04_ep10 NoHistory MAPPO F3 s0
+CL-D1.0 cell [reward_engagement]: lr5e-04_ep10 allpos MAPPO F3 s1
+CL-D1.0 cell [reward_engagement]: lr5e-04_ep10 NoHistory MAPPO F3 s1
+CL-D1.0 cell [reward_engagement]: lr5e-04_ep10 allpos MAPPO F3 s2
+CL-D1.0 cell [reward_engagement]: lr5e-04_ep10 NoHistory MAPPO F3 s2
+CL-D1.0 cell [reward_engagement]: lr5e-04_ep10 allpos MAPPO F3 s3
+CL-D1.0 cell [reward_engagement]: lr5e-04_ep10 NoHistory MAPPO F3 s3
+CL-D1.0 cell [reward_engagement]: lr5e-04_ep10 allpos MAPPO F3 s4
+CL-D1.0 cell [reward_engagement]: lr5e-04_ep10 NoHistory MAPPO F3 s4
+CL-D1.0 cell [reward_engagement]: lr5e-04_ep10 allpos MAPPO F4 s0
+CL-D1.0 cell [reward_engagement]: lr5e-04_ep10 NoHistory MAPPO F4 s0
+CL-D1.0 cell [reward_engagement]: lr5e-04_ep10 allpos MAPPO F4 s1
+CL-D1.0 cell [reward_engagement]: lr5e-04_ep10 NoHistory MAPPO F4 s1
+CL-D1.0 cell [reward_engagement]: lr5e-04_ep10 allpos MAPPO F4 s2
+CL-D1.0 cell [reward_engagement]: lr5e-04_ep10 NoHistory MAPPO F4 s2
+CL-D1.0 cell [reward_engagement]: lr5e-04_ep10 allpos MAPPO F4 s3
+CL-D1.0 cell [reward_engagement]: lr5e-04_ep10 NoHistory MAPPO F4 s3
+CL-D1.0 cell [reward_engagement]: lr5e-04_ep10 allpos MAPPO F4 s4
+CL-D1.0 cell [reward_engagement]: lr5e-04_ep10 NoHistory MAPPO F4 s4
+CL-D1.0 cell [reward_engagement]: lr5e-04_ep10 allpos MAPPO F5 s0
+CL-D1.0 cell [reward_engagement]: lr5e-04_ep10 NoHistory MAPPO F5 s0
+CL-D1.0 cell [reward_engagement]: lr5e-04_ep10 allpos MAPPO F5 s1
+CL-D1.0 cell [reward_engagement]: lr5e-04_ep10 NoHistory MAPPO F5 s1
+CL-D1.0 cell [reward_engagement]: lr5e-04_ep10 allpos MAPPO F5 s2
+CL-D1.0 cell [reward_engagement]: lr5e-04_ep10 NoHistory MAPPO F5 s2
+CL-D1.0 cell [reward_engagement]: lr5e-04_ep10 allpos MAPPO F5 s3
+CL-D1.0 cell [reward_engagement]: lr5e-04_ep10 NoHistory MAPPO F5 s3
+CL-D1.0 cell [reward_engagement]: lr5e-04_ep10 allpos MAPPO F5 s4
+CL-D1.0 cell [reward_engagement]: lr5e-04_ep10 NoHistory MAPPO F5 s4
+FINISHED (test sealed): C:\Users\CMR\TEMARL\casinolimit_d1\results_cl\reward_engagement
+    done in 82.6 min
+
+[14/18] reward_engagement: validation dry run
+    casinolimit_d1\evaluate_cl.py --device cuda --study reward_engagement --validation-dry-run
+spec_d1 (PROTOCOL_D1.0, frozen 2026-11-17): PASS
+spec_cl_d1 (PROTOCOL_CL_D1.0, frozen 2026-11-22): PASS
+CL-D1.0 dry run [reward_engagement]: PASS (50 cells, 0 mismatches)
+    done in 1.1 min
+
+[15/18] payoff_permuted: cells (test sealed)
+    casinolimit_d1\run_cl.py --device cuda --study payoff_permuted
+spec_d1 (PROTOCOL_D1.0, frozen 2026-11-17): PASS
+spec_cl_d1 (PROTOCOL_CL_D1.0, frozen 2026-11-22): PASS
+CL-D1.0 cell [payoff_permuted]: lr5e-04_ep10 allpos MAPPO F1 s0
+CL-D1.0 cell [payoff_permuted]: lr5e-04_ep10 NoHistory MAPPO F1 s0
+CL-D1.0 cell [payoff_permuted]: lr5e-04_ep10 allpos MAPPO F1 s1
+CL-D1.0 cell [payoff_permuted]: lr5e-04_ep10 NoHistory MAPPO F1 s1
+CL-D1.0 cell [payoff_permuted]: lr5e-04_ep10 allpos MAPPO F1 s2
+CL-D1.0 cell [payoff_permuted]: lr5e-04_ep10 NoHistory MAPPO F1 s2
+CL-D1.0 cell [payoff_permuted]: lr5e-04_ep10 allpos MAPPO F1 s3
+CL-D1.0 cell [payoff_permuted]: lr5e-04_ep10 NoHistory MAPPO F1 s3
+CL-D1.0 cell [payoff_permuted]: lr5e-04_ep10 allpos MAPPO F1 s4
+CL-D1.0 cell [payoff_permuted]: lr5e-04_ep10 NoHistory MAPPO F1 s4
+CL-D1.0 cell [payoff_permuted]: lr5e-04_ep10 allpos MAPPO F2 s0
+CL-D1.0 cell [payoff_permuted]: lr5e-04_ep10 NoHistory MAPPO F2 s0
+CL-D1.0 cell [payoff_permuted]: lr5e-04_ep10 allpos MAPPO F2 s1
+CL-D1.0 cell [payoff_permuted]: lr5e-04_ep10 NoHistory MAPPO F2 s1
+CL-D1.0 cell [payoff_permuted]: lr5e-04_ep10 allpos MAPPO F2 s2
+CL-D1.0 cell [payoff_permuted]: lr5e-04_ep10 NoHistory MAPPO F2 s2
+CL-D1.0 cell [payoff_permuted]: lr5e-04_ep10 allpos MAPPO F2 s3
+CL-D1.0 cell [payoff_permuted]: lr5e-04_ep10 NoHistory MAPPO F2 s3
+CL-D1.0 cell [payoff_permuted]: lr5e-04_ep10 allpos MAPPO F2 s4
+CL-D1.0 cell [payoff_permuted]: lr5e-04_ep10 NoHistory MAPPO F2 s4
+CL-D1.0 cell [payoff_permuted]: lr5e-04_ep10 allpos MAPPO F3 s0
+CL-D1.0 cell [payoff_permuted]: lr5e-04_ep10 NoHistory MAPPO F3 s0
+CL-D1.0 cell [payoff_permuted]: lr5e-04_ep10 allpos MAPPO F3 s1
+CL-D1.0 cell [payoff_permuted]: lr5e-04_ep10 NoHistory MAPPO F3 s1
+CL-D1.0 cell [payoff_permuted]: lr5e-04_ep10 allpos MAPPO F3 s2
+CL-D1.0 cell [payoff_permuted]: lr5e-04_ep10 NoHistory MAPPO F3 s2
+CL-D1.0 cell [payoff_permuted]: lr5e-04_ep10 allpos MAPPO F3 s3
+CL-D1.0 cell [payoff_permuted]: lr5e-04_ep10 NoHistory MAPPO F3 s3
+CL-D1.0 cell [payoff_permuted]: lr5e-04_ep10 allpos MAPPO F3 s4
+CL-D1.0 cell [payoff_permuted]: lr5e-04_ep10 NoHistory MAPPO F3 s4
+CL-D1.0 cell [payoff_permuted]: lr5e-04_ep10 allpos MAPPO F4 s0
+CL-D1.0 cell [payoff_permuted]: lr5e-04_ep10 NoHistory MAPPO F4 s0
+CL-D1.0 cell [payoff_permuted]: lr5e-04_ep10 allpos MAPPO F4 s1
+CL-D1.0 cell [payoff_permuted]: lr5e-04_ep10 NoHistory MAPPO F4 s1
+CL-D1.0 cell [payoff_permuted]: lr5e-04_ep10 allpos MAPPO F4 s2
+CL-D1.0 cell [payoff_permuted]: lr5e-04_ep10 NoHistory MAPPO F4 s2
+CL-D1.0 cell [payoff_permuted]: lr5e-04_ep10 allpos MAPPO F4 s3
+CL-D1.0 cell [payoff_permuted]: lr5e-04_ep10 NoHistory MAPPO F4 s3
+CL-D1.0 cell [payoff_permuted]: lr5e-04_ep10 allpos MAPPO F4 s4
+CL-D1.0 cell [payoff_permuted]: lr5e-04_ep10 NoHistory MAPPO F4 s4
+CL-D1.0 cell [payoff_permuted]: lr5e-04_ep10 allpos MAPPO F5 s0
+CL-D1.0 cell [payoff_permuted]: lr5e-04_ep10 NoHistory MAPPO F5 s0
+CL-D1.0 cell [payoff_permuted]: lr5e-04_ep10 allpos MAPPO F5 s1
+CL-D1.0 cell [payoff_permuted]: lr5e-04_ep10 NoHistory MAPPO F5 s1
+CL-D1.0 cell [payoff_permuted]: lr5e-04_ep10 allpos MAPPO F5 s2
+CL-D1.0 cell [payoff_permuted]: lr5e-04_ep10 NoHistory MAPPO F5 s2
+CL-D1.0 cell [payoff_permuted]: lr5e-04_ep10 allpos MAPPO F5 s3
+CL-D1.0 cell [payoff_permuted]: lr5e-04_ep10 NoHistory MAPPO F5 s3
+CL-D1.0 cell [payoff_permuted]: lr5e-04_ep10 allpos MAPPO F5 s4
+CL-D1.0 cell [payoff_permuted]: lr5e-04_ep10 NoHistory MAPPO F5 s4
+FINISHED (test sealed): C:\Users\CMR\TEMARL\casinolimit_d1\results_cl\payoff_permuted
+    done in 82.2 min
+
+[16/18] payoff_permuted: validation dry run
+    casinolimit_d1\evaluate_cl.py --device cuda --study payoff_permuted --validation-dry-run
+spec_d1 (PROTOCOL_D1.0, frozen 2026-11-17): PASS
+spec_cl_d1 (PROTOCOL_CL_D1.0, frozen 2026-11-22): PASS
+CL-D1.0 dry run [payoff_permuted]: PASS (50 cells, 0 mismatches)
+    done in 1.1 min
+
+[17/18] tune: cells (test sealed)
+    casinolimit_d1\run_cl.py --device cuda --study tune
+spec_d1 (PROTOCOL_D1.0, frozen 2026-11-17): PASS
+spec_cl_d1 (PROTOCOL_CL_D1.0, frozen 2026-11-22): PASS
+CL-D1.0 cell [tune]: lr1e-04_ep05 allpos MAPPO F1 s0
+CL-D1.0 cell [tune]: lr1e-04_ep05 NoHistory MAPPO F1 s0
+CL-D1.0 cell [tune]: lr1e-04_ep10 allpos MAPPO F1 s0
+CL-D1.0 cell [tune]: lr1e-04_ep10 NoHistory MAPPO F1 s0
+CL-D1.0 cell [tune]: lr1e-04_ep15 allpos MAPPO F1 s0
+CL-D1.0 cell [tune]: lr1e-04_ep15 NoHistory MAPPO F1 s0
+CL-D1.0 cell [tune]: lr5e-04_ep05 allpos MAPPO F1 s0
+CL-D1.0 cell [tune]: lr5e-04_ep05 NoHistory MAPPO F1 s0
+CL-D1.0 cell [tune]: lr5e-04_ep10 allpos MAPPO F1 s0
+CL-D1.0 cell [tune]: lr5e-04_ep10 NoHistory MAPPO F1 s0
+CL-D1.0 cell [tune]: lr5e-04_ep15 allpos MAPPO F1 s0
+CL-D1.0 cell [tune]: lr5e-04_ep15 NoHistory MAPPO F1 s0
+CL-D1.0 cell [tune]: lr1e-03_ep05 allpos MAPPO F1 s0
+CL-D1.0 cell [tune]: lr1e-03_ep05 NoHistory MAPPO F1 s0
+CL-D1.0 cell [tune]: lr1e-03_ep10 allpos MAPPO F1 s0
+CL-D1.0 cell [tune]: lr1e-03_ep10 NoHistory MAPPO F1 s0
+CL-D1.0 cell [tune]: lr1e-03_ep15 allpos MAPPO F1 s0
+CL-D1.0 cell [tune]: lr1e-03_ep15 NoHistory MAPPO F1 s0
+CL-D1.0 cell [tune]: lr1e-04_ep05 allpos MAPPO F2 s0
+CL-D1.0 cell [tune]: lr1e-04_ep05 NoHistory MAPPO F2 s0
+CL-D1.0 cell [tune]: lr1e-04_ep10 allpos MAPPO F2 s0
+CL-D1.0 cell [tune]: lr1e-04_ep10 NoHistory MAPPO F2 s0
+CL-D1.0 cell [tune]: lr1e-04_ep15 allpos MAPPO F2 s0
+CL-D1.0 cell [tune]: lr1e-04_ep15 NoHistory MAPPO F2 s0
+CL-D1.0 cell [tune]: lr5e-04_ep05 allpos MAPPO F2 s0
+CL-D1.0 cell [tune]: lr5e-04_ep05 NoHistory MAPPO F2 s0
+CL-D1.0 cell [tune]: lr5e-04_ep10 allpos MAPPO F2 s0
+CL-D1.0 cell [tune]: lr5e-04_ep10 NoHistory MAPPO F2 s0
+CL-D1.0 cell [tune]: lr5e-04_ep15 allpos MAPPO F2 s0
+CL-D1.0 cell [tune]: lr5e-04_ep15 NoHistory MAPPO F2 s0
+CL-D1.0 cell [tune]: lr1e-03_ep05 allpos MAPPO F2 s0
+CL-D1.0 cell [tune]: lr1e-03_ep05 NoHistory MAPPO F2 s0
+CL-D1.0 cell [tune]: lr1e-03_ep10 allpos MAPPO F2 s0
+CL-D1.0 cell [tune]: lr1e-03_ep10 NoHistory MAPPO F2 s0
+CL-D1.0 cell [tune]: lr1e-03_ep15 allpos MAPPO F2 s0
+CL-D1.0 cell [tune]: lr1e-03_ep15 NoHistory MAPPO F2 s0
+CL-D1.0 cell [tune]: lr1e-04_ep05 allpos MAPPO F3 s0
+CL-D1.0 cell [tune]: lr1e-04_ep05 NoHistory MAPPO F3 s0
+CL-D1.0 cell [tune]: lr1e-04_ep10 allpos MAPPO F3 s0
+CL-D1.0 cell [tune]: lr1e-04_ep10 NoHistory MAPPO F3 s0
+CL-D1.0 cell [tune]: lr1e-04_ep15 allpos MAPPO F3 s0
+CL-D1.0 cell [tune]: lr1e-04_ep15 NoHistory MAPPO F3 s0
+CL-D1.0 cell [tune]: lr5e-04_ep05 allpos MAPPO F3 s0
+CL-D1.0 cell [tune]: lr5e-04_ep05 NoHistory MAPPO F3 s0
+CL-D1.0 cell [tune]: lr5e-04_ep10 allpos MAPPO F3 s0
+CL-D1.0 cell [tune]: lr5e-04_ep10 NoHistory MAPPO F3 s0
+CL-D1.0 cell [tune]: lr5e-04_ep15 allpos MAPPO F3 s0
+CL-D1.0 cell [tune]: lr5e-04_ep15 NoHistory MAPPO F3 s0
+CL-D1.0 cell [tune]: lr1e-03_ep05 allpos MAPPO F3 s0
+CL-D1.0 cell [tune]: lr1e-03_ep05 NoHistory MAPPO F3 s0
+CL-D1.0 cell [tune]: lr1e-03_ep10 allpos MAPPO F3 s0
+CL-D1.0 cell [tune]: lr1e-03_ep10 NoHistory MAPPO F3 s0
+CL-D1.0 cell [tune]: lr1e-03_ep15 allpos MAPPO F3 s0
+CL-D1.0 cell [tune]: lr1e-03_ep15 NoHistory MAPPO F3 s0
+CL-D1.0 cell [tune]: lr1e-04_ep05 allpos MAPPO F4 s0
+CL-D1.0 cell [tune]: lr1e-04_ep05 NoHistory MAPPO F4 s0
+CL-D1.0 cell [tune]: lr1e-04_ep10 allpos MAPPO F4 s0
+CL-D1.0 cell [tune]: lr1e-04_ep10 NoHistory MAPPO F4 s0
+CL-D1.0 cell [tune]: lr1e-04_ep15 allpos MAPPO F4 s0
+CL-D1.0 cell [tune]: lr1e-04_ep15 NoHistory MAPPO F4 s0
+CL-D1.0 cell [tune]: lr5e-04_ep05 allpos MAPPO F4 s0
+CL-D1.0 cell [tune]: lr5e-04_ep05 NoHistory MAPPO F4 s0
+CL-D1.0 cell [tune]: lr5e-04_ep10 allpos MAPPO F4 s0
+CL-D1.0 cell [tune]: lr5e-04_ep10 NoHistory MAPPO F4 s0
+CL-D1.0 cell [tune]: lr5e-04_ep15 allpos MAPPO F4 s0
+CL-D1.0 cell [tune]: lr5e-04_ep15 NoHistory MAPPO F4 s0
+CL-D1.0 cell [tune]: lr1e-03_ep05 allpos MAPPO F4 s0
+CL-D1.0 cell [tune]: lr1e-03_ep05 NoHistory MAPPO F4 s0
+CL-D1.0 cell [tune]: lr1e-03_ep10 allpos MAPPO F4 s0
+CL-D1.0 cell [tune]: lr1e-03_ep10 NoHistory MAPPO F4 s0
+CL-D1.0 cell [tune]: lr1e-03_ep15 allpos MAPPO F4 s0
+CL-D1.0 cell [tune]: lr1e-03_ep15 NoHistory MAPPO F4 s0
+CL-D1.0 cell [tune]: lr1e-04_ep05 allpos MAPPO F5 s0
+CL-D1.0 cell [tune]: lr1e-04_ep05 NoHistory MAPPO F5 s0
+CL-D1.0 cell [tune]: lr1e-04_ep10 allpos MAPPO F5 s0
+CL-D1.0 cell [tune]: lr1e-04_ep10 NoHistory MAPPO F5 s0
+CL-D1.0 cell [tune]: lr1e-04_ep15 allpos MAPPO F5 s0
+CL-D1.0 cell [tune]: lr1e-04_ep15 NoHistory MAPPO F5 s0
+CL-D1.0 cell [tune]: lr5e-04_ep05 allpos MAPPO F5 s0
+CL-D1.0 cell [tune]: lr5e-04_ep05 NoHistory MAPPO F5 s0
+CL-D1.0 cell [tune]: lr5e-04_ep10 allpos MAPPO F5 s0
+CL-D1.0 cell [tune]: lr5e-04_ep10 NoHistory MAPPO F5 s0
+CL-D1.0 cell [tune]: lr5e-04_ep15 allpos MAPPO F5 s0
+CL-D1.0 cell [tune]: lr5e-04_ep15 NoHistory MAPPO F5 s0
+CL-D1.0 cell [tune]: lr1e-03_ep05 allpos MAPPO F5 s0
+CL-D1.0 cell [tune]: lr1e-03_ep05 NoHistory MAPPO F5 s0
+CL-D1.0 cell [tune]: lr1e-03_ep10 allpos MAPPO F5 s0
+CL-D1.0 cell [tune]: lr1e-03_ep10 NoHistory MAPPO F5 s0
+CL-D1.0 cell [tune]: lr1e-03_ep15 allpos MAPPO F5 s0
+CL-D1.0 cell [tune]: lr1e-03_ep15 NoHistory MAPPO F5 s0
+CL-D1.0 cell [tune]: lr1e-04_ep05 allpos MAPPO F1 s1
+CL-D1.0 cell [tune]: lr1e-04_ep05 NoHistory MAPPO F1 s1
+CL-D1.0 cell [tune]: lr1e-04_ep10 allpos MAPPO F1 s1
+CL-D1.0 cell [tune]: lr1e-04_ep10 NoHistory MAPPO F1 s1
+CL-D1.0 cell [tune]: lr1e-04_ep15 allpos MAPPO F1 s1
+CL-D1.0 cell [tune]: lr1e-04_ep15 NoHistory MAPPO F1 s1
+CL-D1.0 cell [tune]: lr5e-04_ep05 allpos MAPPO F1 s1
+CL-D1.0 cell [tune]: lr5e-04_ep05 NoHistory MAPPO F1 s1
+CL-D1.0 cell [tune]: lr5e-04_ep10 allpos MAPPO F1 s1
+CL-D1.0 cell [tune]: lr5e-04_ep10 NoHistory MAPPO F1 s1
+CL-D1.0 cell [tune]: lr5e-04_ep15 allpos MAPPO F1 s1
+CL-D1.0 cell [tune]: lr5e-04_ep15 NoHistory MAPPO F1 s1
+CL-D1.0 cell [tune]: lr1e-03_ep05 allpos MAPPO F1 s1
+CL-D1.0 cell [tune]: lr1e-03_ep05 NoHistory MAPPO F1 s1
+CL-D1.0 cell [tune]: lr1e-03_ep10 allpos MAPPO F1 s1
+CL-D1.0 cell [tune]: lr1e-03_ep10 NoHistory MAPPO F1 s1
+CL-D1.0 cell [tune]: lr1e-03_ep15 allpos MAPPO F1 s1
+CL-D1.0 cell [tune]: lr1e-03_ep15 NoHistory MAPPO F1 s1
+CL-D1.0 cell [tune]: lr1e-04_ep05 allpos MAPPO F2 s1
+CL-D1.0 cell [tune]: lr1e-04_ep05 NoHistory MAPPO F2 s1
+CL-D1.0 cell [tune]: lr1e-04_ep10 allpos MAPPO F2 s1
+CL-D1.0 cell [tune]: lr1e-04_ep10 NoHistory MAPPO F2 s1
+CL-D1.0 cell [tune]: lr1e-04_ep15 allpos MAPPO F2 s1
+CL-D1.0 cell [tune]: lr1e-04_ep15 NoHistory MAPPO F2 s1
+CL-D1.0 cell [tune]: lr5e-04_ep05 allpos MAPPO F2 s1
+CL-D1.0 cell [tune]: lr5e-04_ep05 NoHistory MAPPO F2 s1
+CL-D1.0 cell [tune]: lr5e-04_ep10 allpos MAPPO F2 s1
+CL-D1.0 cell [tune]: lr5e-04_ep10 NoHistory MAPPO F2 s1
+CL-D1.0 cell [tune]: lr5e-04_ep15 allpos MAPPO F2 s1
+CL-D1.0 cell [tune]: lr5e-04_ep15 NoHistory MAPPO F2 s1
+CL-D1.0 cell [tune]: lr1e-03_ep05 allpos MAPPO F2 s1
+CL-D1.0 cell [tune]: lr1e-03_ep05 NoHistory MAPPO F2 s1
+CL-D1.0 cell [tune]: lr1e-03_ep10 allpos MAPPO F2 s1
+CL-D1.0 cell [tune]: lr1e-03_ep10 NoHistory MAPPO F2 s1
+CL-D1.0 cell [tune]: lr1e-03_ep15 allpos MAPPO F2 s1
+CL-D1.0 cell [tune]: lr1e-03_ep15 NoHistory MAPPO F2 s1
+CL-D1.0 cell [tune]: lr1e-04_ep05 allpos MAPPO F3 s1
+CL-D1.0 cell [tune]: lr1e-04_ep05 NoHistory MAPPO F3 s1
+CL-D1.0 cell [tune]: lr1e-04_ep10 allpos MAPPO F3 s1
+CL-D1.0 cell [tune]: lr1e-04_ep10 NoHistory MAPPO F3 s1
+CL-D1.0 cell [tune]: lr1e-04_ep15 allpos MAPPO F3 s1
+CL-D1.0 cell [tune]: lr1e-04_ep15 NoHistory MAPPO F3 s1
+CL-D1.0 cell [tune]: lr5e-04_ep05 allpos MAPPO F3 s1
+CL-D1.0 cell [tune]: lr5e-04_ep05 NoHistory MAPPO F3 s1
+CL-D1.0 cell [tune]: lr5e-04_ep10 allpos MAPPO F3 s1
+CL-D1.0 cell [tune]: lr5e-04_ep10 NoHistory MAPPO F3 s1
+CL-D1.0 cell [tune]: lr5e-04_ep15 allpos MAPPO F3 s1
+CL-D1.0 cell [tune]: lr5e-04_ep15 NoHistory MAPPO F3 s1
+CL-D1.0 cell [tune]: lr1e-03_ep05 allpos MAPPO F3 s1
+CL-D1.0 cell [tune]: lr1e-03_ep05 NoHistory MAPPO F3 s1
+CL-D1.0 cell [tune]: lr1e-03_ep10 allpos MAPPO F3 s1
+CL-D1.0 cell [tune]: lr1e-03_ep10 NoHistory MAPPO F3 s1
+CL-D1.0 cell [tune]: lr1e-03_ep15 allpos MAPPO F3 s1
+CL-D1.0 cell [tune]: lr1e-03_ep15 NoHistory MAPPO F3 s1
+CL-D1.0 cell [tune]: lr1e-04_ep05 allpos MAPPO F4 s1
+CL-D1.0 cell [tune]: lr1e-04_ep05 NoHistory MAPPO F4 s1
+CL-D1.0 cell [tune]: lr1e-04_ep10 allpos MAPPO F4 s1
+CL-D1.0 cell [tune]: lr1e-04_ep10 NoHistory MAPPO F4 s1
+CL-D1.0 cell [tune]: lr1e-04_ep15 allpos MAPPO F4 s1
+CL-D1.0 cell [tune]: lr1e-04_ep15 NoHistory MAPPO F4 s1
+CL-D1.0 cell [tune]: lr5e-04_ep05 allpos MAPPO F4 s1
+CL-D1.0 cell [tune]: lr5e-04_ep05 NoHistory MAPPO F4 s1
+CL-D1.0 cell [tune]: lr5e-04_ep10 allpos MAPPO F4 s1
+CL-D1.0 cell [tune]: lr5e-04_ep10 NoHistory MAPPO F4 s1
+CL-D1.0 cell [tune]: lr5e-04_ep15 allpos MAPPO F4 s1
+CL-D1.0 cell [tune]: lr5e-04_ep15 NoHistory MAPPO F4 s1
+CL-D1.0 cell [tune]: lr1e-03_ep05 allpos MAPPO F4 s1
+CL-D1.0 cell [tune]: lr1e-03_ep05 NoHistory MAPPO F4 s1
+CL-D1.0 cell [tune]: lr1e-03_ep10 allpos MAPPO F4 s1
+CL-D1.0 cell [tune]: lr1e-03_ep10 NoHistory MAPPO F4 s1
+CL-D1.0 cell [tune]: lr1e-03_ep15 allpos MAPPO F4 s1
+CL-D1.0 cell [tune]: lr1e-03_ep15 NoHistory MAPPO F4 s1
+CL-D1.0 cell [tune]: lr1e-04_ep05 allpos MAPPO F5 s1
+CL-D1.0 cell [tune]: lr1e-04_ep05 NoHistory MAPPO F5 s1
+CL-D1.0 cell [tune]: lr1e-04_ep10 allpos MAPPO F5 s1
+CL-D1.0 cell [tune]: lr1e-04_ep10 NoHistory MAPPO F5 s1
+CL-D1.0 cell [tune]: lr1e-04_ep15 allpos MAPPO F5 s1
+CL-D1.0 cell [tune]: lr1e-04_ep15 NoHistory MAPPO F5 s1
+CL-D1.0 cell [tune]: lr5e-04_ep05 allpos MAPPO F5 s1
+CL-D1.0 cell [tune]: lr5e-04_ep05 NoHistory MAPPO F5 s1
+CL-D1.0 cell [tune]: lr5e-04_ep10 allpos MAPPO F5 s1
+CL-D1.0 cell [tune]: lr5e-04_ep10 NoHistory MAPPO F5 s1
+CL-D1.0 cell [tune]: lr5e-04_ep15 allpos MAPPO F5 s1
+CL-D1.0 cell [tune]: lr5e-04_ep15 NoHistory MAPPO F5 s1
+CL-D1.0 cell [tune]: lr1e-03_ep05 allpos MAPPO F5 s1
+CL-D1.0 cell [tune]: lr1e-03_ep05 NoHistory MAPPO F5 s1
+CL-D1.0 cell [tune]: lr1e-03_ep10 allpos MAPPO F5 s1
+CL-D1.0 cell [tune]: lr1e-03_ep10 NoHistory MAPPO F5 s1
+CL-D1.0 cell [tune]: lr1e-03_ep15 allpos MAPPO F5 s1
+CL-D1.0 cell [tune]: lr1e-03_ep15 NoHistory MAPPO F5 s1
+CL-D1.0 cell [tune]: lr1e-04_ep05 allpos MAPPO F1 s2
+CL-D1.0 cell [tune]: lr1e-04_ep05 NoHistory MAPPO F1 s2
+CL-D1.0 cell [tune]: lr1e-04_ep10 allpos MAPPO F1 s2
+CL-D1.0 cell [tune]: lr1e-04_ep10 NoHistory MAPPO F1 s2
+CL-D1.0 cell [tune]: lr1e-04_ep15 allpos MAPPO F1 s2
+CL-D1.0 cell [tune]: lr1e-04_ep15 NoHistory MAPPO F1 s2
+CL-D1.0 cell [tune]: lr5e-04_ep05 allpos MAPPO F1 s2
+CL-D1.0 cell [tune]: lr5e-04_ep05 NoHistory MAPPO F1 s2
+CL-D1.0 cell [tune]: lr5e-04_ep10 allpos MAPPO F1 s2
+CL-D1.0 cell [tune]: lr5e-04_ep10 NoHistory MAPPO F1 s2
+CL-D1.0 cell [tune]: lr5e-04_ep15 allpos MAPPO F1 s2
+CL-D1.0 cell [tune]: lr5e-04_ep15 NoHistory MAPPO F1 s2
+CL-D1.0 cell [tune]: lr1e-03_ep05 allpos MAPPO F1 s2
+CL-D1.0 cell [tune]: lr1e-03_ep05 NoHistory MAPPO F1 s2
+CL-D1.0 cell [tune]: lr1e-03_ep10 allpos MAPPO F1 s2
+CL-D1.0 cell [tune]: lr1e-03_ep10 NoHistory MAPPO F1 s2
+CL-D1.0 cell [tune]: lr1e-03_ep15 allpos MAPPO F1 s2
+CL-D1.0 cell [tune]: lr1e-03_ep15 NoHistory MAPPO F1 s2
+CL-D1.0 cell [tune]: lr1e-04_ep05 allpos MAPPO F2 s2
+CL-D1.0 cell [tune]: lr1e-04_ep05 NoHistory MAPPO F2 s2
+CL-D1.0 cell [tune]: lr1e-04_ep10 allpos MAPPO F2 s2
+CL-D1.0 cell [tune]: lr1e-04_ep10 NoHistory MAPPO F2 s2
+CL-D1.0 cell [tune]: lr1e-04_ep15 allpos MAPPO F2 s2
+CL-D1.0 cell [tune]: lr1e-04_ep15 NoHistory MAPPO F2 s2
+CL-D1.0 cell [tune]: lr5e-04_ep05 allpos MAPPO F2 s2
+CL-D1.0 cell [tune]: lr5e-04_ep05 NoHistory MAPPO F2 s2
+CL-D1.0 cell [tune]: lr5e-04_ep10 allpos MAPPO F2 s2
+CL-D1.0 cell [tune]: lr5e-04_ep10 NoHistory MAPPO F2 s2
+CL-D1.0 cell [tune]: lr5e-04_ep15 allpos MAPPO F2 s2
+CL-D1.0 cell [tune]: lr5e-04_ep15 NoHistory MAPPO F2 s2
+CL-D1.0 cell [tune]: lr1e-03_ep05 allpos MAPPO F2 s2
+CL-D1.0 cell [tune]: lr1e-03_ep05 NoHistory MAPPO F2 s2
+CL-D1.0 cell [tune]: lr1e-03_ep10 allpos MAPPO F2 s2
+CL-D1.0 cell [tune]: lr1e-03_ep10 NoHistory MAPPO F2 s2
+CL-D1.0 cell [tune]: lr1e-03_ep15 allpos MAPPO F2 s2
+CL-D1.0 cell [tune]: lr1e-03_ep15 NoHistory MAPPO F2 s2
+CL-D1.0 cell [tune]: lr1e-04_ep05 allpos MAPPO F3 s2
+CL-D1.0 cell [tune]: lr1e-04_ep05 NoHistory MAPPO F3 s2
+CL-D1.0 cell [tune]: lr1e-04_ep10 allpos MAPPO F3 s2
+CL-D1.0 cell [tune]: lr1e-04_ep10 NoHistory MAPPO F3 s2
+CL-D1.0 cell [tune]: lr1e-04_ep15 allpos MAPPO F3 s2
+CL-D1.0 cell [tune]: lr1e-04_ep15 NoHistory MAPPO F3 s2
+CL-D1.0 cell [tune]: lr5e-04_ep05 allpos MAPPO F3 s2
+CL-D1.0 cell [tune]: lr5e-04_ep05 NoHistory MAPPO F3 s2
+CL-D1.0 cell [tune]: lr5e-04_ep10 allpos MAPPO F3 s2
+CL-D1.0 cell [tune]: lr5e-04_ep10 NoHistory MAPPO F3 s2
+CL-D1.0 cell [tune]: lr5e-04_ep15 allpos MAPPO F3 s2
+CL-D1.0 cell [tune]: lr5e-04_ep15 NoHistory MAPPO F3 s2
+CL-D1.0 cell [tune]: lr1e-03_ep05 allpos MAPPO F3 s2
+CL-D1.0 cell [tune]: lr1e-03_ep05 NoHistory MAPPO F3 s2
+CL-D1.0 cell [tune]: lr1e-03_ep10 allpos MAPPO F3 s2
+CL-D1.0 cell [tune]: lr1e-03_ep10 NoHistory MAPPO F3 s2
+CL-D1.0 cell [tune]: lr1e-03_ep15 allpos MAPPO F3 s2
+CL-D1.0 cell [tune]: lr1e-03_ep15 NoHistory MAPPO F3 s2
+CL-D1.0 cell [tune]: lr1e-04_ep05 allpos MAPPO F4 s2
+CL-D1.0 cell [tune]: lr1e-04_ep05 NoHistory MAPPO F4 s2
+CL-D1.0 cell [tune]: lr1e-04_ep10 allpos MAPPO F4 s2
+CL-D1.0 cell [tune]: lr1e-04_ep10 NoHistory MAPPO F4 s2
+CL-D1.0 cell [tune]: lr1e-04_ep15 allpos MAPPO F4 s2
+CL-D1.0 cell [tune]: lr1e-04_ep15 NoHistory MAPPO F4 s2
+CL-D1.0 cell [tune]: lr5e-04_ep05 allpos MAPPO F4 s2
+CL-D1.0 cell [tune]: lr5e-04_ep05 NoHistory MAPPO F4 s2
+CL-D1.0 cell [tune]: lr5e-04_ep10 allpos MAPPO F4 s2
+CL-D1.0 cell [tune]: lr5e-04_ep10 NoHistory MAPPO F4 s2
+CL-D1.0 cell [tune]: lr5e-04_ep15 allpos MAPPO F4 s2
+CL-D1.0 cell [tune]: lr5e-04_ep15 NoHistory MAPPO F4 s2
+CL-D1.0 cell [tune]: lr1e-03_ep05 allpos MAPPO F4 s2
+CL-D1.0 cell [tune]: lr1e-03_ep05 NoHistory MAPPO F4 s2
+CL-D1.0 cell [tune]: lr1e-03_ep10 allpos MAPPO F4 s2
+CL-D1.0 cell [tune]: lr1e-03_ep10 NoHistory MAPPO F4 s2
+CL-D1.0 cell [tune]: lr1e-03_ep15 allpos MAPPO F4 s2
+CL-D1.0 cell [tune]: lr1e-03_ep15 NoHistory MAPPO F4 s2
+CL-D1.0 cell [tune]: lr1e-04_ep05 allpos MAPPO F5 s2
+CL-D1.0 cell [tune]: lr1e-04_ep05 NoHistory MAPPO F5 s2
+CL-D1.0 cell [tune]: lr1e-04_ep10 allpos MAPPO F5 s2
+CL-D1.0 cell [tune]: lr1e-04_ep10 NoHistory MAPPO F5 s2
+CL-D1.0 cell [tune]: lr1e-04_ep15 allpos MAPPO F5 s2
+CL-D1.0 cell [tune]: lr1e-04_ep15 NoHistory MAPPO F5 s2
+CL-D1.0 cell [tune]: lr5e-04_ep05 allpos MAPPO F5 s2
+CL-D1.0 cell [tune]: lr5e-04_ep05 NoHistory MAPPO F5 s2
+CL-D1.0 cell [tune]: lr5e-04_ep10 allpos MAPPO F5 s2
+CL-D1.0 cell [tune]: lr5e-04_ep10 NoHistory MAPPO F5 s2
+CL-D1.0 cell [tune]: lr5e-04_ep15 allpos MAPPO F5 s2
+CL-D1.0 cell [tune]: lr5e-04_ep15 NoHistory MAPPO F5 s2
+CL-D1.0 cell [tune]: lr1e-03_ep05 allpos MAPPO F5 s2
+CL-D1.0 cell [tune]: lr1e-03_ep05 NoHistory MAPPO F5 s2
+CL-D1.0 cell [tune]: lr1e-03_ep10 allpos MAPPO F5 s2
+CL-D1.0 cell [tune]: lr1e-03_ep10 NoHistory MAPPO F5 s2
+CL-D1.0 cell [tune]: lr1e-03_ep15 allpos MAPPO F5 s2
+CL-D1.0 cell [tune]: lr1e-03_ep15 NoHistory MAPPO F5 s2
+FINISHED (test sealed): C:\Users\CMR\TEMARL\casinolimit_d1\results_cl\tune
+    done in 439.5 min
+
+[18/18] tune: validation dry run + nested selection
+    casinolimit_d1\evaluate_cl.py --device cuda --study tune --validation-dry-run
+spec_d1 (PROTOCOL_D1.0, frozen 2026-11-17): PASS
+spec_cl_d1 (PROTOCOL_CL_D1.0, frozen 2026-11-22): PASS
+CL-D1.0 dry run [tune]: PASS (270 cells, 0 mismatches)
+selection (validation only): {'allpos': {'lr1e-04_ep15': 2, 'lr1e-04_ep10': 1, 'lr5e-04_ep05': 2}, 'NoHistory': {'lr1e-04_ep10': 2, 'lr1e-03_ep05': 1, 'lr5e-04_ep05': 1, 'lr1e-04_ep15': 1}}
+    done in 5.3 min
+
+STAGE 'run' FINISHED in 24.29 h
+  next: commit and push results_cl and gate, then run the `open` stage
+  send me C:\Users\CMR\TEMARL\casinolimit_d1\results_cl\logs\run_20261129_140357.log

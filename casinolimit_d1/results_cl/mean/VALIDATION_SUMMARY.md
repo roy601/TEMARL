@@ -1,0 +1,54 @@
+# CL-D1.0 validation summary, study mean (no test number appears here)
+
+| setting | arm | learner | fold | seed | best update | best validation E1 | seconds |
+|---|---|---|---|---|---|---|---|
+| lr5e-04_ep10 | allpos | MAPPO | F1 | 0 | 390 | 17.689 | 102 |
+| lr5e-04_ep10 | allpos | MAPPO | F1 | 1 | 195 | 16.815 | 103 |
+| lr5e-04_ep10 | allpos | MAPPO | F1 | 2 | 146 | 17.387 | 102 |
+| lr5e-04_ep10 | allpos | MAPPO | F1 | 3 | 195 | 17.800 | 103 |
+| lr5e-04_ep10 | allpos | MAPPO | F1 | 4 | 98 | 17.574 | 103 |
+| lr5e-04_ep10 | allpos | MAPPO | F2 | 0 | 146 | 17.437 | 101 |
+| lr5e-04_ep10 | allpos | MAPPO | F2 | 1 | 342 | 19.463 | 101 |
+| lr5e-04_ep10 | allpos | MAPPO | F2 | 2 | 146 | 20.352 | 101 |
+| lr5e-04_ep10 | allpos | MAPPO | F2 | 3 | 342 | 19.422 | 101 |
+| lr5e-04_ep10 | allpos | MAPPO | F2 | 4 | 342 | 18.239 | 102 |
+| lr5e-04_ep10 | allpos | MAPPO | F3 | 0 | 390 | 18.683 | 103 |
+| lr5e-04_ep10 | allpos | MAPPO | F3 | 1 | 195 | 17.913 | 102 |
+| lr5e-04_ep10 | allpos | MAPPO | F3 | 2 | 488 | 18.700 | 102 |
+| lr5e-04_ep10 | allpos | MAPPO | F3 | 3 | 390 | 17.235 | 102 |
+| lr5e-04_ep10 | allpos | MAPPO | F3 | 4 | 488 | 18.183 | 103 |
+| lr5e-04_ep10 | allpos | MAPPO | F4 | 0 | 195 | 18.768 | 102 |
+| lr5e-04_ep10 | allpos | MAPPO | F4 | 1 | 342 | 19.395 | 101 |
+| lr5e-04_ep10 | allpos | MAPPO | F4 | 2 | 342 | 19.966 | 101 |
+| lr5e-04_ep10 | allpos | MAPPO | F4 | 3 | 439 | 19.866 | 102 |
+| lr5e-04_ep10 | allpos | MAPPO | F4 | 4 | 146 | 18.209 | 102 |
+| lr5e-04_ep10 | allpos | MAPPO | F5 | 0 | 146 | 17.663 | 103 |
+| lr5e-04_ep10 | allpos | MAPPO | F5 | 1 | 342 | 17.520 | 103 |
+| lr5e-04_ep10 | allpos | MAPPO | F5 | 2 | 98 | 18.693 | 103 |
+| lr5e-04_ep10 | allpos | MAPPO | F5 | 3 | 146 | 17.998 | 102 |
+| lr5e-04_ep10 | allpos | MAPPO | F5 | 4 | 390 | 17.491 | 103 |
+| lr5e-04_ep10 | NoHistory | MAPPO | F1 | 0 | 439 | 17.659 | 103 |
+| lr5e-04_ep10 | NoHistory | MAPPO | F1 | 1 | 49 | 17.226 | 102 |
+| lr5e-04_ep10 | NoHistory | MAPPO | F1 | 2 | 390 | 17.859 | 102 |
+| lr5e-04_ep10 | NoHistory | MAPPO | F1 | 3 | 390 | 17.952 | 102 |
+| lr5e-04_ep10 | NoHistory | MAPPO | F1 | 4 | 146 | 17.937 | 102 |
+| lr5e-04_ep10 | NoHistory | MAPPO | F2 | 0 | 439 | 17.815 | 102 |
+| lr5e-04_ep10 | NoHistory | MAPPO | F2 | 1 | 146 | 19.715 | 101 |
+| lr5e-04_ep10 | NoHistory | MAPPO | F2 | 2 | 49 | 20.348 | 100 |
+| lr5e-04_ep10 | NoHistory | MAPPO | F2 | 3 | 146 | 19.793 | 102 |
+| lr5e-04_ep10 | NoHistory | MAPPO | F2 | 4 | 244 | 18.535 | 101 |
+| lr5e-04_ep10 | NoHistory | MAPPO | F3 | 0 | 49 | 18.528 | 102 |
+| lr5e-04_ep10 | NoHistory | MAPPO | F3 | 1 | 244 | 17.735 | 102 |
+| lr5e-04_ep10 | NoHistory | MAPPO | F3 | 2 | 342 | 18.820 | 102 |
+| lr5e-04_ep10 | NoHistory | MAPPO | F3 | 3 | 98 | 17.317 | 102 |
+| lr5e-04_ep10 | NoHistory | MAPPO | F3 | 4 | 49 | 18.189 | 101 |
+| lr5e-04_ep10 | NoHistory | MAPPO | F4 | 0 | 488 | 18.618 | 101 |
+| lr5e-04_ep10 | NoHistory | MAPPO | F4 | 1 | 439 | 19.618 | 101 |
+| lr5e-04_ep10 | NoHistory | MAPPO | F4 | 2 | 146 | 20.239 | 101 |
+| lr5e-04_ep10 | NoHistory | MAPPO | F4 | 3 | 146 | 20.884 | 102 |
+| lr5e-04_ep10 | NoHistory | MAPPO | F4 | 4 | 49 | 18.564 | 102 |
+| lr5e-04_ep10 | NoHistory | MAPPO | F5 | 0 | 49 | 17.346 | 102 |
+| lr5e-04_ep10 | NoHistory | MAPPO | F5 | 1 | 49 | 17.839 | 102 |
+| lr5e-04_ep10 | NoHistory | MAPPO | F5 | 2 | 390 | 18.691 | 102 |
+| lr5e-04_ep10 | NoHistory | MAPPO | F5 | 3 | 488 | 17.948 | 101 |
+| lr5e-04_ep10 | NoHistory | MAPPO | F5 | 4 | 98 | 17.826 | 101 |
