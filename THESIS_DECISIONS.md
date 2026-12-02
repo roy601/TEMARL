@@ -29,3 +29,20 @@
 - **Consequence:** deception comparators: Hawkeyes (full system, our environment, both datasets) and CADO
   (exploratory, single-agent, done). H-MARL and CAGE 4 are cyber-defence papers and are not run as
   deception comparisons (reproducibility chapter only).
+
+## 2026-12-03: adapted baselines replace "replicate first" (rule D7 relaxed)
+
+- **Decided by:** the student, 2026-12-03.
+- **Decision:** published deception methods enter as **adapted baselines**: each paper's core adaptive
+  decision method is reimplemented from its description inside TEMARL's common environment (same datasets,
+  folds, observations, capacity, training budget, seeds, test repeats, outcomes E1/P1 and statistics).
+  Exact reproduction of a paper's own numbers is no longer required. Missing details are filled with
+  TEMARL's declared settings; every kept, borrowed and assumed component is documented per method. Each is
+  called "adapted X", never "X reproduced".
+- **Methods:** Hawkeyes (gated, ungated; already coded), QMIX (coded), Wang 2020 (coded), and new adapters
+  for ASD-TGXAI, Lin et al. 2026, DRD-PPO (Li et al. 2025), D3O-IIoT, and He et al. 2024 (after its full
+  text is read). Left out: CADO (becomes greedy; compared separately), Co-ADAM (invalid results),
+  Q-Cowrie, Foureye 2.
+- **No freeze for this round** (student's decision). Disclosed in any write-up: TEMARL's CAM-LDS test was
+  opened on 2026-11-22 and CasinoLimit's on 2026-12-01, before these baselines were run; comparator
+  settings are taken from the papers or TEMARL's defaults and are never tuned on test.
