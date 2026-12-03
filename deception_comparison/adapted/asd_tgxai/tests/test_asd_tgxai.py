@@ -57,11 +57,87 @@ class TestASDTGXAI(unittest.TestCase):
         self.assertTrue(np.isfinite(a).all())
         np.testing.assert_allclose(a, a.T)
 
+    def _selector(self, seed=0):
+        E = self.E
+        actions = A.all_joint_actions(E)
+        q = np.random.default_rng(1).normal(size=(A.N_Q_STATES, len(actions))).astype(np.float32)
+        model = A.TGXAINet(len(E.LABELS), E.N_AGENTS)
+        return A.ASREFSelector(E, actions, q, np.eye(E.N_AGENTS, dtype=np.float32),
+                               A.phase_of_labels(E), model, seed)
+
+    def _env(self):
+        import run_d1
+        import run_d12 as RD
+        cfg, ms = RD.config("camlds")
+        fold = RD.world_folds("camlds")[0]
+        spec = run_d1.specs(run_d1.P.runs(fold, "train")[:1], 123, 1, cfg)[0]
+        env = self.E.CommandEngagementEnv(cfg, ms)
+        env.reset(spec)
+        return env
+
+    def test_no_knowledge_of_the_payoff_table(self):
+        """Changing the environment's hidden payoff table must not change ASREF's choice."""
+        env = self._env()
+        env.step([self.E.NULL] * self.E.N_AGENTS)
+        a = self._selector(); a.reset_rng("k")
+        first = a.choose(env)[0]
+        saved = self.E.PAYOFF.copy()
+        try:
+            self.E.PAYOFF[:] = np.random.default_rng(5).random(saved.shape)
+            b = self._selector(); b.reset_rng("k")
+            self.assertEqual(first, b.choose(env)[0])
+        finally:
+            self.E.PAYOFF[:] = saved
+        self.assertNotIn("PAYOFF", inspect.getsource(A))
+
+    def test_swarm_persists_within_an_episode_and_resets_between(self):
+        env = self._env()
+        sel = self._selector(); sel.reset_rng("ep1")
+        sel.choose(env)
+        pop1 = sel.pop.copy()
+        env.step([self.E.NULL] * self.E.N_AGENTS)
+        sel.choose(env)
+        self.assertIsNotNone(sel.pop)
+        self.assertFalse(np.array_equal(pop1, sel.pop))       # moved, not re-drawn from scratch
+        sel.reset_rng("ep2")
+        self.assertIsNone(sel.pop)
+
+    def test_global_best_is_deployed_and_legal(self):
+        env = self._env()
+        sel = self._selector(); sel.reset_rng("x")
+        aid, joint, state, _ = sel.choose(env)
+        self.assertTrue(np.array_equal(sel.actions[aid], joint))
+        self.assertLessEqual(int((joint != self.E.NULL).sum()), 2)
+        pb = sel.code_to_id[sel.pbest @ sel.radix]
+        fit = sel.fitness(sel.pbest, pb, state)
+        self.assertEqual(aid, int(pb[int(np.argmax(fit))]))
+
+    def test_predictor_windows_match_decision_time_inputs(self):
+        """The predictor is trained on exactly what env.history_window gives at decision time."""
+        env = self._env()
+        X, M, Z, Y = A.predictor_windows(self.E, [env.spec], A.ADAPTED_HP["window"])
+        self.assertEqual(len(X), env.spec.horizon)
+        for t in range(min(6, env.spec.horizon - 1)):
+            x, m = env.history_window(A.ADAPTED_HP["window"])
+            np.testing.assert_array_equal(X[t], x)
+            np.testing.assert_array_equal(M[t], m)
+            if t > 0:
+                self.assertEqual(Z[t], A.observed_zone(self.E, env))
+            env.step([self.E.NULL] * self.E.N_AGENTS)
+
     def test_adapter_never_calls_clairvoyant_environment_api(self):
         source = inspect.getsource(A)
         self.assertNotIn("peek_next_command", source)
         self.assertNotIn("peek_next_zone", source)
         self.assertNotIn("test_inputs", source)
+
+
+class CasinoLimit(unittest.TestCase):
+    def test_casinolimit_smoke_in_its_own_process(self):
+        import subprocess
+        code = ("import sys; sys.path.insert(0, r'%s'); import run_asd_tgxai as R; R.smoke('casinolimit')") % HERE
+        r = subprocess.run([sys.executable, "-W", "ignore", "-c", code], capture_output=True, text=True)
+        self.assertIn("SMOKE PASS (casinolimit)", r.stdout, r.stderr[-2000:])
 
 
 if __name__ == "__main__":

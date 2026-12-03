@@ -1,95 +1,95 @@
-# ASD-TGXAI adapted baseline on CAM-LDS
+# ASD-TGXAI adapted baseline in TEMARL's environment (CAM-LDS and CasinoLimit)
 
 **Paper:** Mohammed Alshehri, *Dynamic cyber deception using AI-driven adaptive honeypot networks and
 context-aware behavioural analysis for proactive threat neutralization*, **Ain Shams Engineering Journal
 17 (2026), 104061**, DOI [`10.1016/j.asej.2026.104061`](https://doi.org/10.1016/j.asej.2026.104061).
 
-This folder implements the paper's decision method in TEMARL's frozen CAM-LDS environment. It is an
-**adapted baseline, not an exact reproduction** of the paper's Dionaea experiment.
+This folder implements the paper's decision method in TEMARL's frozen environment, on CAM-LDS (D1.0) and
+CasinoLimit (CL-D1.0). It is an **adapted baseline, not an exact reproduction** of the paper's Dionaea
+experiment. TEMARL is **not retrained**: its existing main cells (allpos, MAPPO) are the comparator, and
+NoHistory/MAPPO is shown as a reference.
+
+**Every paper component, kept / borrowed / changed / not used, is listed in
+[ADAPTATION_REGISTER.md](ADAPTATION_REGISTER.md).**
 
 ## Implemented flow
 
 ```text
-past CAM-LDS commands + observed zone relations
+past commands (window 16) + defended zone of the last command
                     |
                     v
- TGXAI-Net: causal Transformer + two-layer GCN
-                    |
-      next-technique probabilities / risk context
+ TGXAI-Net: causal Transformer + two-layer GCN  ->  next-technique probabilities
                     |
                     v
- Q-learning state-action values (online adaptation)
+ RL state: predicted phase and risk + zone, load, compromise, time  (only what TEMARL's agents see)
                     |
                     v
- ASREF: PSO exploration + Differential Evolution refinement
+ ASREF: a swarm of 50 configurations that persists over the episode; per command one PSO move and one
+        DE refinement; fitness = Q-value of the configuration - resource cost; deploy the global best
                     |
                     v
- four-zone joint TEMARL action (0, 1 or 2 active decoys)
-                    |
-                    v
- unchanged CAM-LDS environment -> E1 and P1
+ four-zone TEMARL joint action (0, 1 or 2 decoys)  ->  unchanged environment  ->  E1 and P1
 ```
-
-## What is preserved, borrowed and changed
-
-| Part | Kept from ASD-TGXAI | Borrowed from TEMARL | Adaptation / limitation |
-|---|---|---|---|
-| Threat model | Transformer temporal modelling + GNN structural modelling + feature fusion | 64-wide, 2 layers, 4 heads; window 16 | Paper gives no layer sizes or training hyperparameters |
-| Prediction target | Threat intent/progression | Next CAM-LDS ATT&CK technique set | CAM-LDS has no paper-specific threat classes |
-| Graph | Network interaction graph | Four defended zones | Edges are learned only from consecutive zone movements in that fold's training runs; no test movement is read |
-| XAI | Post-hoc explanation | Gradient-times-input attribution | Paper names SHAP/LRP but does not specify an operational configuration; XAI never changes actions |
-| RL | Q-learning; alpha 0.30, gamma 0.92, epsilon decay 0.97 | Tabular discrete state | Table 10 explicitly labels the RL component as Q-learning |
-| Swarm | Population 50, inertia 0.72, c1 1.4, c2 1.7 | Candidate TEMARL joint actions | One vectorized PSO generation per command; iteration count is missing in the paper |
-| Differential Evolution | F=0.60, crossover=0.75 | Same candidate joint actions | Mutation/crossover/greedy selection are kept |
-| Actions | Honeypot configuration, placement, service emulation and interaction-depth optimization | Four zones × five decoy types + null; K=2 | All 171 legal joint configurations; paper has no executable action list |
-| Reward | deception gain - risk - resource cost | Frozen proposal reward | Resource cost = 0.01 × active-capacity fraction; paper gives no objective weights |
-| Information | historical/live interactions and current configuration | Collective past-only local observations + command history | No future command or future zone is used; no privileged test label enters the policy |
-| Dataset/splits | - | Frozen CAM-LDS 32 folds | Same train/validation/test runs as TEMARL |
-| Budget | Paper gives no comparable RL step budget | 2,000,000 environment steps | Same seeds (0-9) and 20 evaluation repeats as TEMARL |
-| Outcomes | Engagement/deception effectiveness concepts | E1 and P1 | Same definitions and units as TEMARL |
 
 ## Training stages inside each cell
 
-1. Train TGXAI-Net on only that fold's training windows; choose its checkpoint by validation BCE.
-2. Freeze TGXAI-Net and train Q-learning + ASREF for 2,000,000 environment interactions.
-3. Choose the controller checkpoint by validation E1 at ten fixed checks.
-4. Open the matching test split once, save it in `sealed_test.json`, and hash it.
+1. Train TGXAI-Net on the fold's training runs only (windows built exactly as the policy sees them);
+   choose its checkpoint by validation BCE.
+2. Freeze TGXAI-Net; train Q-learning + ASREF for 2,000,000 environment steps.
+3. Choose the Q-table by validation E1 at ten fixed checks.
+4. Run the matching test split once, save it in `sealed_test.json`, and hash it.
 
-There are **32 folds × 10 seeds = 320 cells**. Completed cells are skipped, so the run can be resumed.
+Cells: CAM-LDS 32 folds x 10 seeds = 320; CasinoLimit 5 x 10 = 50. Finished cells are skipped, so the run can
+be resumed.
 
-## Run
+## Versions
 
-From `G:\Desktop\TMARl_1350`:
+- **v1.1 (current, `results_v1.1/`)**, 2026-12-03, after review: (1) the configuration score no longer
+  uses the environment's payoff table or an invented +0.10 bonus (information TEMARL must learn); (2) the
+  swarm persists over the attacker's interactions, as in Algorithm 1, instead of being redrawn at every
+  decision; (3) the predictor's training windows are built exactly as the policy sees them, for both
+  worlds; (4) capacity repair drops random extra decoys instead of always the later zones; (5) CasinoLimit
+  added; (6) `compare` checks the test episodes are TEMARL's and every cell is a full-budget v1.1 cell;
+  (7) results are committed, model weights (`*.pt`) are not; (8) paper parts not used are declared in the
+  register (fractional-order control, behavioural analysis module, SHAP, the policy-gradient/Q-learning
+  conflict).
+- **v1.0** (written 2026-12-03, `results/`, never run): superseded. Do not run or cite.
+
+## Run (on GPU PC 2)
+
+CPU is faster here than CUDA: the predictor is small and the swarm runs in NumPy. Measured: predictor
+about 1.3 min, controller about 0.4 ms per step, so about 12-15 min per cell on one core. Use one worker
+per free CPU core (for example 8).
+
+From the repository root, after `git pull --no-rebase --no-edit`:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File deception_comparison\adapted\asd_tgxai\Run-All.ps1 -Device cpu -Workers 8
+```
+
+or step by step:
 
 ```powershell
 python -m unittest discover -s deception_comparison\adapted\asd_tgxai\tests
-python deception_comparison\adapted\asd_tgxai\run_asd_tgxai.py smoke
-python deception_comparison\adapted\asd_tgxai\run_asd_tgxai.py list
-python deception_comparison\adapted\asd_tgxai\run_asd_tgxai.py run --device cuda --workers 2
-python deception_comparison\adapted\asd_tgxai\run_asd_tgxai.py compare
+python deception_comparison\adapted\asd_tgxai\run_asd_tgxai.py run --world camlds      --device cpu --workers 8
+python deception_comparison\adapted\asd_tgxai\run_asd_tgxai.py run --world casinolimit --device cpu --workers 8
+python deception_comparison\adapted\asd_tgxai\run_asd_tgxai.py compare --world camlds
+python deception_comparison\adapted\asd_tgxai\run_asd_tgxai.py compare --world casinolimit
 ```
 
-Or run everything with:
+If Windows reports memory errors, rerun with fewer workers; finished cells are kept. Do not test the timing
+with a smaller `--env-steps`: that cell would be saved as finished and later refused by `compare`.
 
-```powershell
-powershell -ExecutionPolicy Bypass -File deception_comparison\adapted\asd_tgxai\Run-All.ps1 -Device cuda -Workers 2
-```
-
-If two GPU workers run out of memory, rerun with `-Workers 1`. Do not delete `results`; the same command
-continues from completed cells.
-
-## Outputs
-
-- Per cell: `results/cells/<fold>/s<seed>/model.pt`, `result.json`, `sealed_test.json`.
-- Final table: `results/COMPARISON_CAM_LDS.txt` and `.json`.
+Outputs: `results_v1.1/<world>/cells/<fold>/s<seed>/` (`result.json`, `sealed_test.json`; `model.pt` stays
+on the PC) and `results_v1.1/COMPARISON_<world>.{txt,json}`. Push `results_v1.1/` afterwards.
 
 ## Honest scope
 
-- This evaluates **ASD-TGXAI adapted to TEMARL**, not the original paper's reported 98% detection result.
-- The original Dionaea traffic features, benign examples, threat detector targets and deployment system are not
-  inserted into CAM-LDS.
+- This evaluates **ASD-TGXAI adapted to TEMARL's simulation**, not the paper's reported 98% detection.
+- The paper's Dionaea traffic features, threat classes, fractional-order honeypot dynamics and deployment
+  system are not part of the shared environment.
 - ASD-TGXAI is centralized; TEMARL is multi-agent. Both receive the same past evidence and act through the same
-  legal zone/type action interface, but their architectures remain intentionally different.
-- This baseline was added after TEMARL's test was opened, so the comparison is post-hoc external-baseline
-  evidence, not a new confirmatory TEMARL claim.
-
+  zone/type action interface with capacity K = 2, but their architectures remain different.
+- **Disclosure for any write-up:** TEMARL's test results were opened before this baseline was run (CAM-LDS
+  2026-11-22, CasinoLimit 2026-12-01), so the comparison is post-hoc external-baseline evidence. ASD-TGXAI's
+  settings come from the paper or TEMARL's defaults and are never chosen on test data.

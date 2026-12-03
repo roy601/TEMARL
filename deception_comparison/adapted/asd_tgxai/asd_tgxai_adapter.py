@@ -1,15 +1,21 @@
 # -*- coding: utf-8 -*-
-"""ASD-TGXAI adapted to TEMARL's frozen CAM-LDS deception environment.
+"""ASD-TGXAI adapted to TEMARL's frozen deception environment (CAM-LDS D1.0 and CasinoLimit CL-D1.0).
 
 This is an adapted baseline, not an exact reproduction.  It keeps the paper's
 three-part decision logic:
 
-  TGXAI-Net: Transformer temporal model + graph convolution threat predictor
-  RL:         tabular Q-learning for online adaptation
-  ASREF:      PSO exploration + differential-evolution refinement
+  TGXAI-Net: Transformer temporal model + graph convolution threat predictor (Alg. 2)
+  RL:         tabular Q-learning for online adaptation (Table 10, Appendix Eq. 15)
+  ASREF:      PSO exploration + differential-evolution refinement on a swarm that persists
+              over the attacker's interactions (Alg. 1, "for t = 1 to T")
 
 Missing architecture and environment details are filled with the frozen TEMARL
-definitions documented in README.md and PROTOCOL.md.
+definitions documented in README.md and ADAPTATION_REGISTER.md.
+
+v1.0 (2026-12-03, never run) -> v1.1 (review): no knowledge of the environment's payoff table (the
+configuration score is the learned Q-value minus resource cost); the swarm persists across the steps of an
+episode; the threat predictor is trained on windows built exactly as the policy sees them, for both worlds;
+capacity repair drops random extra decoys instead of always the later zones; CasinoLimit supported.
 """
 from __future__ import annotations
 
@@ -23,6 +29,8 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
+
+VERSION = "1.1"
 
 PAPER_HP = {
     # Paper Table 10.
@@ -51,9 +59,9 @@ ADAPTED_HP = {
     "predictor_val_every": 64,
     "epsilon_start": 1.0,
     "epsilon_min": 0.05,
-    "asref_generations_per_decision": 1,
-    "semantic_weight": 0.10,
+    "asref_generations_per_decision": 1,   # Alg. 1: one generation per observed interaction d_t
     "resource_weight": 0.01,
+    "pso_initial_velocity_sd": 0.5,
 }
 
 TACTIC_PHASE = {
@@ -208,12 +216,15 @@ def action_index(actions: np.ndarray) -> dict:
     return {tuple(map(int, row)): i for i, row in enumerate(actions)}
 
 
-def enforce_capacity(E, vectors: np.ndarray) -> np.ndarray:
+def enforce_capacity(E, vectors: np.ndarray, rng: np.random.Generator | None = None) -> np.ndarray:
+    """Round a continuous particle to decoy types and keep at most K = 2 decoys. Extra decoys are
+    dropped at random (no zone is favoured); without rng the later zones are dropped (tests only)."""
     x = np.rint(vectors).astype(np.int64).clip(0, E.N_ACTIONS - 1)
     for row in x:
         live = np.flatnonzero(row != E.NULL)
         if len(live) > 2:
-            row[live[2:]] = E.NULL
+            drop = live[2:] if rng is None else rng.permutation(live)[2:]
+            row[drop] = E.NULL
     return x
 
 
@@ -225,6 +236,43 @@ def observed_zone(E, env) -> int:
 def predictor_input(E, env, window=16):
     x, m = env.history_window(window)
     return x, m, observed_zone(E, env)
+
+
+def predictor_windows(E, specs, window: int = 16):
+    """(X, M, Z, Y) exactly as the policy sees them at every decision step t of each recorded run:
+    X, M = the past-only command window (env.history_window), Z = defended zone of the last command
+    (-1 if none yet or undefended), Y = the next command's label set (training target only)."""
+    X, M, Z, Y = [], [], [], []
+    seen = set()
+    for spec in specs:
+        if spec.run_id in seen:                       # repeats of a run carry the same commands
+            continue
+        seen.add(spec.run_id)
+        for t in range(spec.horizon):
+            hist = spec.commands[max(0, t - window):t]
+            x = np.zeros((window, len(E.LABELS)), np.float32)
+            m = np.zeros(window, np.float32)
+            start = window - len(hist)
+            for k, c in enumerate(hist):
+                x[start + k, list(c)] = 1.0
+                m[start + k] = 1.0
+            z = int(spec.positions[t - 1]) if t > 0 else -1
+            y = np.zeros(len(E.LABELS), np.float32)
+            y[list(spec.commands[t])] = 1.0
+            X.append(x); M.append(m); Z.append(int(E.ZONE_AGENT.get(z, -1))); Y.append(y)
+    return (np.asarray(X, np.float32), np.asarray(M, np.float32), np.asarray(Z, np.int64),
+            np.asarray(Y, np.float32))
+
+
+def zone_graph(E, specs) -> np.ndarray:
+    """GNN edges: consecutive defended-zone movements in the fold's TRAINING runs only."""
+    adj = np.zeros((E.N_AGENTS, E.N_AGENTS), np.float32)
+    for spec in specs:
+        agents = [E.ZONE_AGENT.get(int(z), -1) for z in spec.positions]
+        for a, b in zip(agents, agents[1:]):
+            if a >= 0 and b >= 0:
+                adj[a, b] = adj[b, a] = 1.0
+    return normalized_adjacency(adj)
 
 
 def discrete_state(E, env, probs: np.ndarray, label_phase: np.ndarray) -> int:
@@ -268,91 +316,88 @@ class ThreatCache:
 
 
 class ASREFSelector:
-    """One vectorized PSO+DE generation over candidate joint configurations."""
+    """ASREF (Alg. 1): a swarm of candidate joint configurations that persists over the attacker's
+    interactions in an episode. At each observed interaction d_t: re-evaluate the personal bests, one PSO
+    move, one DE mutation/crossover/greedy selection, update personal and global bests; the deployed
+    configuration is the global best (P* = gbest) unless Q-learning's epsilon-greedy explores.
+
+    Fitness F(p, d_t) = Q(s_t, p) - resource cost of p: the RL value of the configuration in the state
+    built from TGXAI-Net's threat prediction (the paper's "deception gain - risk - resource cost"). It uses
+    no knowledge of the environment's payoff table: that must be learned, as TEMARL learns it."""
 
     def __init__(self, E, actions: np.ndarray, q: np.ndarray, adjacency: np.ndarray,
                  label_phase: np.ndarray, predictor: TGXAINet, seed: int, device="cpu"):
         self.E, self.actions, self.q = E, actions, q
         self.index = action_index(actions)
+        radix = E.N_ACTIONS ** np.arange(E.N_AGENTS)
+        self.radix = radix.astype(np.int64)
+        self.code_to_id = np.full(E.N_ACTIONS ** E.N_AGENTS, -1, np.int64)
+        self.code_to_id[actions @ self.radix] = np.arange(len(actions))
         self.label_phase = label_phase
         self.rng = np.random.default_rng(seed)
         self.cache = ThreatCache(E, predictor, adjacency, device)
+        self.pop = None
 
     def reset_rng(self, key: str):
+        """New episode: a fresh, reproducible swarm."""
         digest = hashlib.sha256(key.encode("utf-8")).digest()
         self.rng = np.random.default_rng(int.from_bytes(digest[:8], "little"))
+        self.pop = None
 
     def _ids(self, vectors):
-        clean = enforce_capacity(self.E, vectors)
-        return clean, np.asarray([self.index[tuple(map(int, row))] for row in clean], np.int64)
+        clean = enforce_capacity(self.E, vectors, self.rng)
+        ids = self.code_to_id[clean @ self.radix]
+        if (ids < 0).any():
+            raise RuntimeError("capacity repair produced an illegal configuration")
+        return clean, ids
 
-    def _semantic(self, configurations, probs):
-        # Predicted effectiveness of each decoy type, from the frozen payoff table.
-        type_score = np.zeros(self.E.N_ACTIONS, np.float32)
-        for a in range(1, self.E.N_ACTIONS):
-            type_score[a] = float(np.max(probs * self.E.PAYOFF[:, a], initial=0.0))
-        cur = observed_zone(self.E, self.env)
-        scores = np.zeros(len(configurations), np.float32)
-        for i, row in enumerate(configurations):
-            live = row[row != self.E.NULL]
-            if len(live):
-                scores[i] = float(type_score[live].max())
-                if cur >= 0 and row[cur] != self.E.NULL:
-                    scores[i] += 0.10
-        return scores
-
-    def fitness(self, configurations, ids, state, probs):
+    def fitness(self, configurations, ids, state):
         active = (configurations != self.E.NULL).sum(1) / 2.0
-        return (self.q[state, ids] + ADAPTED_HP["semantic_weight"] * self._semantic(configurations, probs)
-                - ADAPTED_HP["resource_weight"] * active)
+        return self.q[state, ids] - ADAPTED_HP["resource_weight"] * active
 
     def choose(self, env, epsilon=0.0):
-        self.env = env
         probs = self.cache(env)
         state = discrete_state(self.E, env, probs, self.label_phase)
-        if self.rng.random() < epsilon:
-            aid = int(self.rng.integers(len(self.actions)))
-            return aid, self.actions[aid].copy(), state, probs
-
-        n = PAPER_HP["population"]
-        base_ids = self.rng.integers(len(self.actions), size=n)
-        pop = self.actions[base_ids].astype(np.float32)
-        vel = self.rng.normal(0, 0.5, size=pop.shape).astype(np.float32)
-        clean, ids = self._ids(pop)
-        fit = self.fitness(clean, ids, state, probs)
-        pbest, pfit = clean.astype(np.float32), fit.copy()
-        gbest = pbest[int(np.argmax(pfit))].copy()
-
+        n, hp = PAPER_HP["population"], PAPER_HP
+        if self.pop is None:                                   # Alg. 1 l. 1.1-1.4
+            base = self.rng.integers(len(self.actions), size=n)
+            self.pop = self.actions[base].astype(np.float32)
+            self.vel = self.rng.normal(0, ADAPTED_HP["pso_initial_velocity_sd"],
+                                       size=self.pop.shape).astype(np.float32)
+            self.pbest = self.actions[base].copy()
+        # 2.2 fitness at the current interaction d_t (personal bests re-evaluated: d_t has changed)
+        pb_ids = self.code_to_id[self.pbest @ self.radix]
+        pfit = self.fitness(self.pbest, pb_ids, state)
+        gbest = self.pbest[int(np.argmax(pfit))].astype(np.float32)
         for _ in range(ADAPTED_HP["asref_generations_per_decision"]):
-            r1 = self.rng.random(pop.shape)
-            r2 = self.rng.random(pop.shape)
-            vel = (PAPER_HP["pso_inertia"] * vel
-                   + PAPER_HP["pso_c1"] * r1 * (pbest - pop)
-                   + PAPER_HP["pso_c2"] * r2 * (gbest - pop))
-            pop = pop + vel
-            clean, ids = self._ids(pop)
-            fit = self.fitness(clean, ids, state, probs)
-            better = fit > pfit
-            pbest[better], pfit[better] = clean[better], fit[better]
-            gbest = pbest[int(np.argmax(pfit))].copy()
-
-            # Differential Evolution mutation, crossover and greedy selection.
-            proposal = clean.copy().astype(np.float32)
-            for i in range(n):
-                pool = np.delete(np.arange(n), i)
-                a, b, c = self.rng.choice(pool, 3, replace=False)
-                mutant = pop[a] + PAPER_HP["de_factor"] * (pop[b] - pop[c])
-                cross = self.rng.random(self.E.N_AGENTS) < PAPER_HP["de_crossover"]
-                cross[int(self.rng.integers(self.E.N_AGENTS))] = True
-                proposal[i] = np.where(cross, mutant, pop[i])
-            trial, trial_ids = self._ids(proposal)
-            trial_fit = self.fitness(trial, trial_ids, state, probs)
+            # Swarm Intelligence module (exploration)
+            r1, r2 = self.rng.random(self.pop.shape), self.rng.random(self.pop.shape)
+            self.vel = (hp["pso_inertia"] * self.vel + hp["pso_c1"] * r1 * (self.pbest - self.pop)
+                        + hp["pso_c2"] * r2 * (gbest - self.pop)).astype(np.float32)
+            clean, ids = self._ids(self.pop + self.vel)
+            fit = self.fitness(clean, ids, state)
+            # Differential Evolution module (refinement): m_i = p_a + F (p_b - p_c), a, b, c != i distinct
+            order = self.rng.random((n, n))
+            np.fill_diagonal(order, np.inf)
+            abc = np.argsort(order, axis=1)[:, :3]
+            cur = clean.astype(np.float32)
+            mutant = cur[abc[:, 0]] + hp["de_factor"] * (cur[abc[:, 1]] - cur[abc[:, 2]])
+            cross = self.rng.random(cur.shape) < hp["de_crossover"]
+            cross[np.arange(n), self.rng.integers(self.E.N_AGENTS, size=n)] = True
+            trial, trial_ids = self._ids(np.where(cross, mutant, cur))
+            trial_fit = self.fitness(trial, trial_ids, state)
             take = trial_fit > fit
             clean[take], ids[take], fit[take] = trial[take], trial_ids[take], trial_fit[take]
-            pop = clean.astype(np.float32)
-
-        best = int(np.argmax(fit))
-        return int(ids[best]), clean[best].copy(), state, probs
+            self.pop = clean.astype(np.float32)
+            # 2.6 personal and global bests
+            better = fit > pfit
+            self.pbest[better], pfit[better] = clean[better], fit[better]
+        best = int(np.argmax(pfit))
+        if self.rng.random() < epsilon:                        # Q-learning exploration
+            aid = int(self.rng.integers(len(self.actions)))
+            return aid, self.actions[aid].copy(), state, probs
+        aid = int(self.code_to_id[self.pbest[best] @ self.radix])
+        return aid, self.actions[aid].copy(), state, probs
 
 
 @dataclass
@@ -364,54 +409,14 @@ class PredictorResult:
     curve: list
 
 
-def train_predictor(E, fold: dict, seed: int, device="cpu", max_updates=None) -> PredictorResult:
-    """Supervised TGXAI threat prediction using only this fold's train/validation data."""
-    import sys
-    from pathlib import Path
-    repo = Path(__file__).resolve().parents[3]
-    sys.path.insert(0, str(repo / "camlds_encoder"))
-    sys.path.insert(0, str(repo / "camlds_real_full_arch"))
-    import data as CData
-    import d1_data
-
+def train_predictor(E, train_specs, val_specs, seed: int, device="cpu", max_updates=None) -> PredictorResult:
+    """Supervised TGXAI threat prediction on the fold's training runs; checkpoint by validation BCE.
+    Inputs are built exactly as at decision time (predictor_windows); the test split is never read."""
     _seed_all(seed)
     device = torch.device(device)
-    st = fold["_steps"]
-    tr = CData.windows(st, fold["train_runs"], ADAPTED_HP["window"])
-    va = CData.windows(st, fold["val_runs"], ADAPTED_HP["window"])
-    positions = d1_data.positions()
-
-    def zones_for(names, owners, target_rows):
-        runs = CData._runs(st, names)
-        prev = {}
-        for run in runs:
-            rows = run["source_rows"]
-            for i in range(1, len(rows)):
-                prev[(run["id"], rows[i])] = rows[i - 1]
-        out = []
-        for owner, row in zip(owners, target_rows):
-            zname = positions.get((owner, prev[(owner, row)]))
-            out.append(E.ZONE_AGENT.get(E.POS_ID[zname] if isinstance(zname, str) and zname in E.POS_ID else zname, -1))
-        return np.asarray(out, np.int64)
-
-    xtr, mtr, ytr, otr, rtr = tr
-    xva, mva, yva, ova, rva = va
-    ztr = zones_for(fold["train_runs"], otr, rtr)
-    zva = zones_for(fold["val_runs"], ova, rva)
-
-    # Graph edges come only from consecutive defended-zone movements in training runs.
-    adj_raw = np.zeros((E.N_AGENTS, E.N_AGENTS), np.float32)
-    runs = CData._runs(st, fold["train_runs"])
-    for run in runs:
-        agents = []
-        for row in run["source_rows"]:
-            zname = positions.get((run["id"], row))
-            zid = E.POS_ID.get(zname, -1) if isinstance(zname, str) else int(zname if zname is not None else -1)
-            agents.append(E.ZONE_AGENT.get(zid, -1))
-        for a, b in zip(agents, agents[1:]):
-            if a >= 0 and b >= 0:
-                adj_raw[a, b] = adj_raw[b, a] = 1.0
-    adjacency = normalized_adjacency(adj_raw)
+    xtr, mtr, ztr, ytr = predictor_windows(E, train_specs, ADAPTED_HP["window"])
+    xva, mva, zva, yva = predictor_windows(E, val_specs, ADAPTED_HP["window"])
+    adjacency = zone_graph(E, train_specs)
     adj = torch.as_tensor(adjacency, device=device)
 
     model = TGXAINet(len(E.LABELS), E.N_AGENTS, ADAPTED_HP["window"],
@@ -493,12 +498,13 @@ class ASDTGXAIPolicy:
         return self.selector.choose(env, epsilon=0.0)[1].tolist()
 
 
-def train(E, evaluate, summary, fold, train_runs, val_specs, cfg, seed: int,
+def train(E, evaluate, summary, train_specs, train_runs, val_specs, cfg, seed: int,
           env_steps: int, max_steps: int, device="cpu", n_checks: int = 10,
           predictor_updates=None) -> TrainResult:
-    """Train the TGXAI predictor, then the paper's ASREF/Q-learning controller."""
+    """Train the TGXAI predictor (train runs; validation runs for its checkpoint), then the paper's
+    ASREF/Q-learning controller for `env_steps` environment steps."""
     _seed_all(seed)
-    pred = train_predictor(E, fold, seed, device=device, max_updates=predictor_updates)
+    pred = train_predictor(E, train_specs, val_specs, seed, device=device, max_updates=predictor_updates)
     model = TGXAINet(len(E.LABELS), E.N_AGENTS, ADAPTED_HP["window"],
                      ADAPTED_HP["width"], ADAPTED_HP["heads"],
                      ADAPTED_HP["transformer_layers"])
