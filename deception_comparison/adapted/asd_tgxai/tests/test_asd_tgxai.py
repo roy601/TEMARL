@@ -57,11 +57,14 @@ class TestASDTGXAI(unittest.TestCase):
         self.assertTrue(np.isfinite(a).all())
         np.testing.assert_allclose(a, a.T)
 
-    def _selector(self, seed=0):
+    def _selector(self, seed=0, model=None):
+        """Q-table and predictor weights are fixed, so two selectors differ only in what a test changes."""
         E = self.E
         actions = A.all_joint_actions(E)
         q = np.random.default_rng(1).normal(size=(A.N_Q_STATES, len(actions))).astype(np.float32)
-        model = A.TGXAINet(len(E.LABELS), E.N_AGENTS)
+        if model is None:
+            torch.manual_seed(0)
+            model = A.TGXAINet(len(E.LABELS), E.N_AGENTS)
         return A.ASREFSelector(E, actions, q, np.eye(E.N_AGENTS, dtype=np.float32),
                                A.phase_of_labels(E), model, seed)
 
@@ -84,7 +87,7 @@ class TestASDTGXAI(unittest.TestCase):
         saved = self.E.PAYOFF.copy()
         try:
             self.E.PAYOFF[:] = np.random.default_rng(5).random(saved.shape)
-            b = self._selector(); b.reset_rng("k")
+            b = self._selector(model=a.cache.model); b.reset_rng("k")   # same predictor and Q-table
             self.assertEqual(first, b.choose(env)[0])
         finally:
             self.E.PAYOFF[:] = saved
