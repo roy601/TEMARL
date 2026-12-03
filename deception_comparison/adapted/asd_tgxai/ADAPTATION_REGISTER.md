@@ -1,4 +1,4 @@
-# ASD-TGXAI adaptation register (v1.1)
+# ASD-TGXAI adaptation register (v1.2)
 
 Every component of the paper (M. Alshehri, Ain Shams Eng. J. 17 (2026) 104061) is listed: kept, borrowed
 from TEMARL, changed, or not used, with the reason. Nothing is left out silently. Nothing here is an exact
@@ -6,7 +6,7 @@ reconstruction of the author's unreleased implementation.
 
 ## Decision method
 
-| Paper component | Where in the paper | Fixed implementation (v1.1) | Status and reason |
+| Paper component | Where in the paper | Fixed implementation (v1.2) | Status and reason |
 |---|---|---|---|
 | Overall flow: TGXAI-Net prediction feeds ASREF | Sec. 3.3.5.8, Alg. 1-2 | TGXAI-Net's threat prediction forms the RL state; ASREF chooses the configuration | Kept (central contribution) |
 | Temporal model | Alg. 2 l. 1.1-1.2, Eqs. 13-14 | Transformer encoder with positional encoding and multi-head attention, causal mask | Kept; causal so no future command is seen |
@@ -23,6 +23,7 @@ reconstruction of the author's unreleased implementation.
 | RL state | Appendix: "current system configuration and attacker profile" | TGXAI's predicted phase and risk + the defended zone where the last command ran (Internet/Firewall look the same) + capacity load + any defended zone compromised + time quarter (3,600 states) | Changed: no encoding is given. Uses only what TEMARL's agents observe together, plus the predictor's output |
 | RL reward | Alg. 1 l. 2.4: deception_gain − risk − resource_cost | TEMARL's reward (+1 engaged, +1 new technique, −5 exposure) − 0.01 × share of capacity used | Borrowed + assumed: no weights are given; the 0.01 resource weight is assumed |
 | Swarm (PSO) | Alg. 1 l. 1.1-1.4 and Swarm module; Table 10 | Population 50, inertia 0.72, c1 1.4, c2 1.7; **the swarm persists over the attacker's interactions** in an episode (one move per interaction d_t), reset at a new episode | Kept. Appendix Eq. 13 omits inertia; Alg. 1 and Table 10 include it |
+| Swarm diversity maintenance (v1.2) | not in the paper | At each new interaction d_t, every particle whose personal best duplicates another's is redrawn (position, personal best, velocity) among the legal configurations no particle holds | **Added.** In v1.1 the persistent swarm collapsed to one configuration (median 1 of 50 distinct personal bests on CasinoLimit), after which PSO and DE cannot move it, so ASREF stopped optimising its own fitness. Re-diversifying when the objective changes is standard for swarms tracking a moving optimum. Chosen on an optimiser check (training/validation runs; `checks/SWARM_DIAGNOSTIC_<world>.txt`), not on E1; v1.1 test results were seen before this change and are kept and reported |
 | Differential Evolution | Alg. 1 DE module, Appendix Eqs. 16-18; Table 10 | F 0.60, CR 0.75; mutant from three distinct others; crossover with one forced gene; greedy selection | Kept |
 | Personal / global bests | Alg. 1 l. 2.6 | Personal bests re-evaluated at the current interaction (d_t changes), then updated | Kept |
 | Output | Alg. 1 "P* ← gbest" | The global best is deployed (unless ε-greedy explores) | Kept |

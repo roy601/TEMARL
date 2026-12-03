@@ -1,7 +1,9 @@
-# Protocol: ASD-TGXAI adapted to TEMARL's environment (v1.1)
+# Protocol: ASD-TGXAI adapted to TEMARL's environment (v1.2)
 
-Status: implementation protocol written before any full ASD-TGXAI cell is run. v1.0 (CAM-LDS only, never
-run) is superseded by v1.1 (review of 2026-12-03; see README.md "Versions").
+Status: v1.2, written before any v1.2 cell is run. v1.0 (never run) was superseded by v1.1; v1.1 was run
+(2026-12-03/04) and its test results were seen. v1.2 changes one thing, swarm diversity maintenance, after an
+optimiser check on training/validation runs showed v1.1's swarm collapsing (README.md "Versions"). v1.1's
+results are kept and reported alongside v1.2.
 
 ## Question
 
@@ -12,8 +14,8 @@ decision method compare with TEMARL on **E1 engaged commands** and, on CAM-LDS, 
 ## Fixed method
 
 - TGXAI-Net: causal Transformer plus GCN, fused to predict the next command's ATT&CK technique set.
-- ASREF: a population-50 swarm persisting over each episode; per attacker interaction one PSO move and one
-  DE refinement; fitness = learned Q-value of the configuration minus resource cost; the global best is
+- ASREF: a population-50 swarm persisting over each episode; at each attacker interaction, particles whose
+  personal best duplicates another's are redrawn (v1.2), then one PSO move and one DE refinement; fitness = learned Q-value of the configuration minus resource cost; the global best is
   deployed; tabular Q-learning learns the values.
 - Paper values: PSO `(w,c1,c2)=(0.72,1.4,1.7)`; Q-learning `(alpha,gamma,epsilon decay)=(0.30,0.92,0.97)`;
   DE `(F,CR)=(0.60,0.75)`.

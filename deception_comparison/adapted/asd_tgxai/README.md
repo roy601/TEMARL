@@ -24,8 +24,9 @@ past commands (window 16) + defended zone of the last command
  RL state: predicted phase and risk + zone, load, compromise, time  (only what TEMARL's agents see)
                     |
                     v
- ASREF: a swarm of 50 configurations that persists over the episode; per command one PSO move and one
-        DE refinement; fitness = Q-value of the configuration - resource cost; deploy the global best
+ ASREF: a swarm of 50 configurations that persists over the episode (duplicates redrawn each command,
+        v1.2); per command one PSO move and one DE refinement; fitness = Q-value of the configuration
+        - resource cost; deploy the global best
                     |
                     v
  four-zone TEMARL joint action (0, 1 or 2 decoys)  ->  unchanged environment  ->  E1 and P1
@@ -44,7 +45,23 @@ be resumed.
 
 ## Versions
 
-- **v1.1 (current, `results_v1.1/`)**, 2026-12-03, after review: (1) the configuration score no longer
+- **v1.2 (current, `results_v1.2/`)**, 2026-12-04. One change: **swarm diversity maintenance.** In v1.1 the
+  swarm persisted over the episode with nothing to keep it diverse, so it collapsed to one configuration
+  (median 1 distinct personal best of 50 on CasinoLimit). After that PSO and DE cannot move it, and ASREF
+  stops following the attacker. v1.2 redraws, at each new interaction, every particle whose personal best
+  duplicates another's, uniformly among configurations no particle holds. Everything else (population 50,
+  PSO/DE/Q-learning values, one generation per interaction, fitness, predictor, budget) is unchanged.
+  Evidence, from training and validation runs only, measuring the optimiser and not E1
+  (`checks/SWARM_DIAGNOSTIC_<world>.txt`, reproduced by `checks/swarm_diagnostic.py`): the share of
+  decisions where the swarm deploys the best configuration under its own fitness rose from 0.32 to 0.70
+  (CAM-LDS) and from 0.25 to 0.77 (CasinoLimit); mean fitness loss fell from 0.91 to 0.23 and from 1.21 to
+  0.19; median distinct personal bests rose from 18 and 1 to 32 of 50. Cost: about 12% more time per decision.
+  **Disclosure:** v1.1's test results (below) were seen before this change. The change was chosen on the
+  optimiser check, not on any test or validation E1, and v1.1's results stay in the repository.
+- **v1.1** (`results_v1.1/`, run on PC 2 2026-12-03/04, superseded by v1.2 but kept and reported):
+  TEMARL − ASD-TGXAI E1 +8.30 [+7.19, +9.39], P1 +0.257 (CAM-LDS, 29 units); E1 +12.78 [+11.10, +14.45]
+  (CasinoLimit, 114 units). Its CasinoLimit E1 (5.55) equals a random K=2 policy on validation (5.40),
+  which led to the diagnosis above. Changes in v1.1 over v1.0, after review: (1) the configuration score no longer
   uses the environment's payoff table or an invented +0.10 bonus (information TEMARL must learn); (2) the
   swarm persists over the attacker's interactions, as in Algorithm 1, instead of being redrawn at every
   decision; (3) the predictor's training windows are built exactly as the policy sees them, for both
@@ -57,22 +74,22 @@ be resumed.
 
 ## Run (on GPU PC 2)
 
-CPU is faster here than CUDA: the predictor is small and the swarm runs in NumPy. Measured: predictor
-about 1.3 min, controller about 0.4 ms per step, so about 12-15 min per cell on one core. Use one worker
-per free CPU core (for example 8).
+CPU is faster here than CUDA: the predictor is small and the swarm runs in NumPy. Measured on PC 2 (v1.1,
+24 logical processors, 31 GB): about 22 min per cell with 8 workers, 7 hours for both worlds with 20
+workers. v1.2 adds a little per decision. Use about (logical processors − 4) workers.
 
 From the repository root, after `git pull --no-rebase --no-edit`:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File deception_comparison\adapted\asd_tgxai\Run-All.ps1 -Device cpu -Workers 8
+powershell -ExecutionPolicy Bypass -File deception_comparison\adapted\asd_tgxai\Run-All.ps1 -Device cpu -Workers 20
 ```
 
 or step by step:
 
 ```powershell
 python -m unittest discover -s deception_comparison\adapted\asd_tgxai\tests
-python deception_comparison\adapted\asd_tgxai\run_asd_tgxai.py run --world camlds      --device cpu --workers 8
-python deception_comparison\adapted\asd_tgxai\run_asd_tgxai.py run --world casinolimit --device cpu --workers 8
+python deception_comparison\adapted\asd_tgxai\run_asd_tgxai.py run --world camlds      --device cpu --workers 20
+python deception_comparison\adapted\asd_tgxai\run_asd_tgxai.py run --world casinolimit --device cpu --workers 20
 python deception_comparison\adapted\asd_tgxai\run_asd_tgxai.py compare --world camlds
 python deception_comparison\adapted\asd_tgxai\run_asd_tgxai.py compare --world casinolimit
 ```
@@ -80,8 +97,8 @@ python deception_comparison\adapted\asd_tgxai\run_asd_tgxai.py compare --world c
 If Windows reports memory errors, rerun with fewer workers; finished cells are kept. Do not test the timing
 with a smaller `--env-steps`: that cell would be saved as finished and later refused by `compare`.
 
-Outputs: `results_v1.1/<world>/cells/<fold>/s<seed>/` (`result.json`, `sealed_test.json`; `model.pt` stays
-on the PC) and `results_v1.1/COMPARISON_<world>.{txt,json}`. Push `results_v1.1/` afterwards.
+Outputs: `results_v1.2/<world>/cells/<fold>/s<seed>/` (`result.json`, `sealed_test.json`; `model.pt` stays
+on the PC) and `results_v1.2/COMPARISON_<world>.{txt,json}`. Push `results_v1.2/` afterwards.
 
 ## Honest scope
 

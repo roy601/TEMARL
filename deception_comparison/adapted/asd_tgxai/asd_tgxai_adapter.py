@@ -16,6 +16,13 @@ v1.0 (2026-12-03, never run) -> v1.1 (review): no knowledge of the environment's
 configuration score is the learned Q-value minus resource cost); the swarm persists across the steps of an
 episode; the threat predictor is trained on windows built exactly as the policy sees them, for both worlds;
 capacity repair drops random extra decoys instead of always the later zones; CasinoLimit supported.
+
+v1.1 -> v1.2 (2026-12-04): the persistent swarm collapsed to one configuration within an episode (median 1
+distinct personal best of 50 on CasinoLimit), after which PSO and DE cannot move it and ASREF stops
+tracking the attacker. v1.2 keeps the paper's swarm, values and one generation per interaction, and adds
+standard dynamic-optimisation diversity maintenance: at each new interaction d_t, a particle whose
+personal best duplicates another particle's is redrawn at random. Chosen on optimiser-quality checks
+(training/validation runs only; checks/SWARM_DIAGNOSTIC.txt), never on test data.
 """
 from __future__ import annotations
 
@@ -30,7 +37,7 @@ import torch.nn as nn
 import torch.nn.functional as F
 
 
-VERSION = "1.1"
+VERSION = "1.2"
 
 PAPER_HP = {
     # Paper Table 10.
@@ -60,6 +67,7 @@ ADAPTED_HP = {
     "epsilon_start": 1.0,
     "epsilon_min": 0.05,
     "asref_generations_per_decision": 1,   # Alg. 1: one generation per observed interaction d_t
+    "asref_diversity": True,               # v1.2: redraw duplicate personal bests at each new d_t
     "resource_weight": 0.01,
     "pso_initial_velocity_sd": 0.5,
 }
@@ -323,7 +331,12 @@ class ASREFSelector:
 
     Fitness F(p, d_t) = Q(s_t, p) - resource cost of p: the RL value of the configuration in the state
     built from TGXAI-Net's threat prediction (the paper's "deception gain - risk - resource cost"). It uses
-    no knowledge of the environment's payoff table: that must be learned, as TEMARL learns it."""
+    no knowledge of the environment's payoff table: that must be learned, as TEMARL learns it.
+
+    v1.2 diversity maintenance (not in the paper; standard for swarms tracking a changing objective): at
+    each new interaction, a particle whose personal best duplicates another's is redrawn uniformly from the
+    legal configurations no particle holds (position, personal best and velocity). Without it the swarm collapses to one
+    configuration and PSO/DE can no longer move it."""
 
     def __init__(self, E, actions: np.ndarray, q: np.ndarray, adjacency: np.ndarray,
                  label_phase: np.ndarray, predictor: TGXAINet, seed: int, device="cpu"):
@@ -351,6 +364,21 @@ class ASREFSelector:
             raise RuntimeError("capacity repair produced an illegal configuration")
         return clean, ids
 
+    def diversify(self):
+        """Redraw every particle whose personal best duplicates an earlier particle's (v1.2), uniformly
+        among the legal configurations no particle holds, so all personal bests become distinct."""
+        codes = self.pbest @ self.radix
+        _, first = np.unique(codes, return_index=True)
+        dup = np.setdiff1d(np.arange(len(codes)), first)
+        if len(dup):
+            free = np.setdiff1d(np.arange(len(self.actions)), self.code_to_id[codes[first]])
+            new = self.actions[self.rng.choice(free, size=len(dup), replace=False)]
+            self.pop[dup] = new
+            self.pbest[dup] = new
+            self.vel[dup] = self.rng.normal(0, ADAPTED_HP["pso_initial_velocity_sd"],
+                                            size=(len(dup), self.E.N_AGENTS))
+        return len(dup)
+
     def fitness(self, configurations, ids, state):
         active = (configurations != self.E.NULL).sum(1) / 2.0
         return self.q[state, ids] - ADAPTED_HP["resource_weight"] * active
@@ -365,6 +393,8 @@ class ASREFSelector:
             self.vel = self.rng.normal(0, ADAPTED_HP["pso_initial_velocity_sd"],
                                        size=self.pop.shape).astype(np.float32)
             self.pbest = self.actions[base].copy()
+        if ADAPTED_HP["asref_diversity"]:                     # v1.2: keep the swarm searching
+            self.diversify()
         # 2.2 fitness at the current interaction d_t (personal bests re-evaluated: d_t has changed)
         pb_ids = self.code_to_id[self.pbest @ self.radix]
         pfit = self.fitness(self.pbest, pb_ids, state)

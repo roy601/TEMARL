@@ -105,6 +105,36 @@ class TestASDTGXAI(unittest.TestCase):
         sel.reset_rng("ep2")
         self.assertIsNone(sel.pop)
 
+    def test_diversity_maintenance_makes_personal_bests_distinct(self):
+        """v1.2: a collapsed swarm (all personal bests equal) is re-spread over distinct legal configurations."""
+        env = self._env()
+        sel = self._selector(); sel.reset_rng("d")
+        sel.choose(env)
+        sel.pbest[:] = sel.pbest[0]
+        sel.pop[:] = sel.pbest[0]
+        kept = sel.pbest[0].copy()
+        self.assertEqual(sel.diversify(), A.PAPER_HP["population"] - 1)
+        codes = sel.pbest @ sel.radix
+        self.assertEqual(len(np.unique(codes)), A.PAPER_HP["population"])
+        self.assertTrue((sel.code_to_id[codes] >= 0).all())              # all legal (K = 2)
+        np.testing.assert_array_equal(sel.pbest[0], kept)                # the first holder is kept
+        self.assertEqual(sel.diversify(), 0)                             # nothing left to redraw
+
+    def test_swarm_does_not_collapse_over_a_long_episode(self):
+        """v1.1's failure: over a long episode the swarm became one configuration. v1.2 keeps searching."""
+        env = self._env()
+        sel = self._selector(); sel.reset_rng("long")
+        sel.q[:] = 0.0
+        sel.q[:, 7] = 10.0                     # one dominant configuration: v1.1's swarm collapses onto it
+        distinct = []
+        while not env.done:
+            sel.choose(env)
+            distinct.append(len(np.unique(sel.pbest @ sel.radix)))
+            env.step([self.E.NULL] * self.E.N_AGENTS)
+        # measured on this episode: v1.1 median 6, last 2 (of 50); v1.2 median 28, last 28
+        self.assertGreaterEqual(int(np.median(distinct)), 20)
+        self.assertGreaterEqual(distinct[-1], 20)
+
     def test_global_best_is_deployed_and_legal(self):
         env = self._env()
         sel = self._selector(); sel.reset_rng("x")

@@ -1,7 +1,7 @@
 param(
     [ValidateSet("auto", "cpu", "cuda")]
     [string]$Device = "cpu",
-    [int]$Workers = 8
+    [int]$Workers = 20
 )
 
 $ErrorActionPreference = "Stop"
@@ -38,4 +38,4 @@ foreach ($world in @("camlds", "casinolimit")) {
     if ($LASTEXITCODE -ne 0) { throw "Comparison generation failed ($world); do not delete completed cells." }
 }
 
-Write-Host "FINISHED: deception_comparison\adapted\asd_tgxai\results_v1.1\COMPARISON_camlds.txt and COMPARISON_casinolimit.txt. Push results_v1.1 (model.pt files stay local)."
+Write-Host "FINISHED: deception_comparison\adapted\asd_tgxai\results_v1.2\COMPARISON_camlds.txt and COMPARISON_casinolimit.txt. Push results_v1.2 (model.pt files stay local)."
