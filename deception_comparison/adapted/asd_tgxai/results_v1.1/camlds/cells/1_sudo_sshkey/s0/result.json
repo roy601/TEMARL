@@ -1,0 +1,447 @@
+{
+ "method": "ASD-TGXAI adapted to TEMARL's environment (not an exact reproduction)",
+ "version": "1.1",
+ "paper_doi": "10.1016/j.asej.2026.104061",
+ "world": "camlds",
+ "fold": "1_sudo_sshkey",
+ "family": "variant_held_out",
+ "seed": 0,
+ "env_steps": 2000000,
+ "budget_note": "2M TEMARL-matched environment interactions; paper gives no comparable step budget",
+ "paper_hp": {
+  "population": 50,
+  "pso_inertia": 0.72,
+  "pso_c1": 1.4,
+  "pso_c2": 1.7,
+  "de_factor": 0.6,
+  "de_crossover": 0.75,
+  "q_alpha": 0.3,
+  "q_gamma": 0.92,
+  "epsilon_decay": 0.97
+ },
+ "adapted_hp": {
+  "window": 16,
+  "width": 64,
+  "heads": 4,
+  "transformer_layers": 2,
+  "gnn_layers": 2,
+  "predictor_lr": 0.0005,
+  "predictor_batch": 64,
+  "predictor_updates": 9152,
+  "predictor_patience_checks": 16,
+  "predictor_val_every": 64,
+  "epsilon_start": 1.0,
+  "epsilon_min": 0.05,
+  "asref_generations_per_decision": 1,
+  "resource_weight": 0.01,
+  "pso_initial_velocity_sd": 0.5
+ },
+ "architecture": "TGXAI 2-layer causal Transformer + 2-layer GCN; ASREF PSO + Q-learning + DE",
+ "predictor": {
+  "best_update": 3712,
+  "best_val_bce": 0.0032114364482738354,
+  "curve": [
+   {
+    "update": 64,
+    "validation_bce": 0.17526292212215472
+   },
+   {
+    "update": 128,
+    "validation_bce": 0.0998076854349234
+   },
+   {
+    "update": 192,
+    "validation_bce": 0.07846306156649581
+   },
+   {
+    "update": 256,
+    "validation_bce": 0.06042071414792769
+   },
+   {
+    "update": 320,
+    "validation_bce": 0.04575761327457596
+   },
+   {
+    "update": 384,
+    "validation_bce": 0.03558542026203566
+   },
+   {
+    "update": 448,
+    "validation_bce": 0.02754107648523186
+   },
+   {
+    "update": 512,
+    "validation_bce": 0.02214029772992277
+   },
+   {
+    "update": 576,
+    "validation_bce": 0.01781143208660146
+   },
+   {
+    "update": 640,
+    "validation_bce": 0.0151249483569379
+   },
+   {
+    "update": 704,
+    "validation_bce": 0.01284527652478092
+   },
+   {
+    "update": 768,
+    "validation_bce": 0.011126159990906085
+   },
+   {
+    "update": 832,
+    "validation_bce": 0.01011663097132661
+   },
+   {
+    "update": 896,
+    "validation_bce": 0.008942561174826648
+   },
+   {
+    "update": 960,
+    "validation_bce": 0.008202333298940507
+   },
+   {
+    "update": 1024,
+    "validation_bce": 0.006809132019258261
+   },
+   {
+    "update": 1088,
+    "validation_bce": 0.006511894693660568
+   },
+   {
+    "update": 1152,
+    "validation_bce": 0.006345686248160334
+   },
+   {
+    "update": 1216,
+    "validation_bce": 0.005780026185239223
+   },
+   {
+    "update": 1280,
+    "validation_bce": 0.005312717360373738
+   },
+   {
+    "update": 1344,
+    "validation_bce": 0.005165083278003403
+   },
+   {
+    "update": 1408,
+    "validation_bce": 0.005303209631110835
+   },
+   {
+    "update": 1472,
+    "validation_bce": 0.005242705134908148
+   },
+   {
+    "update": 1536,
+    "validation_bce": 0.004590438997514244
+   },
+   {
+    "update": 1600,
+    "validation_bce": 0.004885734073699467
+   },
+   {
+    "update": 1664,
+    "validation_bce": 0.004452288676401505
+   },
+   {
+    "update": 1728,
+    "validation_bce": 0.004546799567220913
+   },
+   {
+    "update": 1792,
+    "validation_bce": 0.00511879769582597
+   },
+   {
+    "update": 1856,
+    "validation_bce": 0.004308340200461198
+   },
+   {
+    "update": 1920,
+    "validation_bce": 0.004801107672366726
+   },
+   {
+    "update": 1984,
+    "validation_bce": 0.004140742451635828
+   },
+   {
+    "update": 2048,
+    "validation_bce": 0.003990611071309084
+   },
+   {
+    "update": 2112,
+    "validation_bce": 0.0039297996164419455
+   },
+   {
+    "update": 2176,
+    "validation_bce": 0.0037197570531666804
+   },
+   {
+    "update": 2240,
+    "validation_bce": 0.003912562415713356
+   },
+   {
+    "update": 2304,
+    "validation_bce": 0.003647793747970877
+   },
+   {
+    "update": 2368,
+    "validation_bce": 0.0037599757865623192
+   },
+   {
+    "update": 2432,
+    "validation_bce": 0.004208252333249154
+   },
+   {
+    "update": 2496,
+    "validation_bce": 0.004470226836162479
+   },
+   {
+    "update": 2560,
+    "validation_bce": 0.0035318512554942407
+   },
+   {
+    "update": 2624,
+    "validation_bce": 0.003764829517882547
+   },
+   {
+    "update": 2688,
+    "validation_bce": 0.0036916758017565207
+   },
+   {
+    "update": 2752,
+    "validation_bce": 0.004005196653766397
+   },
+   {
+    "update": 2816,
+    "validation_bce": 0.003528222415392571
+   },
+   {
+    "update": 2880,
+    "validation_bce": 0.003937391587245612
+   },
+   {
+    "update": 2944,
+    "validation_bce": 0.0037574301321039753
+   },
+   {
+    "update": 3008,
+    "validation_bce": 0.0036773879271545947
+   },
+   {
+    "update": 3072,
+    "validation_bce": 0.004095912610412275
+   },
+   {
+    "update": 3136,
+    "validation_bce": 0.003683572513506316
+   },
+   {
+    "update": 3200,
+    "validation_bce": 0.003656698913170547
+   },
+   {
+    "update": 3264,
+    "validation_bce": 0.003834768998349575
+   },
+   {
+    "update": 3328,
+    "validation_bce": 0.004315340960467303
+   },
+   {
+    "update": 3392,
+    "validation_bce": 0.0033362132531625254
+   },
+   {
+    "update": 3456,
+    "validation_bce": 0.0035379853828874214
+   },
+   {
+    "update": 3520,
+    "validation_bce": 0.0037553449156423092
+   },
+   {
+    "update": 3584,
+    "validation_bce": 0.0049773948743440065
+   },
+   {
+    "update": 3648,
+    "validation_bce": 0.004184918849346289
+   },
+   {
+    "update": 3712,
+    "validation_bce": 0.0032114364482738354
+   },
+   {
+    "update": 3776,
+    "validation_bce": 0.003526252834044226
+   },
+   {
+    "update": 3840,
+    "validation_bce": 0.0037608541929322367
+   },
+   {
+    "update": 3904,
+    "validation_bce": 0.0032706584459469643
+   },
+   {
+    "update": 3968,
+    "validation_bce": 0.003554765089058582
+   },
+   {
+    "update": 4032,
+    "validation_bce": 0.004060233921811274
+   },
+   {
+    "update": 4096,
+    "validation_bce": 0.0037942306915498495
+   },
+   {
+    "update": 4160,
+    "validation_bce": 0.0036516185370282102
+   },
+   {
+    "update": 4224,
+    "validation_bce": 0.0044166583443024385
+   },
+   {
+    "update": 4288,
+    "validation_bce": 0.003919365544798513
+   },
+   {
+    "update": 4352,
+    "validation_bce": 0.0038461912245977494
+   },
+   {
+    "update": 4416,
+    "validation_bce": 0.004375075537060935
+   },
+   {
+    "update": 4480,
+    "validation_bce": 0.003461562556984984
+   },
+   {
+    "update": 4544,
+    "validation_bce": 0.0038578270604370762
+   },
+   {
+    "update": 4608,
+    "validation_bce": 0.003532328513143765
+   },
+   {
+    "update": 4672,
+    "validation_bce": 0.0038544025791174942
+   },
+   {
+    "update": 4736,
+    "validation_bce": 0.00385365158161789
+   }
+  ],
+  "parameters": 124561
+ },
+ "q_states": 1800,
+ "joint_actions": 171,
+ "best_step": 1800000,
+ "best_val": {
+  "E1": 8.6,
+  "P1": 0.25,
+  "episodes": 20
+ },
+ "curve": [
+  {
+   "step": 200000,
+   "val_E1": 0.0,
+   "val_P1": 0.0,
+   "episodes": 10973,
+   "epsilon": 0.05
+  },
+  {
+   "step": 400000,
+   "val_E1": 0.0,
+   "val_P1": 0.0,
+   "episodes": 21647,
+   "epsilon": 0.05
+  },
+  {
+   "step": 600000,
+   "val_E1": 7.0,
+   "val_P1": 0.2,
+   "episodes": 32204,
+   "epsilon": 0.05
+  },
+  {
+   "step": 800000,
+   "val_E1": 4.2,
+   "val_P1": 0.05,
+   "episodes": 42639,
+   "epsilon": 0.05
+  },
+  {
+   "step": 1000000,
+   "val_E1": 0.0,
+   "val_P1": 0.0,
+   "episodes": 53119,
+   "epsilon": 0.05
+  },
+  {
+   "step": 1200000,
+   "val_E1": 4.8,
+   "val_P1": 0.2,
+   "episodes": 63687,
+   "epsilon": 0.05
+  },
+  {
+   "step": 1400000,
+   "val_E1": 8.35,
+   "val_P1": 0.1,
+   "episodes": 74192,
+   "epsilon": 0.05
+  },
+  {
+   "step": 1600000,
+   "val_E1": 2.45,
+   "val_P1": 0.15,
+   "episodes": 84984,
+   "epsilon": 0.05
+  },
+  {
+   "step": 1800000,
+   "val_E1": 8.6,
+   "val_P1": 0.25,
+   "episodes": 95527,
+   "epsilon": 0.05
+  },
+  {
+   "step": 2000000,
+   "val_E1": 8.6,
+   "val_P1": 0.3,
+   "episodes": 105994,
+   "epsilon": 0.05
+  }
+ ],
+ "episodes": 105994,
+ "final_epsilon": 0.05,
+ "val_seed": 100000,
+ "test_seed": 200000,
+ "eval_repeats": 20,
+ "env_config": {
+  "beta": 0.2,
+  "p_goal": 0.7,
+  "p_stay": 0.8,
+  "k_capacity": 2,
+  "goal_steps": 1,
+  "aggregation": "max",
+  "movement": "recorded",
+  "goals": "d1",
+  "efficacy": 1.0,
+  "reward": "proposal",
+  "depth_bonus": 1.0,
+  "exposure_penalty": 5.0
+ },
+ "device": "cpu",
+ "torch": "2.6.0+cu124",
+ "sealed_test_sha256": "6edc5c303a1c42dcd3ceddf78c9e6ee09732e3dbcea01ebdc59e025c208995b8",
+ "test_episodes": 20,
+ "seconds": 1337.8
+}
