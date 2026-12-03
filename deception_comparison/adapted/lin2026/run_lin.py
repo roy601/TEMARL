@@ -37,7 +37,7 @@ import lin_adapter as L  # noqa: E402
 WORLDS = ("camlds", "casinolimit")
 SEEDS = range(10)
 ENV_STEPS = 2_000_000
-OUT = HERE / "results"
+OUT = HERE / f"results_v{L.VERSION}"            # results/ holds v1.0 (superseded, kept as a record)
 
 
 def cell_dir(world, fold_id, seed, out=None):
@@ -68,7 +68,7 @@ def run_cell(world, fold_index, seed, env_steps=ENV_STEPS, out=None, test=True):
     pol = L.LinPolicy(E, res["Q"], res["mapper"])
     dest.mkdir(parents=True, exist_ok=True)
     np.save(dest / "q_table.npy", res["Q"])
-    rec = {"method": "adapted Lin et al. 2026", "world": world, "fold": fold["fold"], "family": fold.get("family"),
+    rec = {"method": "adapted Lin et al. 2026", "version": L.VERSION, "world": world, "fold": fold["fold"], "family": fold.get("family"),
            "seed": seed, "env_steps": env_steps, "hp": L.HP, "best_step": res["best_step"], "best_val": res["best_val"],
            "curve": res["curve"], "episodes": res["episodes"], "val_seed": RD.VAL_SEED + seed,
            "test_seed": RD.TEST_SEED + seed, "eval_repeats": RD.REPEATS, "env_config": cfg.to_dict()}
@@ -114,6 +114,7 @@ def compare(world):
     groups = {"primary": [f for f in folds if world == "casinolimit" or f["family"] == "variant_held_out"]}
     groups["unseen"] = [f for f in folds if f not in groups["primary"]]
     vals = {g: {(arm, m): {} for arm in ("TEMARL", "Lin") for m in outcomes} for g in groups}
+    n_paired = [0]
     for g, fs in groups.items():
         for f in fs:
             for arm in ("TEMARL", "Lin"):
@@ -125,15 +126,24 @@ def compare(world):
                         p = cell_dir(world, f["fold"], s) / "test_rows.json"
                         if not p.exists():
                             raise SystemExit(f"missing Lin cell {p}")
+                        rec = json.loads((p.parent / "result.json").read_text(encoding="utf-8"))
+                        if rec.get("version") != L.VERSION or rec["env_steps"] != ENV_STEPS or rec["hp"] != L.HP:
+                            raise RuntimeError(f"{p.parent}: not a full-budget version {L.VERSION} cell")
                         by_seed[s] = json.loads(p.read_text(encoding="utf-8"))["test"]
+                        # the same test episodes as TEMARL, in the same order (run, scenario, horizon, P1 flag)
+                        key = lambda rows: [(r["run"], r["scenario"], r["horizon"], r["p1"]) for r in rows]
+                        if key(by_seed[s]) != key(temarl_rows(world, f["fold"], s)):
+                            raise RuntimeError(f"{p.parent}: test episodes differ from TEMARL's")
+                        n_paired[0] += len(by_seed[s])
                 pr = ED.per_run(by_seed)
                 for m in outcomes:
                     vals[g][(arm, m)].update(pr[m])
     n_units = len(vals["primary"][("TEMARL", "E1")])
     if list(SEEDS) == list(range(10)) and n_units != {"camlds": 29, "casinolimit": 114}[world]:
         raise RuntimeError(f"{n_units} primary units; expected 29 (CAM-LDS) or 114 (CasinoLimit)")
-    lines = [f"Adapted Lin et al. 2026 vs TEMARL, {world} (simulation; same folds, seeds 0-9, 20 repeats)", ""]
-    out = {"world": world}
+    lines = [f"Adapted Lin et al. 2026 (v{L.VERSION}) vs TEMARL, {world} (simulation; same folds, seeds 0-9, "
+             f"20 repeats; {n_paired[0]} test episodes checked identical to TEMARL's)", ""]
+    out = {"world": world, "version": L.VERSION, "paired_test_episodes": n_paired[0]}
     for g in ("primary", "unseen"):
         if not groups[g]:
             continue

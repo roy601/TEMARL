@@ -10,7 +10,8 @@ deeper tactic, 1 to sustain); the defaults alpha 1e-4, gamma 0.90, eps0 0.8, eps
 Adapted (declared in README.md): enterprise ATT&CK tactics in kill-chain order instead of ATT&CK for
 ICS; a command with several tactics takes its deepest one; the action is one of TEMARL's decoy types
 (or none) in the zone where the attacker was last seen; "disconnection" = the deception being exposed;
-a command that no decoy engaged gives no reward (it never touched the honeypot).
+a command that no decoy engaged gives no reward (it never touched the honeypot); reaching the final
+tactic gives |T|+1 without bootstrap but does not end the episode (the recorded attacker continues).
 """
 from __future__ import annotations
 
@@ -28,6 +29,7 @@ START = 0                          # state before the first command (Lin: "start
 N_STATES = N_TACTICS + 1           # state k + 1 = tactic k
 TERMINAL = N_TACTICS               # state of the final tactic (impact), Lin's tau_T
 
+VERSION = "1.1"   # 1.0 (run 2026-12-03) superseded: progress reward off by one; training stopped at impact
 HP = {"alpha": 1e-4, "gamma": 0.90, "eps0": 0.8, "eps_min": 0.01, "rho": 0.95}   # Lin et al., Sec. VI
 
 
@@ -65,16 +67,19 @@ class Mapper:
 
 
 def lin_reward(prev_state: int, new_state: int, engaged: bool, exposed: bool):
-    """(reward, terminal) per Algorithm 1 lines 13 and 18-24, mapped to TEMARL's events."""
+    """(reward, disconnected) per Algorithm 1 lines 13 and 18-24, mapped to TEMARL's events.
+
+    Tactics are numbered from 1 as in the paper (tau_1 ... tau_T), so state k = tactic k and index(t') = k;
+    then the terminal bonus |T| + 1 equals index(tau_T) + 1, as Algorithm 1 implies."""
     if exposed:
-        return -5.0, True                                  # disconnection / detection penalty
+        return -5.0, True                                  # disconnection / detection penalty (l. 13)
     if not engaged:
-        return 0.0, False                                  # the honeypot was not involved
+        return 0.0, False                                  # the honeypot was not involved (assumed)
     if new_state == TERMINAL:
-        return float(N_TACTICS + 1), True                  # full kill-chain coverage: |T| + 1
+        return float(N_TACTICS + 1), False                 # full kill-chain coverage: |T| + 1 (l. 19)
     if new_state > prev_state:
-        return float(new_state), False                     # index(t') + 1 (tactic index is new_state - 1)
-    return 1.0, False                                      # sustain the engagement
+        return float(new_state + 1), False                 # index(t') + 1 (l. 21)
+    return 1.0, False                                      # sustain the engagement (l. 23)
 
 
 class LinAgent:
@@ -129,25 +134,38 @@ def train(E, evaluate, summary, train_runs, val_specs, cfg, seed: int, env_steps
     hp = agent.hp
     steps, episodes, curve = 0, 0, []
     best = {"E1": -np.inf, "Q": None, "step": 0, "summary": None}
+    def check():
+        sm = summary(evaluate(LinPolicy(E, agent.Q.copy(), mapper), val_specs, cfg, max_steps))
+        curve.append({"step": steps, "val_E1": sm["E1"], "val_P1": sm["P1"], "episodes": episodes})
+        if sm["E1"] > best["E1"]:
+            best.update({"E1": sm["E1"], "Q": agent.Q.copy(), "step": steps, "summary": sm})
+
     while steps < env_steps:
         env.reset(pool.next())
         episodes += 1
-        eps, s = hp["eps0"], START
+        eps = hp["eps0"]                                       # Alg. 1 l. 3: epsilon reset each episode
+        # The first packet arrives before the honeypot can act (no command seen yet, no decoy: the
+        # same rule as LinPolicy). It is Alg. 1 l. 5 "receive packet", not a decision: no update.
+        env.step(joint_action(E, env, E.NULL))
+        steps += 1
+        s = mapper.state(env.cur_cmd)                          # Alg. 1 l. 6: t <- MAPPER(F_i)
+        if steps in checks:
+            check()
         while not env.done and steps < env_steps:
             a = agent.act(s, eps)
             _, done, info = env.step(joint_action(E, env, a))
             steps += 1
             s2 = mapper.state(info["labels"])
-            r, terminal = lin_reward(s, s2, info["engaged"], info["exposed"])
-            agent.update(s, a, r, s2, terminal or done)
+            r, disconnected = lin_reward(s, s2, info["engaged"], info["exposed"])
+            # no bootstrap at the final tactic (Alg. 1 l. 26), on disconnection or at the end of the run
+            agent.update(s, a, r, s2, disconnected or done or s2 == TERMINAL)
             eps = max(eps * hp["rho"], hp["eps_min"])
             s = s2
             if steps in checks:
-                sm = summary(evaluate(LinPolicy(E, agent.Q.copy(), mapper), val_specs, cfg, max_steps))
-                curve.append({"step": steps, "val_E1": sm["E1"], "val_P1": sm["P1"], "episodes": episodes})
-                if sm["E1"] > best["E1"]:
-                    best = {"E1": sm["E1"], "Q": agent.Q.copy(), "step": steps, "summary": sm}
-            if terminal:
-                break                                          # Lin: the session ends here
+                check()
+            if disconnected:
+                break                                          # Alg. 1 l. 14: the session ends here
+            # Reaching the final tactic does not end the episode: in TEMARL's environment the recorded
+            # attacker continues, and Lin must act at test time in every state it meets (declared).
     return {"Q": best["Q"], "best_step": best["step"], "best_val": best["summary"], "curve": curve,
             "episodes": episodes, "final_Q": agent.Q, "mapper": mapper}

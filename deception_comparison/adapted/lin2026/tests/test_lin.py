@@ -17,10 +17,14 @@ class Reward(unittest.TestCase):
     def test_algorithm_1_cases(self):
         self.assertEqual(L.lin_reward(3, 5, engaged=True, exposed=True), (-5.0, True))       # disconnection
         self.assertEqual(L.lin_reward(3, 5, engaged=False, exposed=False), (0.0, False))     # honeypot not involved
-        self.assertEqual(L.lin_reward(3, L.TERMINAL, True, False), (float(L.N_TACTICS + 1), True))
-        self.assertEqual(L.lin_reward(3, 5, True, False), (5.0, False))                       # index(t') + 1
+        self.assertEqual(L.lin_reward(3, L.TERMINAL, True, False), (float(L.N_TACTICS + 1), False))
+        self.assertEqual(L.lin_reward(3, 5, True, False), (6.0, False))                       # index(tau_5) + 1
         self.assertEqual(L.lin_reward(5, 5, True, False), (1.0, False))                       # sustain
         self.assertEqual(L.lin_reward(6, 2, True, False), (1.0, False))
+        # tactics numbered from 1: the progress bonus reaches |T| + 1 exactly at the final tactic
+        self.assertEqual(L.TERMINAL + 1, L.N_TACTICS + 1)
+        self.assertEqual(L.lin_reward(L.TERMINAL - 1, L.TERMINAL - 1, True, False)[0], 1.0)
+        self.assertEqual(L.lin_reward(1, L.TERMINAL - 1, True, False)[0], float(L.N_TACTICS))
 
     def test_bellman_update_and_terminal(self):
         a = L.LinAgent(6, np.random.default_rng(0))
@@ -53,6 +57,20 @@ class InEnvironment(unittest.TestCase):
         out = Path(tempfile.mkdtemp())
         R.run_cell("camlds", 0, 0, env_steps=2000, out=out, test=False)
         self.assertTrue(any(out.rglob("result.json")))
+        self.assertTrue(str(R.OUT).endswith("results_v" + L.VERSION))
+
+    def test_first_packet_is_not_a_decision(self):
+        """No update of the START row: the first command arrives before Lin can act (Alg. 1 l. 5-6)."""
+        import common as CM
+        import run_d12 as RD
+        CM.load_world("camlds")
+        fold = RD.world_folds("camlds")[0]
+        cfg, ms = RD.config("camlds")
+        tr = __import__("run_d1").P.runs(fold, "train")
+        va = RD.specs("camlds", fold, "val", 0, cfg)[:2]
+        res = L.train(CM.E, CM.evaluate, CM.summary, tr, va, cfg, 0, 3000, ms, n_checks=1)
+        self.assertTrue(np.all(res["final_Q"][L.START] == 0))
+        self.assertTrue(np.any(res["final_Q"][1:] != 0))
 
     def test_casinolimit_cell_in_its_own_process(self):
         code = ("import sys, tempfile; from pathlib import Path; sys.path.insert(0, r'%s');"
