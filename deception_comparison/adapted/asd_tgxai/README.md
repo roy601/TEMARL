@@ -58,6 +58,14 @@ be resumed.
   0.19; median distinct personal bests rose from 18 and 1 to 32 of 50. Cost: about 12% more time per decision.
   **Disclosure:** v1.1's test results (below) were seen before this change. The change was chosen on the
   optimiser check, not on any test or validation E1, and v1.1's results stay in the repository.
+  **v1.2 results (PC 2, 2026-12-04; main ASD-TGXAI comparison):** CAM-LDS primary (29 units) ASD-TGXAI
+  E1 7.984, P1 0.239; TEMARL − ASD-TGXAI E1 +6.279 [+5.182, +7.361], Holm p = 7.5e-9; P1 +0.209
+  [+0.149, +0.270], Holm p = 1.2e-5. CAM-LDS unseen (13 units, descriptive): ASD-TGXAI E1 0.690, TEMARL −
+  ASD-TGXAI +5.246 [+3.546, +7.034]. CasinoLimit (114 units): ASD-TGXAI E1 12.114; TEMARL − ASD-TGXAI
+  +6.210 [+5.402, +7.022], Holm p = 1.9e-20. All 22,800 CasinoLimit test episodes checked identical to
+  TEMARL's; both frozen protocol checks PASS. The fix moved ASD-TGXAI well above the random K = 2 policy
+  on CasinoLimit (12.11 vs 5.40 on validation), so the gap to TEMARL is no longer explained by a broken
+  optimiser.
 - **v1.1** (`results_v1.1/`, run on PC 2 2026-12-03/04, superseded by v1.2 but kept and reported):
   TEMARL − ASD-TGXAI E1 +8.30 [+7.19, +9.39], P1 +0.257 (CAM-LDS, 29 units); E1 +12.78 [+11.10, +14.45]
   (CasinoLimit, 114 units). Its CasinoLimit E1 (5.55) equals a random K=2 policy on validation (5.40),
