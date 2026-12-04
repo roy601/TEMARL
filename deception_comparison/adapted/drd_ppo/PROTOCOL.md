@@ -13,10 +13,10 @@ commands** and, on CAM-LDS, **P1 defence success**?
 ## Fixed method
 
 - One PPO agent; actor one hidden layer of 32 with a softmax over the 171 legal joint deployments (K = 2).
-- Paper values: lr 0.005, gamma 0.9, clip 0.2; reward per command +1 engaged / -1 not engaged, minus
+- Paper values: lr 0.005, gamma 0.9, clip 0.2, no entropy term (Eq. 17); reward per command +1 engaged / -1 not engaged, minus
   deployment cost (0.5 high-interaction, 0.1 low-interaction decoy); R1 = 1 from the paper's figures.
-- TEMARL values for everything unpublished: GAE 0.95, 10 epochs, one minibatch, 64 x 64 rollout, entropy
-  0.01, gradient clip 10, Adam eps 1e-5, TEMARL's critic.
+- TEMARL values for everything unpublished: GAE 0.95, 10 epochs, one minibatch, 64 x 64 rollout, gradient
+  clip 10, Adam eps 1e-5, ReLU, TEMARL's critic.
 - Training: 1,998,848 environment steps (TEMARL's count); greedy validation E1 at ten evenly spaced
   updates; first maximum wins.
 

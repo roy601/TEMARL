@@ -7,7 +7,7 @@ with one hidden layer of 32 units and a softmax output; Adam lr 0.005; discount 
 +R1 when the attack hits a deception resource, -R1 when it hits a real asset, minus the deployment cost of
 high-interaction (0.5) and low-interaction (0.1) resources (Eqs. 5-6, Table 2). R1 = 1 and "cost charged for
 the deployment at the attack" were recovered from the paper's Figs. 5-6 (reproductions/li2025_drdppo, A13).
-PPO details the paper does not give (activation, GAE, epochs, batch, entropy bonus, gradient clipping, critic)
+PPO details the paper does not give (activation, GAE, epochs, batch, gradient clipping, critic)
 are TEMARL's own MAPPO settings, as the adapted-baseline rule requires (THESIS_DECISIONS.md, 2026-12-03).
 
 Changed for the shared environment: the paper's network, CVSS attacker and honeypot types do not exist here.
@@ -36,6 +36,7 @@ PAPER_HP = {
     "R1": 1.0,              # recovered from Figs. 5-6 (replication A13, D1): reward + cost = 0.996 / 0.997
     "cost_high": 0.5,       # Table 2: H-honeypot (high interaction)
     "cost_low": 0.1,        # Table 2: F-honeypot (low interaction)
+    "entropy_coef": 0.0,    # Eq. 17: the actor loss has no entropy term (our replication's reading, A9)
 }
 # Not published by the paper -> TEMARL's declared MAPPO settings (adapted-baseline rule, THESIS_DECISIONS 2026-12-03;
 # camlds_real_full_arch/mappo_cmd.py HP). Everything here is TEMARL's value, not a choice made for this baseline.
@@ -45,7 +46,6 @@ ASSUMED_HP = {
     "epochs": 10,               # TEMARL ppo_epochs, one minibatch
     "n_envs": 64,               # TEMARL rollout: 64 parallel episodes ...
     "rollout_len": 64,          # ... x 64 steps = 4,096 steps per update
-    "entropy_coef": 0.01,       # TEMARL
     "max_grad_norm": 10.0,      # TEMARL
     "adam_eps": 1e-5,           # TEMARL
     "advantage_norm": True,     # TEMARL
@@ -178,7 +178,7 @@ def gae(rewards, done, values, last_value):
 
 
 def ppo_update(actor, critic, opt_a, opt_c, S, A, LP, adv, ret):
-    """Clipped surrogate (Eq. 17, with the advantage inside the min) + TEMARL's entropy bonus; squared critic
+    """Clipped surrogate (Eq. 17, with the advantage inside the min; no entropy term, as Eq. 17); squared critic
     error (Eq. 21). One minibatch, TEMARL's epochs and gradient clipping."""
     clip, hp = PAPER_HP["clip"], ASSUMED_HP
     adv = (adv - adv.mean()) / (adv.std() + 1e-8)
@@ -186,7 +186,7 @@ def ppo_update(actor, critic, opt_a, opt_c, S, A, LP, adv, ret):
         dist = torch.distributions.Categorical(logits=actor(S))
         ratio = torch.exp(dist.log_prob(A) - LP)
         loss_a = (-torch.min(ratio * adv, ratio.clamp(1 - clip, 1 + clip) * adv).mean()
-                  - hp["entropy_coef"] * dist.entropy().mean())
+                  - PAPER_HP["entropy_coef"] * dist.entropy().mean())
         opt_a.zero_grad(set_to_none=True)
         loss_a.backward()
         nn.utils.clip_grad_norm_(actor.parameters(), hp["max_grad_norm"])

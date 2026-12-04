@@ -46,16 +46,23 @@ can be resumed.
 
 ## Development note (before any cell was run)
 
-The first draft filled the PPO details the paper does not give with our replication's guesses (one update
-after every episode, 4 epochs, no entropy term). A pilot on **training and validation runs only**
-(`checks/pilot.py`, fold 0, seed 0; no test data) showed that draft collapsing on CasinoLimit: the policy's
-entropy fell from 5.14 to 0.11 within 77 episodes, and it then deployed one fixed configuration (validation E1
-2.66, below a random K = 2 policy's 5.40). Those guesses were replaced by **TEMARL's own MAPPO settings**,
-which the adapted-baseline rule requires for every unpublished detail (THESIS_DECISIONS.md, 2026-12-03). The
-paper's published values (lr 0.005, gamma 0.9, clip 0.2, actor 32 units, costs, R1) did not change. With
-TEMARL's settings the same pilot learns steadily: validation E1 13.4 on CasinoLimit (random 5.40) and 11.35
-on CAM-LDS fold 0 (random 1.4) after 409,600 steps, with entropy falling gradually. No cell had been run, so
-this version is v1.0.
+All checks below used **training and validation runs only** (`checks/pilot.py`, fold 0, seed 0, 409,600
+steps); no test data were read.
+
+1. The first draft filled the PPO details the paper does not give with our replication's guesses (one update
+   after every episode, 4 epochs). On CasinoLimit it collapsed: policy entropy fell from 5.14 to 0.11 within
+   77 episodes, and it then deployed one fixed configuration (validation E1 2.66, below a random K = 2
+   policy's 5.40). Those guesses were replaced by **TEMARL's own MAPPO settings**, which the adapted-baseline
+   rule requires for every unpublished detail (THESIS_DECISIONS.md, 2026-12-03).
+2. A second draft also borrowed TEMARL's entropy bonus (0.01). That was wrong: the paper's actor loss (Eq. 17)
+   has no entropy term, so the published value is 0. Rule fixed **before** rerunning the pilot: keep 0 unless
+   the policy collapses (entropy below 0.1 within the first 10% of training and one configuration deployed);
+   the choice never depends on E1. Result: no collapse (entropy 4.69 on CasinoLimit and 4.19 on CAM-LDS
+   after 10 updates; several configurations used), so **entropy 0 is used**.
+
+With the final settings the pilot learns: validation E1 11.8 on CasinoLimit (random 5.40) and 11.35 on
+CAM-LDS fold 0 (random 1.4) after 409,600 steps. The paper's published values (lr 0.005, gamma 0.9, clip 0.2,
+actor 32 units, no entropy term, costs, R1) never changed. No cell had been run, so this version is v1.0.
 
 ## Run (on GPU PC 2; CPU only)
 

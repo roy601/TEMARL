@@ -41,6 +41,7 @@ class TestDRDPPO(unittest.TestCase):
         self.assertEqual(D.PAPER_HP["hidden"], 32)
         self.assertEqual((D.PAPER_HP["cost_high"], D.PAPER_HP["cost_low"]), (0.5, 0.1))
         self.assertEqual(D.PAPER_HP["R1"], 1.0)
+        self.assertEqual(D.PAPER_HP["entropy_coef"], 0.0)          # Eq. 17 has no entropy term
 
     def test_unpublished_settings_are_temarls(self):
         """Adapted-baseline rule: every unpublished PPO detail equals TEMARL's MAPPO value."""
@@ -52,7 +53,7 @@ class TestDRDPPO(unittest.TestCase):
         self.assertEqual(M.HP["n_minibatch"], 1)
         self.assertEqual(hp["n_envs"], M.HP["n_envs"])
         self.assertEqual(hp["rollout_len"], M.HP["rollout_len"])
-        self.assertEqual(hp["entropy_coef"], M.HP["entropy_coef"])
+        self.assertNotIn("entropy_coef", hp)                           # published (0), not borrowed
         self.assertEqual(hp["max_grad_norm"], M.HP["max_grad_norm"])
         self.assertEqual(M.HP["critic_hidden"], 128)
 
@@ -110,6 +111,35 @@ class TestDRDPPO(unittest.TestCase):
         hp = D.ASSUMED_HP
         self.assertEqual((2_000_000 // (hp["n_envs"] * hp["rollout_len"])) * hp["n_envs"] * hp["rollout_len"],
                          1_998_848)
+
+
+class CellChecks(unittest.TestCase):
+    """compare() accepts only a sealed, full-budget v1.0 cell (synthetic rows; no test data read)."""
+
+    def test_cell_identity_and_seal(self):
+        import hashlib, json, tempfile
+        import run_drdppo as R
+        old = R.OUT
+        R.OUT = Path(tempfile.mkdtemp(prefix="drd_cellcheck_"))
+        try:
+            dest = R.cell_dir("camlds", "F", 3)
+            dest.mkdir(parents=True)
+            blob = json.dumps({"test": [{"run": "r", "scenario": "s", "horizon": 5, "p1": 1.0}]},
+                              sort_keys=True).encode()
+            (dest / "sealed_test.json").write_bytes(blob)
+            rec = {"version": D.VERSION, "world": "camlds", "fold": "F", "seed": 3, "env_steps": R.ENV_STEPS,
+                   "paper_hp": D.PAPER_HP, "assumed_hp": D.ASSUMED_HP, "eval_repeats": R.RD.REPEATS,
+                   "test_seed": R.RD.TEST_SEED + 3, "sealed_test_sha256": hashlib.sha256(blob).hexdigest()}
+            R.write_json(dest / "result.json", rec)
+            self.assertEqual(len(R._drd_rows("camlds", "F", 3)), 1)           # JSON round trip still equal
+            R.write_json(dest / "result.json", {**rec, "env_steps": 500})
+            with self.assertRaises(RuntimeError):
+                R._drd_rows("camlds", "F", 3)                                  # short smoke-size budget
+            R.write_json(dest / "result.json", {**rec, "sealed_test_sha256": "0" * 64})
+            with self.assertRaises(RuntimeError):
+                R._drd_rows("camlds", "F", 3)                                  # tampered test output
+        finally:
+            R.OUT = old
 
 
 class CasinoLimit(unittest.TestCase):
