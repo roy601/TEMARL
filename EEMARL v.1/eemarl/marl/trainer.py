@@ -70,6 +70,8 @@ class VecEnv:
 
     def __init__(self, n, cfg, rules, episodes: EpisodeSource, max_steps):
         self.envs = [EEMARLEnv(cfg, max_steps, rules) for _ in range(n)]
+        for e in self.envs:
+            e.future_sealed = True
         self.episodes = episodes
         self.h = [None] * n
         self.local = np.zeros((n, E.N_AGENTS, E.LOCAL_DIM), np.float32)
@@ -128,6 +130,14 @@ def _set_rng_state(st):
         torch.cuda.set_rng_state_all(st["cuda"])
 
 
+def budget(env_steps: int, hp: Optional[dict] = None):
+    """D1.0's convention: (number of PPO updates, environment steps achieved). 2,000,000 -> (488, 1,998,848)."""
+    hp = HP if hp is None else hp
+    per_update = hp["rollout_len"] * hp["n_envs"]
+    n = max(1, env_steps // per_update)
+    return n, n * per_update
+
+
 def train(arm, encoder, cfg, train_runs, val_specs, seed: int, env_steps: int, window: int, max_steps: int = 64,
           rules=PRIMARY, device: str = "cpu", hp: Optional[dict] = None, resume_path: Optional[Path] = None,
           stop_after_update: Optional[int] = None, verbose: bool = False) -> Dict:
@@ -152,7 +162,7 @@ def train(arm, encoder, cfg, train_runs, val_specs, seed: int, env_steps: int, w
     vnorm = M.ValueNorm()
 
     T, NE, A = hp["rollout_len"], hp["n_envs"], E.N_AGENTS
-    n_updates = max(1, env_steps // (T * NE))
+    n_updates, _ = budget(env_steps, hp)
     eval_at = sorted({int(round(n_updates * k / hp["n_evals"])) for k in range(1, hp["n_evals"] + 1)})
     cdim = M.critic_dim(arm.centralised)
     state = {"upd": 0, "curve": [], "diagnostics": [], "recent": deque(maxlen=400),

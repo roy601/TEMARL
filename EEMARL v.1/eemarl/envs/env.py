@@ -34,8 +34,27 @@ def action_costs(rules: Rules) -> np.ndarray:
     return c
 
 
+class LeakageError(RuntimeError):
+    """Raised when anything asks for the next command or zone while a learned policy is being run."""
+
+
 class EEMARLEnv(E.CommandEngagementEnv):
-    """One replayed recorded attack at a time; four zone agents; declared EEMARL defender rules."""
+    """One replayed recorded attack at a time; four zone agents; declared EEMARL defender rules.
+
+    `future_sealed = True` (set for every training and learned-policy evaluation episode) makes the
+    clairvoyant helpers `peek_next_zone` / `peek_next_command` raise LeakageError."""
+
+    future_sealed = False
+
+    def peek_next_zone(self):
+        if self.future_sealed:
+            raise LeakageError("the next zone was requested during a learned-policy episode")
+        return super().peek_next_zone()
+
+    def peek_next_command(self):
+        if self.future_sealed:
+            raise LeakageError("the next command was requested during a learned-policy episode")
+        return super().peek_next_command()
 
     def __init__(self, cfg=None, max_steps: int = 64, rules: Rules = PRIMARY):
         super().__init__(cfg if cfg is not None else E.EnvConfig(), max_steps)

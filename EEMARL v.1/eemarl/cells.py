@@ -1,0 +1,310 @@
+# -*- coding: utf-8 -*-
+"""One RL cell (arm, fold, seed) and its counterfactual evaluation. Test outputs are SEALED: only their
+SHA-256 goes into result.json and nothing here prints or summarises a test number."""
+from __future__ import annotations
+
+import gzip
+import json
+import time
+from dataclasses import replace
+from pathlib import Path
+
+import numpy as np
+import torch
+
+from . import VERSION, arms, paths
+from .counterfactuals import interventions as CF
+from .encoders import registry
+from .envs.env import E
+from .envs.rules import PRIMARY
+from .fusion import gmu
+from .marl import evaluate as EV
+from .marl import trainer
+from .metrics import trace as TR
+
+R = paths.load_camlds()
+P, data = R.P, R.data
+ENV_STEPS, REPEATS, MAX_STEPS = 2_000_000, 20, 64
+VAL_SEED, TEST_SEED = R.VAL_SEED, R.TEST_SEED
+
+
+def config():
+    """(EnvConfig, Rules): D1.0's primary EnvConfig (reward 'proposal', recorded movement, K = 2) and the
+    EEMARL primary rules. Identical for every arm."""
+    return R.setting(None)[0], PRIMARY
+
+
+def folds():
+    return P.ordered_folds("frozen")
+
+
+def fold_by_id(fid):
+    return next(f for f in folds() if f["fold"] == fid)
+
+
+def cell_dir(arm_name, fold_id, seed, out=None) -> Path:
+    return (out or paths.RESULTS) / "cells" / arm_name / fold_id / f"s{seed}"
+
+
+def eval_specs(fold, split, seed, repeats, cfg):
+    runs = P.runs(fold, split)
+    specs = R.specs(runs, {"val": VAL_SEED, "test": TEST_SEED}[split] + seed, repeats, cfg)
+    labels = [{"run": r["id"], "repeat": k} for r in runs for k in range(repeats)]
+    return specs, labels
+
+
+def _header(arm, fold, seed, split, condition, cfg, rules, enc_rec, device):
+    return {"dataset": "CAM-LDS", "fold": fold["fold"], "family": fold["family"], "arm": arm.name,
+            "learner": arm.learner, "fusion": arm.fusion, "seed": seed, "split": split, "condition": condition,
+            "encoder_checkpoint_sha256": enc_rec["checkpoint_sha256"] if enc_rec else None,
+            "k_capacity": cfg.k_capacity, "env_config": cfg.to_dict(), "rules": rules.to_dict(),
+            "device": str(device), "eemarl_version": VERSION}
+
+
+def _write_gz(path, obj):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with gzip.open(path, "wt", encoding="utf-8") as fh:
+        json.dump(paths._clean(obj), fh)
+    return paths.sha_file(path)
+
+
+def encoder_modules(model):
+    """The sequence modules actually inside the encoder (proves LSTM, GRU and Transformer are not aliases).
+    Protocol 1.2's recurrent encoders use their own cells (ForgetGateLSTMCell, ChoGRUCell), not torch.nn.LSTM/GRU,
+    so recurrent cells are recognised by class name."""
+    if model is None:
+        return []
+    kinds = (torch.nn.LSTM, torch.nn.GRU, torch.nn.TransformerEncoderLayer, torch.nn.MultiheadAttention)
+    return sorted({type(m).__name__ for m in model.modules()
+                   if isinstance(m, kinds) or type(m).__name__.endswith("Cell")})
+
+
+def architecture(arm, model, enc_rec, actor, critic_dim, fold, seed, env_steps, achieved, hp):
+    return {"arm": arm.to_dict(), "fold": fold["fold"], "seed": seed,
+            "encoder_class": type(model).__name__ if model is not None else None,
+            "encoder_description": registry.ENCODER_CLASS.get(arm.encoder) if arm.encoder else "none (h = 0)",
+            "encoder_parameters": int(sum(p.numel() for p in model.parameters())) if model is not None else 0,
+            "encoder_sequence_modules": encoder_modules(model),
+            "encoder_checkpoint_sha256": enc_rec["checkpoint_sha256"] if enc_rec else None,
+            "learner_class": "MAPPO (centralised critic: global state + h + agent id)" if arm.centralised
+            else "IPPO (independent critic: own local observation + h)",
+            "critic_input_dim": critic_dim, "critic_parameters": int(sum(
+                p.numel() for p in R.marl.Critic(critic_dim).parameters())),
+            "actor_class": type(actor).__name__, "fusion_mode": actor.fusion,
+            "actor_parameters": gmu.n_params(actor), "actor_input": "local observation (97) + h (64)",
+            "training_budget_env_steps": env_steps, "env_steps_achieved": achieved, "hp": hp}
+
+
+def run_cell(arm_name, fold, seed, device="cpu", out=None, env_steps=ENV_STEPS, repeats=REPEATS, hp=None,
+             enc_root=None, test=True, verbose=False, stop_after_update=None):
+    arm = arms.get(arm_name)
+    cfg, rules = config()
+    dest = cell_dir(arm_name, fold["fold"], seed, out)
+    model, enc_rec = registry.load(arm.encoder, fold, seed, device, out_root=enc_root) if arm.encoder \
+        else (None, None)
+    va, va_lab = eval_specs(fold, "val", seed, repeats, cfg)
+    t0 = time.time()
+    res = trainer.train(arm, model, cfg, P.runs(fold, "train"), va, seed, env_steps, data.W, MAX_STEPS, rules,
+                        device, hp, resume_path=dest / "resume" / "state.pkl", verbose=verbose,
+                        stop_after_update=stop_after_update)
+    actor, bank = res["actor"], res["bank"]
+    rows_v, tr_v = EV.evaluate(actor, va, bank.tables(va), cfg, MAX_STEPS, rules, device, labels=va_lab,
+                               header=_header(arm, fold, seed, "val", "dynamic", cfg, rules, enc_rec, device),
+                               trace=True)
+    s_v = EV.summarise(rows_v)
+    if (s_v["E1"], s_v["P1"]) != (res["best_validation"]["E1"], res["best_validation"]["P1"]):
+        raise RuntimeError(f"{dest}: traced validation does not reproduce the selected checkpoint")
+    hashes = {"trace_val_dynamic": TR.save(tr_v, dest / "traces" / "val_dynamic.npz")}
+    sealed_sha = None
+    if test:
+        te, te_lab = eval_specs(fold, "test", seed, repeats, cfg)
+        rows_t, tr_t = EV.evaluate(actor, te, bank.tables(te), cfg, MAX_STEPS, rules, device, labels=te_lab,
+                                   header=_header(arm, fold, seed, "test", "dynamic", cfg, rules, enc_rec, device),
+                                   trace=True)
+        blob = json.dumps(paths._clean({"summary": EV.summarise(rows_t), "rows": rows_t}),
+                          sort_keys=True).encode("utf-8")
+        dest.mkdir(parents=True, exist_ok=True)
+        (dest / "sealed_test.json").write_bytes(blob)
+        sealed_sha = paths.sha_bytes(blob)
+        hashes["trace_test_dynamic"] = TR.save(tr_t, dest / "traces" / "test_dynamic.npz")
+    actor_cpu = {k: v.detach().cpu() for k, v in actor.state_dict().items()}
+    torch.save(actor_cpu, dest / "actor.pt")
+    hashes["actor_pt"] = paths.sha_file(dest / "actor.pt")
+    hashes["diagnostics"] = _write_gz(dest / "diagnostics.json.gz", res["diagnostics"])
+    arch = architecture(arm, model, enc_rec, actor, R.marl.critic_dim(arm.centralised), fold, seed, env_steps,
+                        res["env_steps_achieved"], res["hp"])
+    paths.write_json(dest / "architecture.json", arch)
+    act = tr_v["act"].astype(np.int64)
+    joint = {tuple(a) for a in act}
+    rec = {"eemarl_version": VERSION, "arm": arm_name, "learner": arm.learner, "fusion": arm.fusion,
+           "fold": fold["fold"], "family": fold["family"], "seed": seed, "test_runs": fold["test_runs"],
+           "env_steps": env_steps, "env_steps_achieved": res["env_steps_achieved"], "n_updates": res["n_updates"],
+           "eval_repeats": repeats, "val_seed": VAL_SEED + seed, "test_seed": TEST_SEED + seed,
+           "env_config": cfg.to_dict(), "rules": rules.to_dict(), "hp": res["hp"], "device": str(device),
+           "encoder_record": {k: enc_rec[k] for k in ("checkpoint", "checkpoint_sha256", "source", "best_update",
+                                                       "validation")} if enc_rec else None,
+           "curve": res["curve"], "best_update": res["best_update"], "best_validation": res["best_validation"],
+           "parameter_change": res["parameter_change"],
+           "validation_actions": {"distinct_joint_actions": len(joint),
+                                  "action_freq": (np.bincount(act.reshape(-1), minlength=E.N_ACTIONS)
+                                                  / act.size).tolist(),
+                                  "constant_policy": len(joint) == 1},
+           "diagnostics_last": res["diagnostics"][-1], "architecture": arch, "hashes": hashes,
+           "sealed_test_sha256": sealed_sha, "train_seconds": res["seconds"], "wall_seconds": time.time() - t0}
+    paths.write_json(dest / "result.json", rec)
+    rp = dest / "resume" / "state.pkl"
+    if rp.exists():
+        rp.unlink()
+    return rec
+
+
+def cell_complete(arm_name, fold_id, seed, out=None, env_steps=ENV_STEPS, repeats=REPEATS) -> bool:
+    """A cell counts only if it is a full-budget, sealed, hashed cell of this arm (never a smoke cell)."""
+    dest = cell_dir(arm_name, fold_id, seed, out)
+    p = dest / "result.json"
+    if not p.exists():
+        return False
+    r = paths.read_json(p)
+    ok = (r.get("eemarl_version") == VERSION and r["arm"] == arm_name and r["fold"] == fold_id
+          and r["seed"] == seed and r["env_steps"] == env_steps and r["eval_repeats"] == repeats
+          and r["env_steps_achieved"] == trainer.budget(env_steps)[1] and r["sealed_test_sha256"] is not None
+          and (dest / "sealed_test.json").exists()
+          and paths.sha_file(dest / "sealed_test.json") == r["sealed_test_sha256"])
+    return bool(ok)
+
+
+# ── counterfactual evaluation ────────────────────────────────────────────────────────────────────────────
+
+def run_counterfactuals(arm_name, fold, seed, split, fixed_joint, device="cpu", out=None, enc_root=None,
+                        repeats=None):
+    """Evaluate the saved policy under every declared condition on `split`. On test, the dynamic condition
+    must reproduce the sealed E1 and P1 exactly before anything is accepted; results stay sealed."""
+    arm = arms.get(arm_name)
+    cfg, rules = config()
+    dest = cell_dir(arm_name, fold["fold"], seed, out)
+    rec = paths.read_json(dest / "result.json")
+    repeats = repeats or rec["eval_repeats"]
+    model, enc_rec = registry.load(arm.encoder, fold, seed, device, out_root=enc_root) if arm.encoder \
+        else (None, None)
+    actor = gmu.build_actor(arm.fusion).to(device)
+    actor.load_state_dict(torch.load(dest / "actor.pt", map_location=device))
+    bank = R.marl.HistoryBank(model, data.W, device, h_zero=(model is None))
+    specs, labels = eval_specs(fold, split, seed, repeats, cfg)
+    tables = bank.tables(specs)
+    donors_src = P.runs(fold, "train")
+    donor_specs = R.specs(donors_src, 0, 1, cfg)
+    donor_tables = [bank.table(donor_specs[k % len(donor_specs)]) for k in range(len(specs))]
+    zf = CF.zone_frozen_from_trace(TR.load(dest / "traces" / "val_dynamic.npz"))
+    conds = {"dynamic": {}, "best_fixed": {"policy": None},
+             "zone_frozen": {"intervention": zf}, "random_matched": {"intervention": CF.RandomMatched()},
+             "knockout_zone": {"intervention": CF.ZoneKnockout()}, "knockout_type": {"intervention": CF.TypeKnockout()},
+             "knockout_reactive": {"intervention": CF.ReactiveKnockout()},
+             "knockout_anticipatory": {"intervention": CF.AnticipatoryKnockout()},
+             "knockout_lure": {"rules": replace(rules, lure_redirect=False)}}
+    if arm.encoder is not None:
+        conds["history_zero"] = {"h_mode": "zero"}
+        conds["history_shuffled"] = {"h_mode": "shuffled"}
+    summaries, hashes = {}, {}
+    B = paths.load_gate_module().B
+    for name, kw in conds.items():
+        r_ = kw.get("rules", rules)
+        hdr = _header(arm, fold, seed, split, name, cfg, r_, enc_rec, device)
+        if name == "best_fixed":
+            rows, tr = EV.evaluate(None, specs, None, cfg, MAX_STEPS, r_, device, policy=B.FixedJointPolicy(
+                fixed_joint), labels=labels, header=hdr, trace=True)
+        else:
+            rows, tr = EV.evaluate(actor, specs, tables, cfg, MAX_STEPS, r_, device,
+                                   h_mode=kw.get("h_mode", "normal"), donor_tables=donor_tables,
+                                   intervention=kw.get("intervention"), labels=labels, header=hdr, trace=True)
+        summaries[name] = EV.summarise(rows)
+        if name == "dynamic":
+            # must reproduce the cell's own trace byte for byte (npz entries carry a fixed 1980 date); the
+            # original trace is never overwritten
+            chk = dest / "traces" / f"{split}_dynamic.recheck.npz"
+            hashes[name] = TR.save(tr, chk)
+            chk.unlink()
+            if hashes[name] != rec["hashes"].get(f"trace_{split}_dynamic"):
+                raise RuntimeError(f"{dest}: the dynamic condition does not reproduce the cell's {split} trace")
+            continue
+        hashes[name] = TR.save(tr, dest / "traces" / f"{split}_{name}.npz")
+    check = None
+    if split == "test":
+        sealed = json.loads((dest / "sealed_test.json").read_text(encoding="utf-8"))["summary"]
+        check = (summaries["dynamic"]["E1"] == sealed["E1"]) and (summaries["dynamic"]["P1"] == sealed["P1"])
+        if not check:
+            raise RuntimeError(f"{dest}: the dynamic condition does not reproduce the sealed test E1/P1; "
+                               "counterfactual results rejected")
+        blob = json.dumps(paths._clean(summaries), sort_keys=True).encode("utf-8")
+        (dest / "sealed_counterfactual_test.json").write_bytes(blob)
+        paths.write_json(dest / "counterfactual_test_record.json",
+                         {"conditions": list(conds), "trace_sha256": hashes, "reproduces_sealed": True,
+                          "sealed_sha256": paths.sha_bytes(blob), "estimands": CF.ESTIMANDS,
+                          "fixed_joint": fixed_joint, "zone_frozen": {"agents": zf.agents, "types": zf.default}})
+    else:
+        if (summaries["dynamic"]["E1"], summaries["dynamic"]["P1"]) != (rec["best_validation"]["E1"],
+                                                                      rec["best_validation"]["P1"]):
+            raise RuntimeError(f"{dest}: the dynamic condition does not reproduce the validation E1/P1")
+        paths.write_json(dest / f"counterfactual_{split}.json",
+                         {"summaries": summaries, "trace_sha256": hashes, "estimands": CF.ESTIMANDS,
+                          "fixed_joint": fixed_joint, "zone_frozen": {"agents": zf.agents, "types": zf.default}})
+    return {"conditions": list(conds), "reproduces_sealed": check}
+
+
+# ── reference policies on the same evaluation episodes ───────────────────────────────────────────────────
+
+REFERENCES = ("none", "random", "best_fixed", "greedy", "planner", "clairvoyant", "clairvoyant_local")
+NONDEPLOYABLE = ("clairvoyant", "clairvoyant_local")      # read the next zone and command: upper bounds only
+REF_SEED = 700_000
+
+
+def ref_dir(fold_id, seed, out=None) -> Path:
+    return (out or paths.RESULTS) / "references" / fold_id / f"s{seed}"
+
+
+def run_references(fold, seed, split, fixed_joint, out=None, repeats=REPEATS):
+    """Reference policies on exactly the arms' evaluation episodes of (fold, seed, split). best_fixed is the
+    joint fitted on the fold's training runs (gate, by E1); planner is fitted on the training runs; only the two
+    clairvoyant references may read the future (allow_future=True). Test outputs are sealed as for cells."""
+    cfg, rules = config()
+    G = paths.load_gate_module()
+    B = G.B
+    specs, labels = eval_specs(fold, split, seed, repeats, cfg)
+    pols = {"none": B.NullPolicy(), "random": B.RandomPolicy(REF_SEED + seed),
+            "best_fixed": B.FixedJointPolicy(fixed_joint), "greedy": B.ReactivePolicy(cfg),
+            "planner": G.TransitionPlanner(P.runs(fold, "train"), cfg),
+            "clairvoyant": B.ClairvoyantCoordPolicy(cfg), "clairvoyant_local": B.ClairvoyantLocalPolicy(cfg)}
+    dest = ref_dir(fold["fold"], seed, out)
+    summaries, hashes = {}, {}
+    for name in REFERENCES:
+        hdr = {"dataset": "CAM-LDS", "fold": fold["fold"], "family": fold["family"], "arm": f"reference:{name}",
+               "seed": seed, "split": split, "condition": name, "deployable": name not in NONDEPLOYABLE,
+               "k_capacity": cfg.k_capacity, "env_config": cfg.to_dict(), "rules": rules.to_dict(),
+               "fixed_joint": list(fixed_joint) if name == "best_fixed" else None, "eemarl_version": VERSION}
+        rows, tr = EV.evaluate(None, specs, None, cfg, MAX_STEPS, rules, policy=pols[name], labels=labels,
+                               header=hdr, trace=True, allow_future=name in NONDEPLOYABLE)
+        summaries[name] = EV.summarise(rows)
+        hashes[name] = TR.save(tr, dest / "traces" / f"{split}_{name}.npz")
+    rec = {"eemarl_version": VERSION, "fold": fold["fold"], "seed": seed, "split": split, "repeats": repeats,
+           "references": list(REFERENCES), "nondeployable": list(NONDEPLOYABLE), "fixed_joint": list(fixed_joint),
+           "random_seed": REF_SEED + seed, "trace_sha256": hashes}
+    if split == "test":
+        blob = json.dumps(paths._clean(summaries), sort_keys=True).encode("utf-8")
+        dest.mkdir(parents=True, exist_ok=True)
+        (dest / "sealed_test.json").write_bytes(blob)
+        rec["sealed_sha256"] = paths.sha_bytes(blob)
+    else:
+        rec["summaries"] = summaries
+    paths.write_json(dest / f"references_{split}.json", rec)
+    return rec
+
+
+def references_complete(fold_id, seed, out=None, repeats=REPEATS) -> bool:
+    dest = ref_dir(fold_id, seed, out)
+    p = dest / "references_test.json"
+    if not p.exists():
+        return False
+    r = paths.read_json(p)
+    return bool(r.get("eemarl_version") == VERSION and r["repeats"] == repeats
+                and list(r["references"]) == list(REFERENCES) and (dest / "sealed_test.json").exists()
+                and paths.sha_file(dest / "sealed_test.json") == r["sealed_sha256"]
+                and all((dest / "traces" / f"test_{n}.npz").exists() for n in REFERENCES))

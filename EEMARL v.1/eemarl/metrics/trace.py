@@ -106,7 +106,7 @@ class TraceBuilder:
                 else np.asarray(vals, dtype=dt)
         out["defended"] = np.asarray(self.defended, np.int8)
         out.update(derive(out))
-        out["header"] = np.asarray(json.dumps(self.header, sort_keys=True))
+        out["header"] = dict(self.header)                  # a dict in memory; JSON text inside the .npz
         return out
 
 
@@ -141,6 +141,9 @@ def save(arrays: dict, path) -> str:
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(path.stem + ".tmp.npz")
+    arrays = dict(arrays)
+    if isinstance(arrays.get("header"), dict):
+        arrays["header"] = np.asarray(json.dumps(paths._clean(arrays["header"]), sort_keys=True))
     np.savez_compressed(tmp, **arrays)
     tmp.replace(path)
     return paths.sha_file(path)

@@ -39,14 +39,15 @@ def _gate_stats(g: torch.Tensor) -> np.ndarray:
 
 @torch.no_grad()
 def evaluate(actor, specs: Sequence, tables: Optional[Sequence[np.ndarray]], cfg, max_steps: int = 64,
-             rules=PRIMARY, device="cpu", h_mode: str = "normal", donors: Optional[Sequence[int]] = None,
+             rules=PRIMARY, device="cpu", h_mode: str = "normal", donor_tables: Optional[Sequence] = None,
              intervention=None, policy=None, labels: Optional[Sequence[dict]] = None,
-             header: Optional[dict] = None, trace: bool = False, batch: int = BATCH):
+             header: Optional[dict] = None, trace: bool = False, batch: int = BATCH,
+             allow_future: bool = False):
     """Returns (episode rows in spec order, trace arrays or None).
 
     actor   trained actor (greedy argmax per agent); or None with `policy(env) -> joint action`.
     h_mode  "normal": row t of the run's history table (commands [0, t)); "zero": h = 0;
-            "shuffled": row min(t, last) of the donor episode's table (donors[k]).
+            "shuffled": row min(t, last) of a borrowed history table (donor_tables[k], another run's).
     intervention  object with begin(k, env) and __call__(k, env, proposed joint action) -> joint action.
     """
     if (actor is None) == (policy is None):
@@ -63,13 +64,15 @@ def evaluate(actor, specs: Sequence, tables: Optional[Sequence[np.ndarray]], cfg
         if h_mode == "zero" or tables is None:
             return np.zeros(H_DIM, np.float32)
         if h_mode == "shuffled":
-            tab = tables[donors[k]]
+            tab = donor_tables[k]
             return tab[min(t, len(tab) - 1)]
         return tables[k][t]
 
     for s0 in range(0, n, batch):
         idx = list(range(s0, min(n, s0 + batch)))
         envs = [EEMARLEnv(cfg, max_steps, rules).reset(specs[k]) for k in idx]
+        for e in envs:
+            e.future_sealed = not allow_future             # only clairvoyant references may look ahead
         for j, k in enumerate(idx):
             if intervention is not None:
                 intervention.begin(k, envs[j])
