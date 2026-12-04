@@ -19,7 +19,7 @@ claimed. Every "met" below links to its evidence.
 | 9 | Environment validity gate passes, or the run stops with a failure report | **met (PASS)** | `results/gate/GATE.json`: EG1-EG4 pass on all 32 folds, validation runs only |
 | 10 | Full-budget cell counts, hashes and manifests match expectations | **not met: no full cells** | counting and hash checks exist and are tested (`cells.cell_complete`, `analysis.completion_counts`, `test_leakage::test_incomplete_or_smoke_cell_is_never_counted`); `results/COMPLETION.json` shows 0 / 320 per arm |
 | 11 | Resume tested by interrupting and continuing a smoke run | **met** | `test_marl::test_interrupt_and_resume_is_bit_identical`; smoke: a cell interrupted after update 2 and resumed through `cells.run_cell` gives the same actor weights (SHA-256), validation-E1 curve and validation trace (SHA-256) as the uninterrupted cell (`resume_check` in `results/SMOKE_REPORT.json`) |
-| 12 | A clean checkout runs the tests and a smoke run with the documented command | **met** | a fresh clone of commit bef5fad9 (sparse: the folders listed in README.md): `audit` PASS, `test` 81 / 81, `smoke` PASS, and its smoke report is identical to the working copy's (except run time) |
+| 12 | A clean checkout runs the tests and a smoke run with the documented command | **met** | fresh clones of commits bef5fad9 and eb023d9f (sparse: the folders listed in README.md; `core.longpaths` on Windows): `audit` PASS, `test` 81 / 81, `smoke` PASS, and its smoke report is identical to the working copy's (except run time) |
 
 ## 2. Gate result (validation only; 32 folds; per-fold differences, bootstrap 95% CI)
 
