@@ -1,5 +1,7 @@
 # Adapted Hawkeyes in TEMARL's environment (draft for protocol D1.2)
 
+> **Superseded 2026-12-04 by `deception_comparison/adapted/hawkeyes/` (v1.0).** This draft was never run. Do not run or cite it.
+
 **Status: DRAFT, 2026-11-29; revised 2026-11-30 after an independent code review (HA1, HA4, HA5, HA7, HA10). Not frozen. No test set built or scored.**
 
 Source method: Do Hoang et al., "Hawkeyes", Computer Networks 276 (2026) 111982, as rebuilt in

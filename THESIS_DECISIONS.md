@@ -46,3 +46,15 @@
 - **No freeze for this round** (student's decision). Disclosed in any write-up: TEMARL's CAM-LDS test was
   opened on 2026-11-22 and CasinoLimit's on 2026-12-01, before these baselines were run; comparator
   settings are taken from the papers or TEMARL's defaults and are never tuned on test.
+
+## 2026-12-04: adapted Hawkeyes arms; He et al. 2024 not adapted for now
+
+- **Decided by:** the student, 2026-12-04.
+- **Hawkeyes:** the main arm is **ungated** (the paper's MARL variant, Scenario 2), with the same information as
+  TEMARL's agents and no target-zone knowledge. The **gated** arm (Eq. 5) needs the target zone, which TEMARL is
+  never told, so it runs on CAM-LDS only and is reported descriptively, never as the main result. CAM-LDS P1 is
+  Hawkeyes' headline outcome. Code: `deception_comparison/adapted/hawkeyes/` v1.0; the draft in
+  `track_a_our_env/hawkeyes/` is superseded.
+- **He et al. 2024 (IEEE TIFS):** its core is a game against a learning attacker; against replayed attacks
+  little of the method would remain. Not adapted unless the full text shows otherwise; cited in related work.
+
