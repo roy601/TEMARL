@@ -98,8 +98,8 @@ python deception_comparison\adapted\hawkeyes\run_hawkeyes.py compare --world cam
 faster on a GPU. Measure first, validation data only (about 2 minutes each):
 
 ```powershell
-python deception_comparisondapted\hawkeyes\checks\pilot.py . camlds ungated 20000 1 cpu
-python deception_comparisondapted\hawkeyes\checks\pilot.py . camlds ungated 20000 1 cuda
+python deception_comparison\adapted\hawkeyes\checks\pilot.py . camlds ungated 20000 1 cpu
+python deception_comparison\adapted\hawkeyes\checks\pilot.py . camlds ungated 20000 1 cuda
 ```
 
 Use one device for all cells of an arm (each `result.json` records it). Fewer workers fit on one GPU (each
