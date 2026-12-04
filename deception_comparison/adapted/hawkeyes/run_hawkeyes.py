@@ -78,7 +78,8 @@ def train_runs(world, fold):
     return cl_world.runs(fold, "train")
 
 
-def run_cell(world: str, arm: str, fold_index: int, seed: int, env_steps=ENV_STEPS, out=None, test=True):
+def run_cell(world: str, arm: str, fold_index: int, seed: int, env_steps=ENV_STEPS, out=None, test=True,
+             device="cpu"):
     if world not in ARM_WORLDS.get(arm, ()):
         raise SystemExit(f"arm {arm} is not declared for {world}")
     E, folds = load_world(world)
@@ -96,7 +97,8 @@ def run_cell(world: str, arm: str, fold_index: int, seed: int, env_steps=ENV_STE
     cfg, max_steps = RD.config(world)
     val_specs = RD.specs(world, fold, "val", seed, cfg)
     tr = train_runs(world, fold)
-    result = D.train(E, CM.evaluate, CM.summary, world, tr, val_specs, cfg, seed, env_steps, max_steps, arm)
+    result = D.train(E, CM.evaluate, CM.summary, world, tr, val_specs, cfg, seed, env_steps, max_steps, arm,
+                     device=device)
     dest.mkdir(parents=True, exist_ok=True)
     torch.save({"nets": result["state"], "arm": arm}, dest / "model.pt")
     rec = {
@@ -108,12 +110,12 @@ def run_cell(world: str, arm: str, fold_index: int, seed: int, env_steps=ENV_STE
         "best_step": result["best_step"], "best_val": result["best_val"], "curve": result["curve"],
         "episodes": result["episodes"],
         "val_seed": RD.VAL_SEED + seed, "test_seed": RD.TEST_SEED + seed,
-        "eval_repeats": RD.REPEATS, "env_config": cfg.to_dict(), "device": "cpu",
+        "eval_repeats": RD.REPEATS, "env_config": cfg.to_dict(), "device": device,
         "torch": torch.__version__,
     }
     if test:
         write_json(dest / "TEST_STARTED.json", {"started": time.strftime("%Y-%m-%d %H:%M:%S")})
-        policy = D.make_policy(E, result["state"], tr, arm)
+        policy = D.make_policy(E, result["state"], tr, arm, device)
         rows = CM.evaluate(policy, RD.specs(world, fold, "test", seed, cfg), cfg, max_steps)
         rec["test_idle_share"] = policy.idle_steps / max(policy.steps, 1)
         blob = json.dumps({"test": rows}, sort_keys=True, default=float).encode("utf-8")
@@ -271,6 +273,7 @@ def main():
     ap.add_argument("stage", choices=["smoke", "list", "cell", "run", "compare"])
     ap.add_argument("--world", choices=WORLDS, default="camlds")
     ap.add_argument("--arm", choices=D.ARMS, default="ungated")
+    ap.add_argument("--device", choices=["cpu", "cuda"], default="cpu")
     ap.add_argument("--fold", type=int)
     ap.add_argument("--seed", type=int)
     ap.add_argument("--workers", type=int, default=20)
@@ -282,7 +285,7 @@ def main():
     if a.stage == "cell":
         if a.fold is None or a.seed is None:
             raise SystemExit("cell requires --fold and --seed")
-        run_cell(w, a.arm, a.fold, a.seed, a.env_steps); return
+        run_cell(w, a.arm, a.fold, a.seed, a.env_steps, device=a.device); return
     if a.stage == "compare":
         compare(w, a.arm); return
     if w not in ARM_WORLDS[a.arm]:
@@ -299,7 +302,7 @@ def main():
         while queue and len(running) < a.workers:
             f, s = queue.pop(0)
             cmd = [sys.executable, "-W", "ignore", __file__, "cell", "--world", w, "--arm", a.arm, "--fold", str(f),
-                   "--seed", str(s), "--env-steps", str(a.env_steps)]
+                   "--seed", str(s), "--env-steps", str(a.env_steps), "--device", a.device]
             running.append(((f, s), subprocess.Popen(cmd, env=env)))
         time.sleep(3)
         live = []

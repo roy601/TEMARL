@@ -94,6 +94,17 @@ python deception_comparison\adapted\hawkeyes\run_hawkeyes.py run --world camlds 
 python deception_comparison\adapted\hawkeyes\run_hawkeyes.py compare --world camlds --arm gated
 ```
 
+**GPU option:** add `-Device cuda` (or `--device cuda`). The per-episode update of the wide networks may be much
+faster on a GPU. Measure first, validation data only (about 2 minutes each):
+
+```powershell
+python deception_comparisondapted\hawkeyes\checks\pilot.py . camlds ungated 20000 1 cpu
+python deception_comparisondapted\hawkeyes\checks\pilot.py . camlds ungated 20000 1 cuda
+```
+
+Use one device for all cells of an arm (each `result.json` records it). Fewer workers fit on one GPU (each
+process holds its own CUDA memory); if workers die while loading PyTorch, lower `-Workers`.
+
 Do not test the timing with a smaller `--env-steps`: that cell would be saved as finished and later refused by
 `compare`.
 

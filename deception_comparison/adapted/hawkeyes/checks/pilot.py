@@ -1,4 +1,4 @@
-"""Validation-only pilot (no test data): python checks/pilot.py <repo> <world> <arm> <steps> [n_checks]."""
+"""Validation-only pilot (no test data): python checks/pilot.py <repo> <world> <arm> <steps> [n_checks] [device]."""
 import sys, time
 from pathlib import Path
 import torch
@@ -17,6 +17,7 @@ else:
     import cl_world; tr = cl_world.runs(fold, "train")
 va = RD.specs(world, fold, "val", 0, cfg)
 t0 = time.time()
-res = H.train(CM.E, CM.evaluate, CM.summary, world, tr, va, cfg, 0, steps, ms, arm, n_checks=int(sys.argv[5]) if len(sys.argv) > 5 else 5, verbose=True)
+res = H.train(CM.E, CM.evaluate, CM.summary, world, tr, va, cfg, 0, steps, ms, arm, n_checks=int(sys.argv[5]) if len(sys.argv) > 5 else 5, verbose=True,
+              device=sys.argv[6] if len(sys.argv) > 6 else "cpu")
 dt = time.time() - t0
-print(f"{world} {arm} fold {fold['fold']}: {steps} steps in {dt:.0f} s -> {dt/steps*2e6/60:.0f} min per 2M; best {res['best_val']} at {res['best_step']}; init {res['init_zones']}")
+print(f"{sys.argv[6] if len(sys.argv) > 6 else 'cpu'} {world} {arm} fold {fold['fold']}: {steps} steps in {dt:.0f} s -> {dt/steps*2e6/60:.0f} min per 2M; best {res['best_val']} at {res['best_step']}; init {res['init_zones']}")

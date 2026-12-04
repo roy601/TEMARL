@@ -1,7 +1,9 @@
 param(
     [int]$Workers = 20,
     [ValidateSet("ungated", "gated")]
-    [string]$Arm = "ungated"
+    [string]$Arm = "ungated",
+    [ValidateSet("cpu", "cuda")]
+    [string]$Device = "cpu"
 )
 
 $ErrorActionPreference = "Stop"
@@ -28,7 +30,7 @@ if ($LASTEXITCODE -ne 0) { throw "Hawkeyes unit tests failed." }
 $worlds = if ($Arm -eq "gated") { @("camlds") } else { @("camlds", "casinolimit") }
 Write-Host "[4/5] Training missing $Arm cells: $($worlds -join ', ') (safe to stop with Ctrl+C and resume)..."
 foreach ($world in $worlds) {
-    python -u deception_comparison\adapted\hawkeyes\run_hawkeyes.py run --world $world --arm $Arm --workers $Workers
+    python -u deception_comparison\adapted\hawkeyes\run_hawkeyes.py run --world $world --arm $Arm --workers $Workers --device $Device
     if ($LASTEXITCODE -ne 0) { throw "Training stopped or failed ($world). Completed cells are preserved; rerun this script to resume." }
 }
 

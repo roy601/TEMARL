@@ -18,7 +18,6 @@ Two arms:
 """
 from __future__ import annotations
 
-import copy
 import importlib.util
 import random
 import sys
@@ -161,9 +160,9 @@ class Agents:
     """D = 2 independent A2C actor-critics, shared reward. The second honeypot may not choose the first one's
     zone (a zone holds one decoy); if no other allowed zone exists it is idle that step and not trained on it."""
 
-    def __init__(self, E, n_in: int):
-        self.E = E
-        self.nets = [HR.ActorCritic(n_in, n_actions(E)) for _ in range(PAPER_HP["n_honeypots"])]
+    def __init__(self, E, n_in: int, device: str = "cpu"):
+        self.E, self.device = E, torch.device(device)
+        self.nets = [HR.ActorCritic(n_in, n_actions(E)).to(self.device) for _ in range(PAPER_HP["n_honeypots"])]
         self.opts = [torch.optim.Adam(n.parameters(), lr=PAPER_HP["lr"]) for n in self.nets]
         self._probs = {}         # (agent, state, mask) -> probabilities; valid until the weights change
 
@@ -174,8 +173,9 @@ class Agents:
         p = self._probs.get(key)
         if p is None:
             with torch.no_grad():
-                logits, _ = self.nets[d](torch.as_tensor(x).unsqueeze(0), m.unsqueeze(0))
-            p = self._probs[key] = torch.softmax(logits[0], -1)
+                logits, _ = self.nets[d](torch.as_tensor(x, device=self.device).unsqueeze(0),
+                                         m.to(self.device).unsqueeze(0))
+            p = self._probs[key] = torch.softmax(logits[0], -1).cpu()     # sampling stays on the CPU generator
         return p
 
     def act(self, x, mask, greedy=False, gen=None):
@@ -201,15 +201,15 @@ class Agents:
             g = r + PAPER_HP["gamma"] * g
             G.append(g)
         self._probs.clear()
-        G = torch.tensor(G[::-1], dtype=torch.float32)
-        X = torch.as_tensor(np.stack(xs))
+        G = torch.tensor(G[::-1], dtype=torch.float32, device=self.device)
+        X = torch.as_tensor(np.stack(xs), device=self.device)
         for d, (net, opt) in enumerate(zip(self.nets, self.opts)):
             keep = [t for t in range(len(acts)) if acts[t][d] is not None]
             if not keep:
                 continue
-            M = torch.stack([masks[t][d] for t in keep])
+            M = torch.stack([masks[t][d] for t in keep]).to(self.device)
             logits, v = net(X[keep], M)
-            a = torch.tensor([acts[t][d] for t in keep]).unsqueeze(1)
+            a = torch.tensor([acts[t][d] for t in keep], device=self.device).unsqueeze(1)
             logp = torch.log_softmax(logits, -1).gather(1, a).squeeze(1)
             adv = G[keep] - v
             loss = -(logp * adv.detach()).sum() + PAPER_HP["value_coef"] * (adv ** 2).sum()
@@ -218,7 +218,7 @@ class Agents:
             opt.step()
 
     def state_dict(self):
-        return [copy.deepcopy(n.state_dict()) for n in self.nets]
+        return [{k: v.detach().cpu().clone() for k, v in n.state_dict().items()} for n in self.nets]
 
     def load_state_dict(self, sd):
         self._probs.clear()
@@ -241,8 +241,8 @@ class HawkeyesPolicy:
         return joint_action(self.E, choices)
 
 
-def make_policy(E, nets_state, train_runs, arm):
-    agents = Agents(E, E.N_AGENTS)
+def make_policy(E, nets_state, train_runs, arm, device="cpu"):
+    agents = Agents(E, E.N_AGENTS, device)
     agents.load_state_dict(nets_state)
     return HawkeyesPolicy(E, agents, Topology(E, train_runs), arm)
 
@@ -262,7 +262,7 @@ def _seed_all(s):
 
 
 def train(E, evaluate, summary, world, train_runs, val_specs, cfg, seed, env_steps, max_steps, arm,
-          n_checks=10, verbose=False):
+          n_checks=10, verbose=False, device="cpu"):
     """One episode = one replayed training run; update after every episode. Validation at ten evenly spaced step
     marks; the checkpoint with the best selection key is kept (first maximum wins). Test data never read."""
     if arm not in ARMS:
@@ -271,7 +271,7 @@ def train(E, evaluate, summary, world, train_runs, val_specs, cfg, seed, env_ste
         raise ValueError("the gated arm needs a target zone; CasinoLimit has none")
     _seed_all(seed)
     topo = Topology(E, train_runs)
-    agents = Agents(E, E.N_AGENTS)
+    agents = Agents(E, E.N_AGENTS, device)
     gen = torch.Generator().manual_seed(seed)
     pool = E.ReplayPool(train_runs, seed=900_000 + seed, meta=E.scenario_metadata(cfg.goals))
     env = E.CommandEngagementEnv(cfg, max_steps)
