@@ -35,9 +35,9 @@ FAMILIES = {
 MAIN_TABLE = ("P1", "decoy_hit_rate", "E1", "distinct_techniques", "time_to_target", "normalised_cost")
 BEHAVIOUR_TABLE = ("coverage", "change_rate", "successful_reallocation", "response_time", "capacity_use",
                    "exposure_rate")
-SUPPORT_TABLE = ("command_hit_rate", "coverage_defended", "decoy_efficiency", "over_capacity_share",
+SUPPORT_TABLE = ("command_hit_rate", "coverage_all_commands", "decoy_efficiency", "over_capacity_share",
                  "type_switch_rate", "successful_reallocation_any_zone", "placement_precision",
-                 "unproductive_change_share", "cost_per_step_norm")
+                 "unproductive_change_share", "cost_per_step_norm", "cost_share_of_max_spend")
 DEPTH_TABLE = ("distinct_techniques", "lure_chains", "longest_engagement")
 KINDS_TABLE = ("anticipatory_engagement_share", "reactive_engagement_share", "lure_engagement_share",
                "anticipatory_yield", "reactive_yield", "lure_partner_yield", "anticipatory_precision")
@@ -57,10 +57,14 @@ def contrast(a: dict, b: dict) -> dict:
             "cohens_dz": float(d.mean() / sd) if sd and np.isfinite(sd) and sd > 0 else None}
 
 
-def family(values: dict, pairs) -> list:
+def family(values: dict, pairs, scen_of: dict = None) -> list:
     out = []
     for a, b, m in pairs:
-        out.append({"a": a, "b": b, "metric": m, **contrast(values[a][m], values[b][m])})
+        c = {"a": a, "b": b, "metric": m, **contrast(values[a][m], values[b][m])}
+        if scen_of is not None:                     # scenarios are imbalanced (gate): equal weight per scenario
+            d = {k: values[a][m][k] - values[b][m][k] for k in set(values[a][m]) & set(values[b][m])}
+            c["scenario_balanced_diff"] = scenario_balanced(d, scen_of) if d else None
+        out.append(c)
     ps = [c["p"] if c["p"] is not None else 1.0 for c in out]
     for c, ph in zip(out, EV1.holm(ps)):
         c["p_holm"] = ph
@@ -99,7 +103,7 @@ def collect(split="test", condition="dynamic", arm_names=None, folds=None, seeds
                 p = cells.cell_dir(name, f["fold"], s, out) / "traces" / f"{split}_{condition}.npz"
                 if not p.exists():
                     raise FileNotFoundError(p)
-                acc += [dict(r, family=f["family"]) for r in cell_counts(p)]
+                acc += [dict(r, family=f["family"], seed=s) for r in cell_counts(p)]
         rows[name] = acc
     return rows
 
@@ -114,9 +118,27 @@ def collect_refs(split="test", names=cells.REFERENCES, folds=None, seeds=range(1
                 p = cells.ref_dir(f["fold"], s, out) / "traces" / f"{split}_{name}.npz"
                 if not p.exists():
                     raise FileNotFoundError(p)
-                acc += [dict(r, family=f["family"]) for r in cell_counts(p)]
+                acc += [dict(r, family=f["family"], seed=s) for r in cell_counts(p)]
         rows[f"ref:{name}"] = acc
     return rows
+
+
+def robustness(rows_a: list, rows_b: list, metrics=("E1", "P1")) -> dict:
+    """Is a paired contrast carried by one seed or one scenario? Per seed: the contrast computed from that seed's
+    episodes only; per scenario: the contrast over that scenario's runs. Descriptive."""
+    out = {"by_seed": {}, "by_scenario": {}}
+    for s in sorted({r["seed"] for r in rows_a}):
+        a = MC.run_metrics([r for r in rows_a if r["seed"] == s], metrics)
+        b = MC.run_metrics([r for r in rows_b if r["seed"] == s], metrics)
+        out["by_seed"][s] = {m: contrast(a[m], b[m])["mean_diff"] for m in metrics}
+    a, b = MC.run_metrics(rows_a, metrics), MC.run_metrics(rows_b, metrics)
+    scen = {r["run"]: r["scenario"] for r in rows_a}
+    for sc in sorted(set(scen.values())):
+        runs = {k for k, v in scen.items() if v == sc}
+        out["by_scenario"][sc] = {m: {"mean_diff": contrast({k: v for k, v in a[m].items() if k in runs},
+                                                            {k: v for k, v in b[m].items() if k in runs})["mean_diff"],
+                                      "n_runs": len(runs & set(a[m]) & set(b[m]))} for m in metrics}
+    return out
 
 
 def per_run_metrics(rows_by_arm: dict, family_filter="variant_held_out") -> dict:

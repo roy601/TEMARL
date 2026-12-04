@@ -126,6 +126,9 @@ exactly the arms' episodes for every (fold, seed); the clairvoyant ones are labe
   variant-held-out test runs. Unseen-scenario folds: descriptive.
 - Paired comparison over runs: mean difference, bootstrap 95% CI (10,000 resamples, seed 20261103), two-sided
   Wilcoxon signed-rank, Cohen's dz, wins/losses/ties. Holm correction **within each family**.
+- Scenarios are imbalanced (gate: S1 holds 21 of 38 validation scenario units), so every level and every family
+  contrast is also reported scenario-balanced (each scenario weighted equally); per-seed and per-scenario
+  breakdowns of the F1-F4 contrasts show whether a result is carried by one seed or one scenario (descriptive).
 - Verdict "difference shown" only if the CI excludes 0 **and** the Holm-adjusted p < 0.05; otherwise "no
   difference shown". Equivalence is never claimed (no equivalence margin was preregistered); overlapping CIs are
   never read as equivalence.

@@ -66,9 +66,11 @@ def episode_counts(tr: dict, windows=(H_SUCCESS,) + H_SENSITIVITY) -> List[dict]
         c["exposed"] = float(bool(tr["ep_exposed"][k]))
         c["decoy_steps"] = int(g["n_active"].astype(np.int64).sum())
         c["cost"] = float(-g["r_cost"].astype(np.float64).sum())
-        # maximum possible spend: every agent holding a high-interaction decoy (the soft K rule never masks)
-        c["cost_max_horizon"] = float(E.N_AGENTS * cost_high * horizon)
-        c["cost_max_length"] = float(E.N_AGENTS * cost_high * L)
+        # correction prompt 7.2: maximum possible cost under K = 2 over the horizon (K high-interaction decoys).
+        # The soft K rule never masks, so a policy deploying more than K decoys can exceed 1.
+        c["cost_max_horizon"] = float(k_capacity * cost_high * horizon)
+        c["cost_max_length"] = float(k_capacity * cost_high * L)
+        c["cost_max_all_agents"] = float(E.N_AGENTS * cost_high * horizon)
         c["over_capacity_steps"] = int((g["n_active"].astype(np.int64) > k_capacity).sum())
         c["undefended"] = L - c["eligible"]
         # protection (CAM-LDS): objective step index t -> T = t + 1 commands; protected = censored at horizon
@@ -199,12 +201,13 @@ METRICS: Dict[str, tuple] = {
     "lure_chains": ("mean", "lure_chains", None, False, "depth"),
     "longest_engagement": ("mean", "longest_engagement", None, False, "depth"),
     # placement
-    # the user's "percentage of commands where the attacker's zone had an active decoy" (all commands; commands
-    # in undefended zones count as uncovered) and the same over commands in defended zones only
-    "coverage": ("ratio", "covered", "length", False, "placement"),
-    "coverage_defended": ("ratio", "covered", "eligible", False, "placement"),
+    # correction prompt 7.2: covered eligible commands / eligible commands (eligible = in a defended zone); the
+    # all-commands version counts commands in undefended zones as uncovered
+    "coverage": ("ratio", "covered", "eligible", False, "placement"),
+    "coverage_all_commands": ("ratio", "covered", "length", False, "placement"),
     "normalised_cost": ("ratio", "cost", "cost_max_horizon", False, "placement"),
     "cost_per_step_norm": ("ratio", "cost", "cost_max_length", False, "placement"),
+    "cost_share_of_max_spend": ("ratio", "cost", "cost_max_all_agents", False, "placement"),
     "change_rate": ("ratio", "changes", "transitions", False, "placement"),
     "reallocations_per_100": ("ratio100", "reallocations", "length", False, "placement"),
     "type_switch_rate": ("ratio", "type_switches", "switch_eligible", False, "placement"),

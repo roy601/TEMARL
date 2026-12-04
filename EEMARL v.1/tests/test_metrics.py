@@ -81,8 +81,8 @@ class TestHandTrace(unittest.TestCase):
         self.assertAlmostEqual(self.m["command_hit_rate"]["A"], 4 / 6)
         self.assertEqual(self.m["decoy_hit_rate"]["A"], 1.0)          # share of attacks with an engagement
         self.assertEqual(self.m["decoy_hit_rate"]["B"], 0.0)
-        self.assertAlmostEqual(self.m["coverage"]["C"], 1 / 2)        # the undefended command counts as uncovered
-        self.assertAlmostEqual(self.m["coverage_defended"]["C"], 1.0)
+        self.assertAlmostEqual(self.m["coverage_all_commands"]["C"], 1 / 2)   # undefended command = uncovered
+        self.assertAlmostEqual(self.m["coverage"]["C"], 1.0)                  # eligible commands only
         self.assertAlmostEqual(self.m["decoy_efficiency"]["A"], 4 / 9)
         self.assertAlmostEqual(self.m["coverage"]["A"], 5 / 6)
         self.assertAlmostEqual(self.m["E1"]["A"], 4.0)
@@ -142,8 +142,9 @@ class TestHandTrace(unittest.TestCase):
         expected = sum(float(COSTS[np.asarray(s, np.int64)].sum()) for s in
                        ([D, 0, 0, 0], [D, 0, 0, 0], [0, D, 0, 0], [0, D, D, 0], [0, D, D2, 0], [0, 0, D2, D]))
         self.assertAlmostEqual(a["cost"], expected)
-        self.assertAlmostEqual(a["cost_max_horizon"], 4 * PRIMARY.cost_high * 6)     # 4 agents, high type
-        self.assertAlmostEqual(self.m["normalised_cost"]["A"], expected / (4 * PRIMARY.cost_high * 6))
+        self.assertAlmostEqual(a["cost_max_horizon"], 2 * PRIMARY.cost_high * 6)     # K = 2, high type
+        self.assertAlmostEqual(self.m["normalised_cost"]["A"], expected / (2 * PRIMARY.cost_high * 6))
+        self.assertAlmostEqual(self.m["cost_share_of_max_spend"]["A"], expected / (4 * PRIMARY.cost_high * 6))
 
     def test_pooled_ratio_over_episodes_of_one_run(self):
         rows = [dict(self.A), dict(self.A, engaged=0, eligible=2)]

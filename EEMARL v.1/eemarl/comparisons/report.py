@@ -204,13 +204,22 @@ def build_results(split, folds, seeds, out) -> dict:
         values[f"{a}:dynamic"] = values[a]
         for c, rs in conds.items():
             values[f"{a}:{c}"] = MC.run_metrics(prim(rs))
-    families = {name: AN.family(values, pairs) for name, pairs in AN.FAMILIES.items()}
+    scen_of = {r["run"]: r["scenario"] for rs in rows.values() for r in rs}
+    families = {name: AN.family(values, pairs, scen_of) for name, pairs in AN.FAMILIES.items()}
     causal = {a: {c: {m: AN.contrast(values[f"{a}:dynamic"][m], values[f"{a}:{c}"][m]) for m in ("E1", "P1")}
                   for c in conds} for a, conds in cf_rows.items()}
     levels = {k: {m: AN.level(v) for m, v in values[k].items()} for k in rows}
+    balanced = {k: {m: AN.scenario_balanced(v, scen_of) if v else None for m, v in values[k].items()} for k in rows}
     levels_unseen = {k: {m: AN.level(v) for m, v in MC.run_metrics(unseen(rs)).items()} for k, rs in rows.items()}
     gates = {a: {"known": MC.gate_summary(prim(rows[a])), "unseen": MC.gate_summary(unseen(rows[a]))}
              for a in names}
+    def rows_of(key):
+        arm, _, c = key.partition(":")
+        return rows[arm] if c in ("", "dynamic") else cf_rows[arm][c]
+
+    pairs = sorted({(a, b) for fam in ("F1_history", "F2_learner", "F3_encoder", "F4_dynamic_vs_fixed")
+                    for a, b, _ in AN.FAMILIES[fam]})
+    robust = {f"{a} - {b}": AN.robustness(prim(rows_of(a)), prim(rows_of(b))) for a, b in pairs}
     supporting = {
         "anticipatory_share_TEMARL_minus_NoHistory": AN.contrast(
             values[AN.T]["anticipatory_engagement_share"], values["NoHistory_MAPPO"]["anticipatory_engagement_share"]),
@@ -219,8 +228,9 @@ def build_results(split, folds, seeds, out) -> dict:
     }
     return {"split": split, "folds": [f["fold"] for f in folds], "seeds": list(seeds),
             "n_primary_runs": len(values[AN.T]["E1"]), "families": families, "causal": causal,
-            "levels_primary": levels, "levels_unseen_descriptive": levels_unseen, "gate": gates,
-            "supporting": supporting, "per_run_primary": values}
+            "levels_primary": levels, "levels_scenario_balanced": balanced,
+            "levels_unseen_descriptive": levels_unseen, "gate": gates,
+            "supporting": supporting, "robustness": robust, "per_run_primary": values}
 
 
 def _metric_table(res, title, keys, metrics, note, block="levels_primary"):
@@ -237,13 +247,13 @@ def _metric_table(res, title, keys, metrics, note, block="levels_primary"):
 
 def _family_table(rows, title, note):
     lines = [f"## {title}", "", note, "",
-             "| A | B | Metric | Mean diff (A - B) | 95% CI | p (Holm) | dz | A better / B better / ties | n | Verdict |",
-             "|---|---|---|---|---|---|---|---|---|---|"]
+             "| A | B | Metric | Mean diff (A - B) | 95% CI | p (Holm) | dz | A better / B better / ties | n | "
+             "Scenario-balanced diff | Verdict |", "|---|---|---|---|---|---|---|---|---|---|---|"]
     for c in rows:
         lines.append(f"| {c['a']} | {c['b']} | {c['metric']} | {_fmt(c['mean_diff'])} | "
                      f"[{_fmt(c['ci95'][0])}, {_fmt(c['ci95'][1])}] | {_fmt(c.get('p_holm'), 4)} | "
                      f"{_fmt(c['cohens_dz'], 2)} | {c['a_better']} / {c['b_better']} / {c['ties']} | "
-                     f"{c['n_runs']} | {c['verdict']} |")
+                     f"{c['n_runs']} | {_fmt(c.get('scenario_balanced_diff'))} | {c['verdict']} |")
     return "\n".join(lines)
 
 
@@ -258,6 +268,14 @@ def render_results(res, banner) -> str:
     p += [_metric_table(res, "Table 2. Eight-arm CAM-LDS ablation", arm_keys + ["allpos_concat_MAPPO"],
                         list(AN.MAIN_TABLE) + ["coverage", "exposure_rate"],
                         "Levels, descriptive (the preregistered tests are Tables 6a-6c)."), ""]
+    bal = ["## Table 2b. Scenario-balanced levels (each scenario weighted equally; scenarios are imbalanced)", "",
+           "Mean over scenarios of the per-scenario mean over runs. Descriptive.", "",
+           "| Method | " + " | ".join(AN.MAIN_TABLE) + " |", "|---" * (len(AN.MAIN_TABLE) + 1) + "|"]
+    for k in arm_keys + ref_keys:
+        if k in res["levels_scenario_balanced"]:
+            bal.append(f"| {k} | " + " | ".join(_fmt(res["levels_scenario_balanced"][k].get(m))
+                                                for m in AN.MAIN_TABLE) + " |")
+    p += ["\n".join(bal), ""]
     p += ["## Table 3. CasinoLimit results", "", "Not produced by EEMARL v.1 (BLOCKERS.md, B3).", ""]
     p += [_metric_table(res, "Table 4. Main same-environment comparison", arm_keys + ref_keys,
                         list(AN.MAIN_TABLE), "P1, hit rate, E1, depth, time to target: higher is better; normalised "
@@ -293,6 +311,17 @@ def render_results(res, banner) -> str:
     p += ["## Supporting contrasts (descriptive)", "", "| Contrast | Mean diff | 95% CI | n |", "|---|---|---|---|"]
     for k, c in s.items():
         p.append(f"| {k} | {_fmt(c['mean_diff'])} | [{_fmt(c['ci95'][0])}, {_fmt(c['ci95'][1])}] | {c['n_runs']} |")
+    p += ["", "## Robustness of the preregistered contrasts (descriptive)", "",
+          "Per seed: the contrast from that seed's episodes only (mean difference over runs). Per scenario: the "
+          "contrast over that scenario's runs. Shows whether a result is carried by one seed or one scenario.", "",
+          "| Contrast | Metric | Seeds with A > B | Per-seed range | Per scenario: mean diff (runs) |",
+          "|---|---|---|---|---|"]
+    for name, r in res["robustness"].items():
+        for m in ("E1", "P1"):
+            ds = [v[m] for v in r["by_seed"].values() if v[m] is not None]
+            sc = "; ".join(f"{k}: {_fmt(v[m]['mean_diff'])} ({v[m]['n_runs']})" for k, v in r["by_scenario"].items())
+            p.append(f"| {name} | {m} | {sum(d > 0 for d in ds)} / {len(ds)} | "
+                     f"{_fmt(min(ds)) if ds else 'n/a'} to {_fmt(max(ds)) if ds else 'n/a'} | {sc} |")
     p += ["", "## Table 7. Gate diagnostics (g weights the current state, 1 - g weights history)", "",
           "Every traced step and agent; descriptive.", "",
           "| Arm | Subset | mean g | std g | p5 / p50 / p95 | below 0.05 | above 0.95 | steps |",

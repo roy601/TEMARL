@@ -47,6 +47,8 @@ Derived fields (`trace.derive`), stored and re-derived by the tests:
 - Primary summary: the **29 variant-held-out test runs**. The 3 unseen-scenario folds (S2, S3, S6; 13 runs) are
   reported separately and are descriptive only.
 - Levels: mean over runs with a bootstrap 95% CI. Comparisons: paired over runs (PROTOCOL.md Section 9).
+- Scenarios are imbalanced (the gate: S1 holds most units), so every level and every family contrast is also
+  reported **scenario-balanced**: the mean over scenarios of the per-scenario mean over runs.
 
 ## 3. Prediction (Table 1; not recomputed by EEMARL)
 
@@ -59,8 +61,8 @@ From the already opened protocol 1.2 Stage 1 file (`camlds_encoder/out_test/STAG
 | Metric | Kind | Definition | Direction |
 |---|---|---|---|
 | **E1** | mean | engaged commands per episode | higher |
-| **Decoy hit rate** (`decoy_hit_rate`) | mean | share of attack episodes with at least one engaged command ("percentage of attacks that contacted or were trapped by a placed decoy") | higher |
-| Command hit rate (`command_hit_rate`) | ratio | engaged commands / commands in defended zones | higher |
+| **Decoy hit rate** (`decoy_hit_rate`) | mean | **episode level**: share of attack episodes with at least one engaged command ("percentage of attacks that contacted or were trapped by a placed decoy") | higher |
+| Command hit rate (`command_hit_rate`) | ratio | **event level**, reported separately and never mixed with the above: engaged commands / commands in defended zones | higher |
 | **Exposure rate** (`exposure_rate`) | mean | share of episodes in which the attacker recognised a decoy (burned; after that no decoy engages) | lower |
 | **Efficiency** (`decoy_efficiency`) | ratio | engaged commands / active decoy-steps | higher |
 
@@ -83,10 +85,11 @@ From the already opened protocol 1.2 Stage 1 file (`camlds_encoder/out_test/STAG
 
 | Metric | Kind | Definition | Direction |
 |---|---|---|---|
-| **Coverage** | ratio | covered commands / **all** commands ("percentage of commands where the attacker's zone had an active decoy"; commands in undefended zones count as uncovered) | higher |
-| Coverage, defended zones (`coverage_defended`) | ratio | covered commands / commands in defended zones | higher |
-| **Normalised cost** | ratio | total decoy cost / (4 x 0.5 x H): the episode's spend as a share of the maximum possible spend (all 4 agents holding a high-interaction decoy for the whole recorded attack). Cost per active decoy per step: 0.5 high-interaction (network resource, environment), 0.1 low-interaction (credential, file, persona). Counts number, type and duration of decoys | lower |
+| **Coverage** | ratio | covered eligible commands / eligible commands (eligible = the attacker's zone is defended; correction prompt 7.2) | higher |
+| Coverage, all commands (`coverage_all_commands`) | ratio | covered commands / all commands (the user's wording "percentage of commands where the attacker's zone had an active decoy"; commands in undefended zones count as uncovered) | higher |
+| **Normalised cost** | ratio | total decoy cost / (K x 0.5 x H) = the maximum possible cost under K = 2 over the horizon (correction prompt 7.2). Cost per active decoy per step: 0.5 high-interaction (network resource, environment), 0.1 low-interaction (credential, file, persona); counts number, type and duration of decoys. The soft K rule never masks, so a policy deploying more than K decoys can exceed 1 | lower |
 | Cost per step (`cost_per_step_norm`) | ratio | the same with the episode length L instead of H | lower |
+| Share of the maximum spend (`cost_share_of_max_spend`) | ratio | total cost / (4 x 0.5 x H): all 4 agents holding a high-interaction decoy for the whole attack; always in [0, 1] | lower |
 | **Change rate** | ratio | steps whose placement changed / (L - 1) transitions | descriptive |
 | Changes, activations, deactivations, reallocations per 100 steps | ratio x 100 | events / L x 100 | descriptive |
 | Type switch rate | ratio | type switches / (agent, step) pairs with a decoy before and after (t > 0) | descriptive |
