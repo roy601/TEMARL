@@ -90,7 +90,36 @@ Do not test the timing with a smaller `--env-steps`: that cell would be saved as
 by `compare`.
 
 Outputs: `results_v1.0/<world>/cells/<fold>/s<seed>/` (`result.json`, `sealed_test.json`; `model.pt` stays on
-the PC) and `results_v1.0/COMPARISON_<world>.{txt,json}`. Push `results_v1.0/` afterwards.
+the PC) and `results_v1.0/COMPARISON_<world>.{txt,json}`. Push `results_v1.0/` afterwards. Actual run on PC 2
+with 20 workers: about 10 minutes per CAM-LDS cell, about 3.5 hours in total.
+
+## Results (v1.0, run on PC 2, 2026-12-04)
+
+All 370 cells finished (CAM-LDS 320, CasinoLimit 50); `compare` checked every cell (full budget, sealed hash)
+and that all 31,200 test episodes equal TEMARL's. Means per attack run; paired bootstrap 95% CI; Holm.
+
+| World, folds | TEMARL | NoHistory | DRD-PPO | TEMARL - DRD-PPO |
+|---|---|---|---|---|
+| CAM-LDS primary (29 runs), E1 | 14.26 | 11.99 | 12.05 | **+2.21 [+1.70, +2.79]**, Holm p = 7.8e-6, 28 of 29 runs TEMARL higher |
+| CAM-LDS primary (29 runs), P1 | 0.448 | 0.406 | 0.385 | **+0.063 [+0.025, +0.107]**, Holm p = 8.3e-4, 25 of 29 |
+| CAM-LDS unseen scenarios (13 runs), E1, descriptive | 5.94 | 5.72 | 2.17 | +3.76 [+1.56, +6.02] |
+| CAM-LDS unseen scenarios (13 runs), P1, descriptive | 0.003 | 0.013 | 0.017 | -0.013 [-0.038, +0.005] |
+| CasinoLimit (114 runs), E1 | 18.33 | 18.55 | 14.06 | **+4.26 [+3.35, +5.25]**, Holm p = 1.7e-15, 90 of 114 (8 lower) |
+
+Reading (NoHistory vs DRD-PPO was not a pre-declared test; the points below are descriptive):
+
+- **CAM-LDS:** TEMARL is higher on both outcomes. DRD-PPO (one central agent, no h) lands at the same E1 as
+  NoHistory MAPPO (four agents, no h), 12.05 vs 11.99. On CAM-LDS the gap to TEMARL therefore matches the gap
+  that h makes, not a difference between centralised PPO and MAPPO.
+- **CasinoLimit:** TEMARL is higher by 4.26, but NoHistory MAPPO is about as far above DRD-PPO. Here the gap
+  comes from the MAPPO design (zone agents, larger actor), not from h (in CL-D1.0 NoHistory was not below
+  TEMARL).
+- **Unseen scenarios:** DRD-PPO engages far less (2.17 vs 5.94); P1 is near zero for every method.
+
+Note on the printed disclosure: the COMPARISON files say DRD-PPO's settings come "from the paper, its
+figures or our earlier replication's declared choices". More exactly: published values from the paper, R1
+and cost timing from the paper's figures as read in our replication, and every unpublished PPO detail from
+TEMARL's MAPPO (register). The output files are left as produced.
 
 ## Honest scope
 
