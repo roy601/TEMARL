@@ -1,0 +1,165 @@
+{
+ "method": "DRD-PPO (Li et al. 2025) adapted to TEMARL's environment (not an exact reproduction)",
+ "version": "1.0",
+ "paper_doi": "10.1038/s41598-025-00348-0",
+ "world": "casinolimit",
+ "fold": "F2",
+ "family": null,
+ "seed": 0,
+ "env_steps": 2000000,
+ "budget_note": "2M TEMARL-matched steps; paper trained 500 episodes of 30 steps",
+ "paper_hp": {
+  "lr": 0.005,
+  "gamma": 0.9,
+  "clip": 0.2,
+  "hidden": 32,
+  "R1": 1.0,
+  "cost_high": 0.5,
+  "cost_low": 0.1,
+  "entropy_coef": 0.0
+ },
+ "assumed_hp": {
+  "activation": "relu",
+  "gae_lambda": 0.95,
+  "epochs": 10,
+  "n_envs": 64,
+  "rollout_len": 64,
+  "max_grad_norm": 10.0,
+  "adam_eps": 1e-05,
+  "advantage_norm": true,
+  "critic": "LayerNorm, 2 x 128 ReLU, orthogonal init"
+ },
+ "high_interaction": [
+  "decoy_network_resource",
+  "decoy_environment"
+ ],
+ "low_interaction": [
+  "decoy_credential",
+  "decoy_file",
+  "decoy_persona"
+ ],
+ "n_joint_actions": 171,
+ "state_dim": 330,
+ "best_step": 1400832,
+ "best_val": {
+  "E1": 15.806521739130435,
+  "P1": null,
+  "episodes": 460
+ },
+ "curve": [
+  {
+   "update": 49,
+   "step": 200704,
+   "val_E1": 14.691304347826087,
+   "val_P1": null,
+   "episodes": 2799,
+   "train_dwell": 9.64,
+   "policy_entropy": 2.5653347969055176
+  },
+  {
+   "update": 98,
+   "step": 401408,
+   "val_E1": 15.641304347826088,
+   "val_P1": null,
+   "episodes": 5627,
+   "train_dwell": 13.685,
+   "policy_entropy": 0.7265020608901978
+  },
+  {
+   "update": 146,
+   "step": 598016,
+   "val_E1": 14.571739130434782,
+   "val_P1": null,
+   "episodes": 8342,
+   "train_dwell": 15.5525,
+   "policy_entropy": 0.30837029218673706
+  },
+  {
+   "update": 195,
+   "step": 798720,
+   "val_E1": 14.743478260869566,
+   "val_P1": null,
+   "episodes": 11176,
+   "train_dwell": 14.575,
+   "policy_entropy": 0.20439565181732178
+  },
+  {
+   "update": 244,
+   "step": 999424,
+   "val_E1": 14.730434782608695,
+   "val_P1": null,
+   "episodes": 13939,
+   "train_dwell": 14.0825,
+   "policy_entropy": 0.19795751571655273
+  },
+  {
+   "update": 293,
+   "step": 1200128,
+   "val_E1": 14.741304347826087,
+   "val_P1": null,
+   "episodes": 16791,
+   "train_dwell": 14.265,
+   "policy_entropy": 0.1612672507762909
+  },
+  {
+   "update": 342,
+   "step": 1400832,
+   "val_E1": 15.806521739130435,
+   "val_P1": null,
+   "episodes": 19577,
+   "train_dwell": 16.08,
+   "policy_entropy": 0.12857279181480408
+  },
+  {
+   "update": 390,
+   "step": 1597440,
+   "val_E1": 15.11304347826087,
+   "val_P1": null,
+   "episodes": 22248,
+   "train_dwell": 16.37,
+   "policy_entropy": 0.1585041731595993
+  },
+  {
+   "update": 439,
+   "step": 1798144,
+   "val_E1": 15.339130434782609,
+   "val_P1": null,
+   "episodes": 25093,
+   "train_dwell": 14.9875,
+   "policy_entropy": 0.10956317186355591
+  },
+  {
+   "update": 488,
+   "step": 1998848,
+   "val_E1": 15.63695652173913,
+   "val_P1": null,
+   "episodes": 27831,
+   "train_dwell": 14.9,
+   "policy_entropy": 0.14094889163970947
+  }
+ ],
+ "episodes": 27831,
+ "updates": 488,
+ "val_seed": 100000,
+ "test_seed": 200000,
+ "eval_repeats": 20,
+ "env_config": {
+  "beta": 0.2,
+  "p_goal": 0.7,
+  "p_stay": 0.8,
+  "k_capacity": 2,
+  "goal_steps": 1,
+  "aggregation": "max",
+  "movement": "recorded",
+  "goals": "d1",
+  "efficacy": 1.0,
+  "reward": "proposal",
+  "depth_bonus": 1.0,
+  "exposure_penalty": 5.0
+ },
+ "device": "cpu",
+ "torch": "2.6.0+cu124",
+ "sealed_test_sha256": "8992d7d1bb3f1ef67aab0ebc70e6c1e57e4d8ce8b9519412db9a757d4381ab24",
+ "test_episodes": 460,
+ "seconds": 590.0
+}

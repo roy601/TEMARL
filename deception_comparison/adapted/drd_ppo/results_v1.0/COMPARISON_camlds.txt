@@ -1,0 +1,22 @@
+DRD-PPO adapted baseline (v1.0) vs TEMARL, camlds
+Same frozen environment, folds, information, seeds 0-9, 2M-step budget and test episodes (8400 test episodes checked identical to TEMARL's); simulation only.
+
+primary (tested; baseline added after TEMARL test opening):
+  TEMARL    E1=14.263  P1=0.448
+  NoHistory E1=11.995  P1=0.406
+  DRD-PPO   E1=12.053  P1=0.385
+  TEMARL - DRD-PPO E1: +2.211 [+1.703, +2.785], n=29 Holm p=7.798e-06, TEMARL higher
+  TEMARL - DRD-PPO P1: +0.063 [+0.025, +0.107], n=29 Holm p=0.0008304, TEMARL higher
+
+unseen (descriptive only):
+  TEMARL    E1=5.935  P1=0.003
+  NoHistory E1=5.721  P1=0.013
+  DRD-PPO   E1=2.175  P1=0.017
+  TEMARL - DRD-PPO E1: +3.761 [+1.562, +6.019], n=13
+  TEMARL - DRD-PPO P1: -0.013 [-0.038, +0.005], n=13
+
+Important: this is an adapted baseline, not a reproduction of the paper's simulation (which our
+replication found not reproducible from the published text). Every paper component is listed in
+ADAPTATION_REGISTER.md. TEMARL's test results were opened before this baseline was run (CAM-LDS
+2026-11-22, CasinoLimit 2026-12-01); DRD-PPO's settings come from the paper, its figures or our
+earlier replication's declared choices, never from test data.

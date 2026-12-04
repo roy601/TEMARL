@@ -1,0 +1,112 @@
+{
+ "method": "DRD-PPO (Li et al. 2025) adapted to TEMARL's environment (not an exact reproduction)",
+ "version": "1.0",
+ "world": "camlds",
+ "primary_units": 29,
+ "seeds": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7,
+  8,
+  9
+ ],
+ "repeats": 20,
+ "paired_test_episodes": 8400,
+ "primary": {
+  "means": {
+   "TEMARL": {
+    "E1": 14.26310344827586,
+    "P1": 0.44827586206896547
+   },
+   "NoHistory": {
+    "E1": 11.994827586206897,
+    "P1": 0.4063793103448276
+   },
+   "DRD-PPO": {
+    "E1": 12.052586206896551,
+    "P1": 0.38517241379310346
+   }
+  },
+  "contrasts": [
+   {
+    "comparison": "TEMARL - DRD-PPO",
+    "outcome": "E1",
+    "mean": 2.2105172413793106,
+    "ci": [
+     1.7029094827586204,
+     2.7851853448275854
+    ],
+    "p": 3.899121149800377e-06,
+    "n_runs": 29,
+    "runs_a_better": 28,
+    "runs_b_better": 1,
+    "p_holm": 7.798242299600753e-06,
+    "verdict": "TEMARL higher"
+   },
+   {
+    "comparison": "TEMARL - DRD-PPO",
+    "outcome": "P1",
+    "mean": 0.0631034482758621,
+    "ci": [
+     0.02517241379310348,
+     0.10689655172413796
+    ],
+    "p": 0.0008304366954617187,
+    "n_runs": 29,
+    "runs_a_better": 25,
+    "runs_b_better": 4,
+    "p_holm": 0.0008304366954617187,
+    "verdict": "TEMARL higher"
+   }
+  ]
+ },
+ "unseen": {
+  "means": {
+   "TEMARL": {
+    "E1": 5.935384615384615,
+    "P1": 0.003461538461538462
+   },
+   "NoHistory": {
+    "E1": 5.721153846153846,
+    "P1": 0.013076923076923076
+   },
+   "DRD-PPO": {
+    "E1": 2.1746153846153846,
+    "P1": 0.016923076923076926
+   }
+  },
+  "contrasts": [
+   {
+    "comparison": "TEMARL - DRD-PPO",
+    "outcome": "E1",
+    "mean": 3.76076923076923,
+    "ci": [
+     1.5618365384615387,
+     6.019298076923077
+    ],
+    "p": 0.010498046875,
+    "n_runs": 13,
+    "runs_a_better": 11,
+    "runs_b_better": 2
+   },
+   {
+    "comparison": "TEMARL - DRD-PPO",
+    "outcome": "P1",
+    "mean": -0.013461538461538462,
+    "ci": [
+     -0.03769230769230769,
+     0.004615384615384617
+    ],
+    "p": 0.5,
+    "n_runs": 13,
+    "runs_a_better": 1,
+    "runs_b_better": 2
+   }
+  ]
+ }
+}
