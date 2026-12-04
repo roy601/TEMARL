@@ -276,7 +276,7 @@ def render_results(res, banner) -> str:
             bal.append(f"| {k} | " + " | ".join(_fmt(res["levels_scenario_balanced"][k].get(m))
                                                 for m in AN.MAIN_TABLE) + " |")
     p += ["\n".join(bal), ""]
-    p += ["## Table 3. CasinoLimit results", "", "Not produced by EEMARL v.1 (BLOCKERS.md, B3).", ""]
+    p += ["## Table 3. CasinoLimit results", "", "Not produced by EEMARL v.1 (BLOCKERS.md, B6).", ""]
     p += [_metric_table(res, "Table 4. Main same-environment comparison", arm_keys + ref_keys,
                         list(AN.MAIN_TABLE), "P1, hit rate, E1, depth, time to target: higher is better; normalised "
                         "cost: lower is better. Adapted paper baselines: not in v1 (BLOCKERS.md, B4). Descriptive."), ""]

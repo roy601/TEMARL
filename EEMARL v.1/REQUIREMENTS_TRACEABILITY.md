@@ -9,7 +9,7 @@ BLOCKERS.md). "Smoke" = `results/SMOKE_REPORT.json` (validation data, tiny budge
 |---|---|---|---|---|
 | R0.1 | inspect repository and history; find last working implementations | PRE_IMPLEMENTATION_AUDIT.md Sections 1-4 | commit 3620cf3e (before any code) | done |
 | R0.2 | confirm executed code via imports and call sites | PRE_IMPLEMENTATION_AUDIT.md Section 1 | same | done |
-| R0.3 | SOURCE_MANIFEST.json with path, commit, SHA-256, retained behaviour | `checks/build_manifest.py` | `audit` stage: manifest check PASS | done |
+| R0.3 | SOURCE_MANIFEST.json with path, commit, SHA-256, retained behaviour | `checks/build_manifest.py` (41 sources, including every file the test suite imports or opens, found by tracing; `--check` compares by path) | `audit` stage: manifest check PASS; a clean checkout with only the README folders runs | done |
 | R0.4 | this traceability file | this file | - | done |
 | R0.5 | audit document (existed, broken, lost, authoritative, assumptions) | PRE_IMPLEMENTATION_AUDIT.md | - | done |
 
@@ -149,6 +149,7 @@ See [COMPLETION_REPORT.md](COMPLETION_REPORT.md): gate-by-gate status with evide
 |---|---|---|
 | R13.1 | folder layout of Section 13 | done (README.md) |
 | R13.2 | one resumable command for the full pipeline and separate commands per stage | done (`scripts/run_eemarl.py`) |
+| R13.3 | clean checkout runs the tests and a smoke run with the documented command | done (folders listed in README.md; COMPLETION_REPORT.md gate 12) |
 
 ## R14. Reporting
 

@@ -49,6 +49,26 @@ SOURCES = [
     ("camlds_encoder/out_test/STAGE1_RESULTS.json", "opened encoder prediction test (read, never re-scored)", "Table 1 source"),
     ("deception_comparison/track_a_our_env/common.py", "adapted-baseline interface (reference)", "load_world, evaluate, summary"),
     ("deception_comparison/d1_2/run_d12.py", "adapted-baseline interface (reference)", "config, specs, world_folds"),
+    # transitive dependencies found by tracing every repository file imported or opened during the test suite
+    # (2026-12-05; the clean-checkout check failed without camlds_real and idea01_kuwano)
+    ("Temarl_Test_v1_L1/command_data.py", "command corpus loader (imported via env_cmd / pipeline)", "unchanged"),
+    ("Temarl_Test_v1_L1/metrics_cmd.py", "D1.0 metric helpers (imported via run_d1)", "unchanged"),
+    ("Temarl_Test_v1_L1/study_spec.py", "study constants (imported)", "unchanged"),
+    ("Temarl_Test_v1_L1/train_cmd.py", "encoder training constants (imported via variants)", "BATCH_SIZE, VAL_EVERY, MIN_DELTA unchanged"),
+    ("Temarl_Test_v1_L1/thesis_system/temarl_v2/env_v2.py", "zones (imported via env_cmd)", "ZONES, DEFENDED_ZONES unchanged"),
+    ("Temarl_Test_v1_L1/thesis_system/temarl_v2/vocab_v2.py", "technique vocabulary (imported via env_cmd)", "unchanged"),
+    ("Temarl_Test_v1_L1/thesis_system/temarl_v2/payoff_frozen.json", "frozen payoff table (read)", "unchanged"),
+    ("Temarl_Test_v1_L1/thesis_system/data/camlds_commands.json", "CAM-LDS command data (read)", "recorded fact, unchanged"),
+    ("Temarl_Test_v1_L1/thesis_system/data/camlds_grounding.json", "CAM-LDS grounding (read)", "unchanged"),
+    ("Temarl_Test_v1_L1/thesis_system/data/camlds_grounding_verified.json", "CAM-LDS grounding, verified (read)", "unchanged"),
+    ("camlds_real/split_spec.py", "fold split specification (imported)", "protocol 1.0 splits unchanged"),
+    ("camlds_real/build_sidecar.py", "window sidecar (imported via data)", "unchanged"),
+    ("camlds_real/reconcile_attackmate.py", "AttackMate reconciliation (imported)", "unchanged"),
+    ("camlds_real/out/steps.jsonl", "CAM-LDS command steps (read)", "recorded fact, unchanged"),
+    ("camlds_real/out/vocab.json", "81-label vocabulary (read)", "unchanged"),
+    ("camlds_real/out/scan/ATTACKMATE_ALL.jsonl", "AttackMate execution records: recorded zones (read)", "recorded fact, unchanged"),
+    ("camlds_real/out/sidecar/steps_link.jsonl", "step links (read)", "unchanged"),
+    ("idea01_kuwano/spec.py", "frozen protocol 1.0 constants (imported via build_sidecar)", "WINDOW 16, excluded folds unchanged"),
 ]
 
 
@@ -94,7 +114,9 @@ def main():
     path = X.ROOT / "SOURCE_MANIFEST.json"
     if a.check:
         old = X.read_json(path)
-        bad = [r["path"] for r, o in zip(new["sources"], old["sources"]) if r["sha256_lf"] != o["sha256_lf"]]
+        old_by = {o["path"]: o["sha256_lf"] for o in old["sources"]}
+        new_by = {r["path"]: r["sha256_lf"] for r in new["sources"]}
+        bad = [k for k in sorted(set(old_by) | set(new_by)) if old_by.get(k) != new_by.get(k)]
         bad += ["GatedFusionTrunk"] if new["gated_fusion_class_sha256"] != old["gated_fusion_class_sha256"] else []
         bad += [k for k in new["encoder_records"] if new["encoder_records"][k] != old["encoder_records"].get(k)]
         print("manifest check:", "PASS" if not bad else "FAIL " + ", ".join(bad))

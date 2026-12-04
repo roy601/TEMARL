@@ -13,7 +13,7 @@ delay recorded attackers better than the same system without history, with a dif
 different encoder, and is its placement **causally** better than fixed or randomised placement, in an
 environment where zone and decoy-type coordination matters?
 
-Dataset: **CAM-LDS only** (CasinoLimit is BLOCKERS.md B3). Pre-existing disclosure: the CAM-LDS test runs were
+Dataset: **CAM-LDS only** (CasinoLimit is BLOCKERS.md B6). Pre-existing disclosure: the CAM-LDS test runs were
 opened before (D1.0 on 2026-11-22; encoder Stage 1 on 2026-11-10), so every EEMARL test result is post hoc with
 respect to the dataset. EEMARL's own test outputs stay sealed (only their SHA-256 is recorded) until `open-test`.
 

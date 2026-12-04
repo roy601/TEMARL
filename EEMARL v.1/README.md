@@ -39,6 +39,11 @@ python "EEMARL v.1/scripts/run_eemarl.py" all --workers 8       # audit, test, g
                                                                 # references, report (after freeze)
 ```
 
+Repository folders EEMARL reads (enough for a sparse checkout; verified by a clean clone on 2026-12-05):
+`EEMARL v.1`, `camlds_real`, `camlds_real_full_arch`, `camlds_encoder`, `Temarl_Test_v1_L1`, `idea01_kuwano`,
+`TRR_WORKS`, `temarl_marl`, `deception_comparison` (the last three only for manifest hashes). Python packages:
+numpy, scipy, torch.
+
 The RL, counterfactual, reference and test-opening stages refuse to run unless FREEZE.json matches the frozen
 files; RL also refuses unless the gate passed. A finished cell is skipped on restart; an interrupted cell resumes
 from its last validation point, bit-identically (tested).
