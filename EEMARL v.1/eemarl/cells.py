@@ -63,8 +63,10 @@ def _header(arm, fold, seed, split, condition, cfg, rules, enc_rec, device):
 
 def _write_gz(path, obj):
     path.parent.mkdir(parents=True, exist_ok=True)
-    with gzip.open(path, "wt", encoding="utf-8") as fh:
+    tmp = path.with_name(path.name + ".tmp")
+    with gzip.open(tmp, "wt", encoding="utf-8") as fh:
         json.dump(paths._clean(obj), fh)
+    tmp.replace(path)
     return paths.sha_file(path)
 
 
@@ -87,7 +89,7 @@ def architecture(arm, model, enc_rec, actor, critic_dim, fold, seed, env_steps, 
             "encoder_sequence_modules": encoder_modules(model),
             "encoder_checkpoint_sha256": enc_rec["checkpoint_sha256"] if enc_rec else None,
             "learner_class": "MAPPO (centralised critic: global state + h + agent id)" if arm.centralised
-            else "IPPO (independent critic: own local observation + h)",
+            else "parameter-sharing IPPO (local critic: own observation + h)",
             "critic_input_dim": critic_dim, "critic_parameters": int(sum(
                 p.numel() for p in R.marl.Critic(critic_dim).parameters())),
             "actor_class": type(actor).__name__, "fusion_mode": actor.fusion,
@@ -124,11 +126,12 @@ def run_cell(arm_name, fold, seed, device="cpu", out=None, env_steps=ENV_STEPS, 
         blob = json.dumps(paths._clean({"summary": EV.summarise(rows_t), "rows": rows_t}),
                           sort_keys=True).encode("utf-8")
         dest.mkdir(parents=True, exist_ok=True)
-        (dest / "sealed_test.json").write_bytes(blob)
+        paths.write_bytes(dest / "sealed_test.json", blob)
         sealed_sha = paths.sha_bytes(blob)
         hashes["trace_test_dynamic"] = TR.save(tr_t, dest / "traces" / "test_dynamic.npz")
     actor_cpu = {k: v.detach().cpu() for k, v in actor.state_dict().items()}
-    torch.save(actor_cpu, dest / "actor.pt")
+    torch.save(actor_cpu, dest / "actor.pt.tmp")
+    (dest / "actor.pt.tmp").replace(dest / "actor.pt")
     hashes["actor_pt"] = paths.sha_file(dest / "actor.pt")
     hashes["diagnostics"] = _write_gz(dest / "diagnostics.json.gz", res["diagnostics"])
     arch = architecture(arm, model, enc_rec, actor, R.marl.critic_dim(arm.centralised), fold, seed, env_steps,
@@ -166,11 +169,15 @@ def cell_complete(arm_name, fold_id, seed, out=None, env_steps=ENV_STEPS, repeat
         return False
     r = paths.read_json(p)
     ok = (r.get("eemarl_version") == VERSION and r["arm"] == arm_name and r["fold"] == fold_id
+          and r["rules"] == config()[1].to_dict() and r["env_config"] == config()[0].to_dict()
           and r["seed"] == seed and r["env_steps"] == env_steps and r["eval_repeats"] == repeats
-          and r["env_steps_achieved"] == trainer.budget(env_steps)[1] and r["sealed_test_sha256"] is not None
+          and r["env_steps_achieved"] == trainer.budget(env_steps, r["hp"])[1] and r["sealed_test_sha256"] is not None
           and (dest / "sealed_test.json").exists()
           and paths.sha_file(dest / "sealed_test.json") == r["sealed_test_sha256"])
-    return bool(ok)
+    artifacts = {"actor_pt": dest/"actor.pt", "trace_val_dynamic": dest/"traces/val_dynamic.npz",
+                 "trace_test_dynamic": dest/"traces/test_dynamic.npz", "diagnostics": dest/"diagnostics.json.gz"}
+    return bool(ok and all(v.exists() and paths.sha_file(v)==r['hashes'].get(k) for k,v in artifacts.items()))
+
 
 
 # ── counterfactual evaluation ────────────────────────────────────────────────────────────────────────────
@@ -186,6 +193,8 @@ def run_counterfactuals(arm_name, fold, seed, split, fixed_joint, device="cpu", 
     repeats = repeats or rec["eval_repeats"]
     model, enc_rec = registry.load(arm.encoder, fold, seed, device, out_root=enc_root) if arm.encoder \
         else (None, None)
+    if paths.sha_file(dest / "actor.pt") != rec["hashes"]["actor_pt"]:
+        raise RuntimeError("actor checkpoint integrity failure")
     actor = gmu.build_actor(arm.fusion).to(device)
     actor.load_state_dict(torch.load(dest / "actor.pt", map_location=device))
     bank = R.marl.HistoryBank(model, data.W, device, h_zero=(model is None))
@@ -194,18 +203,16 @@ def run_counterfactuals(arm_name, fold, seed, split, fixed_joint, device="cpu", 
     donors_src = P.runs(fold, "train")
     donor_specs = R.specs(donors_src, 0, 1, cfg)
     donor_tables = [bank.table(donor_specs[k % len(donor_specs)]) for k in range(len(specs))]
-    zf = CF.zone_frozen_from_trace(TR.load(dest / "traces" / "val_dynamic.npz"))
+
     conds = {"dynamic": {}, "best_fixed": {"policy": None},
-             "zone_frozen": {"intervention": zf}, "random_matched": {"intervention": CF.RandomMatched()},
-             "knockout_zone": {"intervention": CF.ZoneKnockout()}, "knockout_type": {"intervention": CF.TypeKnockout()},
-             "knockout_reactive": {"intervention": CF.ReactiveKnockout()},
-             "knockout_anticipatory": {"intervention": CF.AnticipatoryKnockout()},
-             "knockout_lure": {"rules": replace(rules, lure_redirect=False)}}
+             "random_response": {"intervention": CF.RandomResponse()},
+             "knockout_lure": {"rules": replace(rules, lure_redirect=False)},
+             "budget_off": {"rules": replace(rules, capacity="unlimited")}}
     if arm.encoder is not None:
         conds["history_zero"] = {"h_mode": "zero"}
         conds["history_shuffled"] = {"h_mode": "shuffled"}
     summaries, hashes = {}, {}
-    B = paths.load_gate_module().B
+    from .envs.gate import B
     for name, kw in conds.items():
         r_ = kw.get("rules", rules)
         hdr = _header(arm, fold, seed, split, name, cfg, r_, enc_rec, device)
@@ -235,25 +242,25 @@ def run_counterfactuals(arm_name, fold, seed, split, fixed_joint, device="cpu", 
             raise RuntimeError(f"{dest}: the dynamic condition does not reproduce the sealed test E1/P1; "
                                "counterfactual results rejected")
         blob = json.dumps(paths._clean(summaries), sort_keys=True).encode("utf-8")
-        (dest / "sealed_counterfactual_test.json").write_bytes(blob)
+        paths.write_bytes(dest / "sealed_counterfactual_test.json", blob)
         paths.write_json(dest / "counterfactual_test_record.json",
                          {"conditions": list(conds), "trace_sha256": hashes, "reproduces_sealed": True,
                           "sealed_sha256": paths.sha_bytes(blob), "estimands": CF.ESTIMANDS,
-                          "fixed_joint": fixed_joint, "zone_frozen": {"agents": zf.agents, "types": zf.default}})
+                          "fixed_joint": fixed_joint})
     else:
         if (summaries["dynamic"]["E1"], summaries["dynamic"]["P1"]) != (rec["best_validation"]["E1"],
                                                                       rec["best_validation"]["P1"]):
             raise RuntimeError(f"{dest}: the dynamic condition does not reproduce the validation E1/P1")
         paths.write_json(dest / f"counterfactual_{split}.json",
                          {"summaries": summaries, "trace_sha256": hashes, "estimands": CF.ESTIMANDS,
-                          "fixed_joint": fixed_joint, "zone_frozen": {"agents": zf.agents, "types": zf.default}})
+                          "fixed_joint": fixed_joint})
     return {"conditions": list(conds), "reproduces_sealed": check}
 
 
 # ── reference policies on the same evaluation episodes ───────────────────────────────────────────────────
 
 REFERENCES = ("none", "random", "best_fixed", "greedy", "planner", "clairvoyant", "clairvoyant_local")
-NONDEPLOYABLE = ("clairvoyant", "clairvoyant_local")      # read the next zone and command: upper bounds only
+NONDEPLOYABLE = ("clairvoyant", "clairvoyant_local")      # read the next zone and command: privileged heuristics, not optimal bounds
 REF_SEED = 700_000
 
 
@@ -266,7 +273,7 @@ def run_references(fold, seed, split, fixed_joint, out=None, repeats=REPEATS):
     joint fitted on the fold's training runs (gate, by E1); planner is fitted on the training runs; only the two
     clairvoyant references may read the future (allow_future=True). Test outputs are sealed as for cells."""
     cfg, rules = config()
-    G = paths.load_gate_module()
+    from .envs import gate as G
     B = G.B
     specs, labels = eval_specs(fold, split, seed, repeats, cfg)
     pols = {"none": B.NullPolicy(), "random": B.RandomPolicy(REF_SEED + seed),
@@ -290,7 +297,7 @@ def run_references(fold, seed, split, fixed_joint, out=None, repeats=REPEATS):
     if split == "test":
         blob = json.dumps(paths._clean(summaries), sort_keys=True).encode("utf-8")
         dest.mkdir(parents=True, exist_ok=True)
-        (dest / "sealed_test.json").write_bytes(blob)
+        paths.write_bytes(dest / "sealed_test.json", blob)
         rec["sealed_sha256"] = paths.sha_bytes(blob)
     else:
         rec["summaries"] = summaries
@@ -307,4 +314,19 @@ def references_complete(fold_id, seed, out=None, repeats=REPEATS) -> bool:
     return bool(r.get("eemarl_version") == VERSION and r["repeats"] == repeats
                 and list(r["references"]) == list(REFERENCES) and (dest / "sealed_test.json").exists()
                 and paths.sha_file(dest / "sealed_test.json") == r["sealed_sha256"]
-                and all((dest / "traces" / f"test_{n}.npz").exists() for n in REFERENCES))
+                and all((dest / "traces" / f"test_{n}.npz").exists() and
+                    paths.sha_file(dest / "traces" / f"test_{n}.npz") == r["trace_sha256"][n] for n in REFERENCES))
+
+
+def counterfactual_complete(arm_name, fold_id, seed, out=None):
+    dest=cell_dir(arm_name,fold_id,seed,out)
+    rp=dest/'counterfactual_test_record.json'
+    if not rp.exists(): return False
+    r=paths.read_json(rp)
+    expected=set(CF.CONDITIONS)
+    if arms.get(arm_name).encoder is None: expected -= {'history_zero','history_shuffled'}
+    if set(r['conditions'])!=expected or not r['reproduces_sealed']: return False
+    sealed=dest/'sealed_counterfactual_test.json'
+    if not sealed.exists() or paths.sha_file(sealed)!=r['sealed_sha256']: return False
+    return all((dest/'traces'/f'test_{c}.npz').exists() and paths.sha_file(dest/'traces'/f'test_{c}.npz')==h
+               for c,h in r['trace_sha256'].items())

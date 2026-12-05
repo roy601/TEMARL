@@ -15,13 +15,10 @@ import numpy as np
 
 from .. import paths
 
-CAT_NONE, CAT_REACTIVE, CAT_ANTICIPATORY, CAT_LURE = 0, 1, 2, 3
-CATEGORY_NAMES = {CAT_NONE: "not covered", CAT_REACTIVE: "reactive", CAT_ANTICIPATORY: "anticipatory",
-                  CAT_LURE: "lure-directed"}
 N_AG = 4
 
 STEP_SCALARS = {
-    "ep": np.int32, "t": np.int16, "rec_zone": np.int8, "zone_prev": np.int8, "zone": np.int8,
+    "n_high": np.int8, "denied": np.int8, "ep": np.int32, "t": np.int16, "rec_zone": np.int8, "zone_prev": np.int8, "zone": np.int8,
     "followed": np.bool_, "n_active": np.int8, "phi": np.float32, "rho": np.float32, "engaged": np.bool_,
     "exposed": np.bool_, "lure": np.bool_, "wired": np.int8, "dead_end": np.bool_,
     "dead_end_exposed": np.bool_, "chain": np.bool_, "goal_cmd": np.bool_, "in_target": np.bool_,
@@ -29,7 +26,7 @@ STEP_SCALARS = {
     "r_depth": np.float32, "r_expose": np.float32, "r_chain": np.float32, "r_cost": np.float32,
     "term": np.int8, "obs_hash": np.uint64, "glob_hash": np.uint64, "h_hash": np.uint64,
 }
-STEP_VECTORS = {"act": np.int8, "dec_before": np.int8, "gate_mean": np.float32, "gate_std": np.float32,
+STEP_VECTORS = {"proposed": np.int8, "act": np.int8, "dec_before": np.int8, "gate_mean": np.float32, "gate_std": np.float32,
                 "gate_lo": np.int8, "gate_hi": np.int8}
 EPISODE_FIELDS = {"ep_run": str, "ep_scenario": str, "ep_repeat": np.int16, "ep_p1": np.bool_,
                   "ep_target": np.int8, "ep_entry": np.int8, "ep_horizon": np.int16, "ep_length": np.int16,
@@ -58,7 +55,7 @@ class TraceBuilder:
     def add_step(self, k, info, acts, obs_hash, glob_hash, h_hash, gate):
         s = self.steps
         s["ep"].append(k)
-        for key, src in (("t", "t"), ("rec_zone", "recorded_zone"), ("zone_prev", "zone_prev"),
+        for key, src in (("n_high", "n_high"), ("denied", "denied"), ("t", "t"), ("rec_zone", "recorded_zone"), ("zone_prev", "zone_prev"),
                          ("zone", "zone"), ("followed", "followed"), ("n_active", "n_active"), ("phi", "phi"),
                          ("rho", "rho"), ("engaged", "engaged"), ("exposed", "exposed"), ("lure", "lure"),
                          ("wired", "wired"), ("dead_end", "dead_end"), ("dead_end_exposed", "dead_end_exposed"),
@@ -70,7 +67,8 @@ class TraceBuilder:
         s["obs_hash"].append(obs_hash)
         s["glob_hash"].append(glob_hash)
         s["h_hash"].append(h_hash)
-        s["act"].append(np.asarray(acts, np.int8))
+        s["proposed"].append(np.asarray(acts, np.int8))
+        s["act"].append(np.asarray(info["executed"], np.int8))
         s["dec_before"].append(np.asarray(info["decoys_before"], np.int8))
         g = np.full((4, N_AG), np.nan, np.float32) if gate is None else np.asarray(gate, np.float32)
         s["gate_mean"].append(g[0])
@@ -110,31 +108,8 @@ class TraceBuilder:
         return out
 
 
-def derive(a: dict) -> dict:
-    """Placement events and coverage categories from the raw fields (METRIC_SPEC.md Section 3). Stored in the
-    trace and recomputed by tests to prove they follow from the raw fields."""
-    n = len(a["ep"])
-    agent_of = {int(z): i for i, z in enumerate(a["defended"])}
-    act, before = a["act"].astype(np.int64), a["dec_before"].astype(np.int64)
-    on, was = act != 0, before != 0
-    first = a["t"] == 0
-    changed = (act != before).any(1) & ~first
-    n_act = (on & ~was).sum(1)
-    n_deact = (was & ~on).sum(1)
-    n_realloc = np.minimum(n_act, n_deact)
-    n_switch = (on & was & (act != before)).sum(1)
-    eligible = np.array([int(z) in agent_of for z in a["zone"]], bool)
-    covered = np.zeros(n, bool)
-    for i in range(n):
-        if eligible[i]:
-            covered[i] = act[i, agent_of[int(a["zone"][i])]] != 0
-    cat = np.full(n, CAT_NONE, np.int8)
-    cat[covered & a["followed"]] = CAT_LURE
-    cat[covered & ~a["followed"] & (a["zone"] == a["zone_prev"])] = CAT_REACTIVE
-    cat[covered & ~a["followed"] & (a["zone"] != a["zone_prev"])] = CAT_ANTICIPATORY
-    return {"changed": changed, "n_act": n_act.astype(np.int8), "n_deact": n_deact.astype(np.int8),
-            "n_realloc": n_realloc.astype(np.int8), "n_switch": n_switch.astype(np.int8),
-            "eligible": eligible, "covered": covered, "category": cat}
+def derive(a):
+    return {"eligible": np.isin(a["zone"], a["defended"])}
 
 
 def save(arrays: dict, path) -> str:
@@ -177,7 +152,7 @@ def replay_check(a: dict, specs, cfg, rules, max_steps=64) -> int:
         for i in range(sl.start, sl.stop):
             if h64(env.local_obs()) != a["obs_hash"][i] or h64(env.global_state()) != a["glob_hash"][i]:
                 raise AssertionError(f"observation hash mismatch at episode {k}, step {a['t'][i]}")
-            r, _, info = env.step(a["act"][i].astype(np.int64))
+            r, _, info = env.step(a["proposed"][i].astype(np.int64))
             if info["engaged"] != bool(a["engaged"][i]) or abs(
                     r - float(a["r_engage"][i] + a["r_depth"][i] + a["r_expose"][i] + a["r_chain"][i]
                               + a["r_cost"][i])) > 1e-5:

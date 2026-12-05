@@ -190,7 +190,7 @@ class TestFairness(unittest.TestCase):
         cfg, rules = cells.config()
         self.assertEqual(cfg.k_capacity, 2)
         self.assertEqual(rules, PRIMARY)
-        self.assertEqual(rules.capacity, "soft")
+        self.assertEqual(rules.capacity, "hard")
         self.assertNotIn("arm", inspect.signature(cells.config).parameters)
         self.assertEqual(E.N_ACTIONS, 6)
 

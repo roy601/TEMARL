@@ -1,13 +1,4 @@
-# -*- coding: utf-8 -*-
-"""EEMARL environment: the frozen D1.0 `CommandEngagementEnv` plus the declared defender rules of `rules.py`.
-
-`step` follows the frozen D1.0 step line by line; the only changes are marked `# EEMARL`. With
-`rules.D1_EQUIVALENT` it reproduces D1.0 exactly (rewards, done flags, info, statistics, observations), which
-tests/test_env.py checks step by step on every CAM-LDS run.
-
-The class is defined at module level (picklable for resumable training) and subclasses the environment module
-registered as `env_cmd` (D1.0 for CAM-LDS, loaded through `paths.load_camlds`).
-"""
+"""Fixed honeypots; transient response decisions. Legacy observation slots encode last responses."""
 from __future__ import annotations
 
 import sys
@@ -16,7 +7,7 @@ from typing import Sequence
 import numpy as np
 
 from .. import paths
-from .rules import HIGH_TYPES, LOW_TYPES, PRIMARY, Rules
+from .rules import ACTIONS, HIGH_TYPES, LOW_TYPES, PRIMARY, Rules
 
 if "env_cmd" not in sys.modules:
     paths.load_camlds()
@@ -28,9 +19,9 @@ TERM_NONE, TERM_OBJECTIVE, TERM_HORIZON = 0, 1, 2
 def action_costs(rules: Rules) -> np.ndarray:
     c = np.zeros(E.N_ACTIONS, np.float64)
     for name in HIGH_TYPES:
-        c[E.ACTIONS.index(name)] = rules.cost_high
+        c[ACTIONS.index(name)] = rules.cost_high
     for name in LOW_TYPES:
-        c[E.ACTIONS.index(name)] = rules.cost_low
+        c[ACTIONS.index(name)] = rules.cost_low
     return c
 
 
@@ -60,15 +51,27 @@ class EEMARLEnv(E.CommandEngagementEnv):
         super().__init__(cfg if cfg is not None else E.EnvConfig(), max_steps)
         self.rules = rules
         self.costs = action_costs(rules)
-        self.receivers = (None if rules.lure_receivers is None
-                          else frozenset(E.ACTIONS.index(n) for n in rules.lure_receivers))
-        self.high = frozenset(E.ACTIONS.index(n) for n in HIGH_TYPES)
+        self.high = frozenset(ACTIONS.index(n) for n in HIGH_TYPES)
+
+    def response_score(self, labels, action):
+        # Compatibility inherited from the published-project tactic mapping, NOT observed response effects.
+        if action == 0: return self.rules.ordinary_efficacy
+        return E.command_payoff(labels, action, self.cfg.aggregation)
+
+    def arbitrate(self, proposed):
+        acts = np.asarray(proposed, np.int64).copy()
+        if self.rules.capacity == "hard":
+            order = [(self.t + j) % E.N_AGENTS for j in range(E.N_AGENTS)]
+            requests = [i for i in order if int(acts[i]) in self.high]
+            for i in requests[self.cfg.k_capacity:]: acts[i] = 0
+        return acts
 
     def reset(self, spec):
         super().reset(spec)
         self.st.update({"cost": 0.0, "chain_bonus_events": 0, "dead_end_exposures": 0,
                         "high_decoy_steps": 0, "low_decoy_steps": 0, "hard_collisions": 0})
         self.episode_reward = 0.0
+        self.honeypots_present = (True,) * E.N_AGENTS
         return self
 
     def step(self, actions: Sequence[int]):
@@ -83,13 +86,11 @@ class EEMARLEnv(E.CommandEngagementEnv):
         cfg, R, NULL = self.cfg, self.rules, E.NULL
         zone_prev, decoys_before = self.zone, self.decoys.copy()           # EEMARL: trace fields
 
-        n_active = int((acts != NULL).sum())
-        if n_active <= cfg.k_capacity:
-            phi = 1.0
-        elif R.capacity == "soft":                                          # D1.0 rule (primary)
-            phi = cfg.k_capacity / n_active
-        else:                                                               # EEMARL switch: collision
-            phi = 0.0
+        proposed = acts.copy()
+        acts = self.arbitrate(proposed)
+        n_active = int((acts != NULL).sum())  # special responses, never honeypot existence
+        n_high = sum(int(x) in self.high for x in acts)
+        phi = 1.0
 
         followed = self.pending >= 0
         if followed:
@@ -109,22 +110,18 @@ class EEMARLEnv(E.CommandEngagementEnv):
         wired = -1
         rho = 0.0
         lure = dead_end = dead_end_exposed = False
-        if d != NULL and not self.burned:
-            rho = phi * cfg.efficacy * E.command_payoff(labels, d, cfg.aggregation)
+        if ag is not None and not self.burned:
+            rho = phi * cfg.efficacy * self.response_score(labels, d)
             if u[E.U_ENGAGE] < rho:
                 engaged = True
                 if u[E.U_BURN] < cfg.beta * (1.0 - rho):
                     exposed = True
-                if d in E.LURES:
+                if d in (3, 4):
                     lure = True
                     self.st["lure_engagements"] += 1
                     if R.lure_redirect:                                     # EEMARL: knockout switch
-                        if self.receivers is None:                          # D1.0: any active decoy
-                            partners = [z for z in E.AGENT_ZONE
-                                        if z != nz and acts[E.ZONE_AGENT[z]] != NULL]
-                        else:                                               # EEMARL: typed receivers
-                            partners = [z for z in E.AGENT_ZONE
-                                        if z != nz and int(acts[E.ZONE_AGENT[z]]) in self.receivers]
+                        partners = [z for z in E.AGENT_ZONE
+                                    if z != nz and int(acts[E.ZONE_AGENT[z]]) in self.high]
                         if partners:
                             wired = partners[min(int(u[E.U_WIRE] * len(partners)), len(partners) - 1)]
                         else:
@@ -149,7 +146,7 @@ class EEMARLEnv(E.CommandEngagementEnv):
             self.st["labels_engaged"] += len(labels)
             if nz == self.target:
                 self.st["engaged_in_target"] += 1
-            if followed and self._chain_open:
+            if followed and self._chain_open and d in self.high:
                 self.st["lure_chains"] += 1
                 chain = True
         else:
@@ -165,7 +162,7 @@ class EEMARLEnv(E.CommandEngagementEnv):
         self.my_engaged[:] = False
         if engaged:
             self.my_engaged[ag] = True
-        self.load = n_active
+        self.load = n_high
         self.cur_cmd = labels
         self.st["decoys_deployed"] += n_active
         if n_active >= 2:
@@ -173,10 +170,8 @@ class EEMARLEnv(E.CommandEngagementEnv):
         for i in range(E.N_AGENTS):
             if acts[i] != NULL:
                 self.st[E._DECOY_KEY[i]] += 1
-        if n_active > cfg.k_capacity:
+        if n_high > cfg.k_capacity:
             self.st["capacity_violations"] += 1
-            if R.capacity == "hard":
-                self.st["hard_collisions"] += 1
         cost = float(self.costs[acts].sum())                                # EEMARL: shared cost
         self.st["cost"] += cost
         n_high = sum(int(a) in self.high for a in acts)
@@ -210,6 +205,8 @@ class EEMARLEnv(E.CommandEngagementEnv):
 
         info = {"engaged": engaged, "exposed": exposed, "zone": nz, "labels": labels, "rho": rho,
                 "phi": phi, "wired": wired, "followed": followed,
+                "proposed": proposed.tolist(), "executed": acts.tolist(), "n_high": n_high,
+                "denied": int(np.count_nonzero(proposed != acts)), "honeypots_present": self.honeypots_present,
                 # EEMARL trace fields (decision-time state and separate reward components)
                 "t": t, "zone_prev": zone_prev, "recorded_zone": int(self.spec.positions[t]),
                 "decoys_before": decoys_before, "n_active": n_active, "lure": lure, "dead_end": dead_end,

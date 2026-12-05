@@ -18,6 +18,7 @@ local observation) is identical in both learners.
 from __future__ import annotations
 
 import copy
+import hashlib
 import pickle
 import random
 import time
@@ -38,7 +39,7 @@ from .evaluate import evaluate, summarise
 
 M = paths.load_camlds().marl                       # frozen mappo_cmd
 HP = dict(M.HP)                                    # D1.0 values; a cell may only receive a copy
-RESUME_VERSION = 1
+RESUME_VERSION = 2
 
 
 class Interrupted(RuntimeError):
@@ -130,6 +131,21 @@ def _set_rng_state(st):
         torch.cuda.set_rng_state_all(st["cuda"])
 
 
+def update_value_scale(critic, optimizer, vnorm, returns):
+    """Preserve raw value predictions as running target coordinates change.
+    Reset output-layer Adam moments because its affine parameterization changed.
+    This is an explicit adaptation from the inherited ValueNorm implementation.
+    """
+    mu, sd = vnorm.stats() if vnorm.debias > 0 else (0.0, 1.0)
+    vnorm.update(returns)
+    new_mu, new_sd = vnorm.stats()
+    layer = critic.net[-1]
+    with torch.no_grad():
+        layer.weight.mul_(sd / new_sd)
+        layer.bias.mul_(sd).add_(mu-new_mu).div_(new_sd)
+    for param in layer.parameters(): optimizer.state.pop(param, None)
+
+
 def budget(env_steps: int, hp: Optional[dict] = None):
     """D1.0's convention: (number of PPO updates, environment steps achieved). 2,000,000 -> (488, 1,998,848)."""
     hp = HP if hp is None else hp
@@ -148,6 +164,12 @@ def train(arm, encoder, cfg, train_runs, val_specs, seed: int, env_steps: int, w
     torch.manual_seed(seed)
     np.random.seed(seed % (2 ** 32))
     random.seed(seed)
+    fingerprint = hashlib.sha256(pickle.dumps((arm.to_dict(), seed, env_steps, hp, cfg.to_dict(),
+        rules.to_dict(), train_runs, val_specs, window, max_steps), protocol=4))
+    if encoder is not None:
+        for key, value in encoder.state_dict().items():
+            fingerprint.update(key.encode()); fingerprint.update(value.detach().cpu().numpy().tobytes())
+    identity = fingerprint.hexdigest()
     t0 = time.time()
 
     bank = M.HistoryBank(encoder, window, device, h_zero=(encoder is None))
@@ -171,7 +193,7 @@ def train(arm, encoder, cfg, train_runs, val_specs, seed: int, env_steps: int, w
     if resume_path is not None and Path(resume_path).exists():
         with open(resume_path, "rb") as fh:
             saved = pickle.load(fh)
-        if saved["version"] != RESUME_VERSION or saved["identity"] != (arm.name, seed, env_steps, hp):
+        if saved["version"] != RESUME_VERSION or saved["identity"] != identity:
             raise RuntimeError(f"{resume_path}: resume state belongs to another cell or configuration")
         actor.load_state_dict(saved["actor"])
         critic.load_state_dict(saved["critic"])
@@ -241,9 +263,10 @@ def train(arm, encoder, cfg, train_runs, val_specs, seed: int, env_steps: int, w
         Cb = torch.as_tensor(buf_c.reshape(N, -1), device=device)
         Ab = torch.as_tensor(buf_a.reshape(N), device=device)
         LPb = torch.as_tensor(buf_lp.reshape(N), device=device)
-        Vold = torch.as_tensor(buf_v.reshape(N), device=device)
+        old_raw_values = vals.reshape(N)
         Rb = torch.as_tensor(ret.reshape(N), device=device)
-        vnorm.update(Rb)
+        update_value_scale(critic, opt_c, vnorm, Rb)
+        Vold = torch.as_tensor(np.asarray(vnorm.normalize(old_raw_values), np.float32), device=device)
         Rn = torch.as_tensor(np.asarray(vnorm.normalize(Rb.cpu().numpy()), np.float32), device=device)
         advb = torch.as_tensor(adv.reshape(N), device=device)
         advb = (advb - advb.mean()) / (advb.std() + 1e-8)
@@ -314,7 +337,7 @@ def train(arm, encoder, cfg, train_runs, val_specs, seed: int, env_steps: int, w
             state["upd"] = upd
             if resume_path is not None:
                 state_save = dict(state, elapsed=state["elapsed"] + time.time() - t0)
-                blob = {"version": RESUME_VERSION, "identity": (arm.name, seed, env_steps, hp),
+                blob = {"version": RESUME_VERSION, "identity": identity,
                         "actor": actor.state_dict(), "critic": critic.state_dict(), "opt_a": opt_a.state_dict(),
                         "opt_c": opt_c.state_dict(), "vnorm": vnorm, "vec": vec, "state": state_save,
                         "init_actor": init_actor, "init_critic": init_critic, "init_gate": init_gate,

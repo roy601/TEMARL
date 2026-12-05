@@ -217,12 +217,10 @@ def build_results(split, folds, seeds, out) -> dict:
         arm, _, c = key.partition(":")
         return rows[arm] if c in ("", "dynamic") else cf_rows[arm][c]
 
-    pairs = sorted({(a, b) for fam in ("F1_history", "F2_learner", "F3_encoder", "F4_dynamic_vs_fixed")
+    pairs = sorted({(a, b) for fam in ("F1_history", "F2_learner", "F3_encoder", "F4_response_vs_fixed")
                     for a, b, _ in AN.FAMILIES[fam]})
     robust = {f"{a} - {b}": AN.robustness(prim(rows_of(a)), prim(rows_of(b))) for a, b in pairs}
     supporting = {
-        "anticipatory_share_TEMARL_minus_NoHistory": AN.contrast(
-            values[AN.T]["anticipatory_engagement_share"], values["NoHistory_MAPPO"]["anticipatory_engagement_share"]),
         "gated_minus_concat_E1": AN.contrast(values[AN.T]["E1"], values["allpos_concat_MAPPO"]["E1"]),
         "gated_minus_concat_P1": AN.contrast(values[AN.T]["P1"], values["allpos_concat_MAPPO"]["P1"]),
     }
@@ -239,7 +237,7 @@ def _metric_table(res, title, keys, metrics, note, block="levels_primary"):
     for k in keys:
         if k not in res[block]:
             continue
-        label = k + (" (non-deployable upper bound)" if k.replace("ref:", "") in cells.NONDEPLOYABLE else "")
+        label = k + (" (nondeployable future-information reference)" if k.replace("ref:", "") in cells.NONDEPLOYABLE else "")
         lines.append(f"| {label} | " + " | ".join(_ci(res[block][k][m]) if m in res[block][k] else "n/a"
                                                 for m in metrics) + " |")
     return "\n".join(lines)
@@ -264,9 +262,9 @@ def render_results(res, banner) -> str:
             f"pooled per run); primary = variant-held-out runs (n = {n}); 95% bootstrap CI (10,000, seed 20261103).")
     arm_keys = [a.name for a in arms.MAIN]
     ref_keys = [f"ref:{r}" for r in cells.REFERENCES]
-    p = [f"# EEMARL v.1 results: {banner}", "", meta, ""]
+    p = [f"# EEMARL response revision results: {banner}", "", meta, ""]
     p += [_metric_table(res, "Table 2. Eight-arm CAM-LDS ablation", arm_keys + ["allpos_concat_MAPPO"],
-                        list(AN.MAIN_TABLE) + ["coverage", "exposure_rate"],
+                        list(AN.MAIN_TABLE) + ["response_hit_rate", "exposure_rate"],
                         "Levels, descriptive (the preregistered tests are Tables 6a-6c)."), ""]
     bal = ["## Table 2b. Scenario-balanced levels (each scenario weighted equally; scenarios are imbalanced)", "",
            "Mean over scenarios of the per-scenario mean over runs. Descriptive.", "",
@@ -278,20 +276,20 @@ def render_results(res, banner) -> str:
     p += ["\n".join(bal), ""]
     p += ["## Table 3. CasinoLimit results", "", "Not produced by EEMARL v.1 (BLOCKERS.md, B6).", ""]
     p += [_metric_table(res, "Table 4. Main same-environment comparison", arm_keys + ref_keys,
-                        list(AN.MAIN_TABLE), "P1, hit rate, E1, depth, time to target: higher is better; normalised "
+                        list(AN.MAIN_TABLE), "P1, hit rate, E1, depth, horizon-capped target score: higher is better; normalised response "
                         "cost: lower is better. Adapted paper baselines: not in v1 (BLOCKERS.md, B4). Descriptive."), ""]
-    p += [_metric_table(res, "Table 5. Placement behaviour", arm_keys + ref_keys, list(AN.BEHAVIOUR_TABLE),
-                        "Coverage up; response time (steps) down; exposure down; change rate and capacity use are "
-                        "descriptive. Successful reallocation uses H = 3 (METRIC_SPEC.md). Descriptive."), ""]
-    p += [_metric_table(res, "Table 5a. Supporting placement and deception metrics", arm_keys + ref_keys,
+    p += [_metric_table(res, "Table 5. Response behaviour", arm_keys + ref_keys, list(AN.BEHAVIOUR_TABLE),
+                        "Exposure down; response changes and high-interaction budget use are "
+                        "descriptive.  Descriptive."), ""]
+    p += [_metric_table(res, "Table 5a. Supporting response and deception metrics", arm_keys + ref_keys,
                         list(AN.SUPPORT_TABLE), "Descriptive (METRIC_SPEC.md gives every formula)."), ""]
-    p += [_metric_table(res, "Table 5b. Interaction depth and placement kinds", arm_keys,
+    p += [_metric_table(res, "Table 5b. Interaction depth", arm_keys,
                         list(AN.DEPTH_TABLE) + list(AN.KINDS_TABLE), "Descriptive."), ""]
     fam = res["families"]
-    p += [_family_table(fam["F4_dynamic_vs_fixed"], "Table 6a. Dynamic versus fixed placement (TEMARL)",
+    p += [_family_table(fam["F4_response_vs_fixed"], "Table 6a. Learned versus fixed responses (TEMARL)",
                         "Family F4, preregistered, Holm within the family."), ""]
-    p += [_family_table(fam["F5_placement_kinds"], "Table 6b. Placement-kind contribution: Delta E1(k), Delta P1(k) "
-                        "(TEMARL)", "Family F5, preregistered, Holm across the 10 tests (5 kinds x E1, P1)."), ""]
+    p += [_family_table(fam["F5_interaction"], "Table 6b. Interaction sensitivity: Delta E1(k), Delta P1(k) "
+                        "(TEMARL)", "Family F5, preregistered, Holm across the 4 tests (2 interventions x E1, P1)."), ""]
     lines = ["## Table 6c. Causal contrasts for every arm (dynamic minus condition)", "",
              "Descriptive (only TEMARL's F4/F5 are preregistered). Mean difference [95% CI], E1 then P1.", "",
              "| Arm | " + " | ".join(AN.CF_CONDITIONS) + " |", "|---" * (len(AN.CF_CONDITIONS) + 1) + "|"]
@@ -304,7 +302,7 @@ def render_results(res, banner) -> str:
     for name, title in (("F1_history", "Table 6d. History (TEMARL vs NoHistory MAPPO)"),
                         ("F2_learner", "Table 6e. Learner (TEMARL vs Transformer + IPPO)"),
                         ("F3_encoder", "Table 6f. Encoder (TEMARL vs LSTM / GRU MAPPO)"),
-                        ("F6_vs_references", "Table 6g. Every arm versus random and best fixed placement")):
+                        ("F6_vs_references", "Table 6g. Every arm versus random and fixed responses")):
         p += [_family_table(fam[name], title, f"Family {name.split('_')[0]}, preregistered, Holm within the "
                                               "family."), ""]
     s = res["supporting"]
@@ -336,7 +334,7 @@ def render_results(res, banner) -> str:
                      f"{_fmt(q['p50'], 2)} / {_fmt(q['p95'], 2)} | {_fmt(g['saturated_below_0.05'])} | "
                      f"{_fmt(g['saturated_above_0.95'])} | {g['steps']} |")
     p += ["", _metric_table(res, "Unseen-scenario folds (descriptive, few scenario units)", arm_keys + ref_keys,
-                            ["E1", "P1", "decoy_hit_rate", "coverage"], "S2, S3, S6 test runs; descriptive only.",
+                            ["E1", "P1", "episode_hit_rate", "response_hit_rate"], "S2, S3, S6 test runs; descriptive only.",
                             block="levels_unseen_descriptive"), ""]
     return "\n".join(p) + "\n"
 
@@ -353,9 +351,11 @@ def open_test(out):
                or (v["counterfactual_test"] is not None and v["counterfactual_test"] < v["expected"])}
     if missing:
         raise SystemExit(f"refusing to open the test: incomplete {missing}")
-    paths.write_json(opened, {"opened": time.strftime("%Y-%m-%d %H:%M:%S"), "completion": counts})
     res = build_results("test", cells.folds(), list(range(10)), out)
     res["completion"] = counts
     paths.write_json(out / "OPENED" / "RESULTS.json", res)
-    (out / "OPENED" / "TEST_REPORT.md").write_text(render_results(res, "TEST (opened once)"), encoding="utf-8")
+    paths.write_bytes(out / "OPENED" / "TEST_REPORT.md", render_results(res, "TEST (opened once)").encode("utf-8"))
+    paths.write_json(opened, {"opened": time.strftime("%Y-%m-%d %H:%M:%S"), "completion": counts,
+        "results_sha256": paths.sha_file(out / "OPENED" / "RESULTS.json"),
+        "report_sha256": paths.sha_file(out / "OPENED" / "TEST_REPORT.md")})
     print("test opened ->", out / "OPENED" / "TEST_REPORT.md")

@@ -145,3 +145,19 @@ class Resume(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ValueCoordinates(unittest.TestCase):
+    def test_rescaling_preserves_raw_values_and_clipping_reference(self):
+        critic=M.Critic(M.critic_dim(False))
+        opt=torch.optim.Adam(critic.parameters())
+        norm=M.ValueNorm()
+        x=torch.randn(7,M.critic_dim(False))
+        before=critic(x).detach().numpy()
+        trainer.update_value_scale(critic,opt,norm,torch.tensor([100.,200.,300.]))
+        raw=norm.denormalize(critic(x).detach().numpy())
+        np.testing.assert_allclose(raw,before,atol=3e-5)
+        np.testing.assert_allclose(norm.normalize(before),critic(x).detach().numpy(),atol=1e-6)
+        before=raw.copy()
+        trainer.update_value_scale(critic,opt,norm,torch.tensor([-900.,300.,1200.]))
+        np.testing.assert_allclose(norm.denormalize(critic(x).detach().numpy()),before,atol=1e-4)

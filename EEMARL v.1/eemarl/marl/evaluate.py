@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """Greedy evaluation of a trained actor (or a reference policy) with optional step traces, history
-interventions and placement interventions. The loop is D1.0's `evaluate_team` (batched, argmax per agent,
+interventions and response interventions. The loop is D1.0's `evaluate_team` (batched, argmax per agent,
 shared h), so traced and untraced runs give identical episodes."""
 from __future__ import annotations
 

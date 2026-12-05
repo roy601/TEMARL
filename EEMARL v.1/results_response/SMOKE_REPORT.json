@@ -1,0 +1,868 @@
+{
+ "what": "SMOKE RUN: fold 0, seed 0, validation data only, tiny budgets. Not results.",
+ "fold": "1_autostart_localaccount",
+ "gate_fold0_fixed_joints": {
+  "E1": [
+   0,
+   0,
+   0,
+   0
+  ],
+  "P1": [
+   0,
+   0,
+   0,
+   0
+  ]
+ },
+ "arms": {
+  "allpos_MAPPO": {
+   "val_E1": 1.0,
+   "val_P1": 0.0,
+   "encoder_class": "CausalPredictor",
+   "encoder_sequence_modules": [
+    "MultiheadAttention",
+    "TransformerEncoderLayer"
+   ],
+   "learner": "MAPPO (centralised critic: global state + h + agent id)",
+   "fusion": "gmu",
+   "actor_parameters": 23622,
+   "critic_input_dim": 196,
+   "parameter_change": {
+    "actor_final_vs_init_l2": 0.1490432769060135,
+    "actor_selected_vs_init_l2": 0.09312453866004944,
+    "critic_final_vs_init_l2": 2.014573812484741,
+    "gate_selected_vs_init_l2": 0.0347265899181366
+   },
+   "distinct_joint_actions": 1,
+   "trace_steps_replayed": 31,
+   "metrics_from_trace": {
+    "E1": {
+     "1_autostart_pam": 1.0
+    },
+    "P1": {
+     "1_autostart_pam": 0.0
+    },
+    "response_hit_rate": {
+     "1_autostart_pam": 0.09523809523809523
+    },
+    "episode_hit_rate": {
+     "1_autostart_pam": 0.5
+    },
+    "exposure_rate": {
+     "1_autostart_pam": 0.5
+    },
+    "distinct_techniques": {
+     "1_autostart_pam": 1.0
+    },
+    "lure_chains": {
+     "1_autostart_pam": 0.0
+    },
+    "longest_engagement": {
+     "1_autostart_pam": 0.5
+    },
+    "horizon_capped_target_score": {
+     "1_autostart_pam": 0.5535714285714286
+    },
+    "response_cost": {
+     "1_autostart_pam": 6.200000286102295
+    },
+    "normalised_response_cost": {
+     "1_autostart_pam": 0.18452381803875878
+    },
+    "high_response_budget_use": {
+     "1_autostart_pam": 0.0
+    },
+    "denied_request_share": {
+     "1_autostart_pam": 0.0
+    },
+    "response_change_rate": {
+     "1_autostart_pam": 0.0
+    }
+   },
+   "gate": {
+    "available": true,
+    "mean_g": 0.849070686005777,
+    "std_g": 0.007944546978263151,
+    "quantiles_g": {
+     "p5": 0.845,
+     "p25": 0.845,
+     "p50": 0.845,
+     "p75": 0.845,
+     "p95": 0.875
+    },
+    "per_zone_mean_g": {
+     "DMZ": 0.8536107790085578,
+     "LAN": 0.8507992509872683,
+     "User": 0.8470916209682342,
+     "Admin": 0.8447810930590476
+    },
+    "saturated_below_0.05": 0.0,
+    "saturated_above_0.95": 0.10572076612903226,
+    "history_weight_mean": 0.15092931399422305,
+    "steps": 31
+   },
+   "counterfactual_E1": {
+    "dynamic": 1.0,
+    "best_fixed": 0.5,
+    "random_response": 3.0,
+    "knockout_lure": 1.0,
+    "budget_off": 1.0,
+    "history_zero": 1.0,
+    "history_shuffled": 1.0
+   }
+  },
+  "allpos_IPPO": {
+   "val_E1": 2.5,
+   "val_P1": 0.0,
+   "encoder_class": "CausalPredictor",
+   "encoder_sequence_modules": [
+    "MultiheadAttention",
+    "TransformerEncoderLayer"
+   ],
+   "learner": "parameter-sharing IPPO (local critic: own observation + h)",
+   "fusion": "gmu",
+   "actor_parameters": 23622,
+   "critic_input_dim": 161,
+   "parameter_change": {
+    "actor_final_vs_init_l2": 0.1402125358581543,
+    "actor_selected_vs_init_l2": 0.08621323108673096,
+    "critic_final_vs_init_l2": 1.7328742742538452,
+    "gate_selected_vs_init_l2": 0.028856489807367325
+   },
+   "distinct_joint_actions": 1,
+   "trace_steps_replayed": 30,
+   "metrics_from_trace": {
+    "E1": {
+     "1_autostart_pam": 2.5
+    },
+    "P1": {
+     "1_autostart_pam": 0.0
+    },
+    "response_hit_rate": {
+     "1_autostart_pam": 0.25
+    },
+    "episode_hit_rate": {
+     "1_autostart_pam": 1.0
+    },
+    "exposure_rate": {
+     "1_autostart_pam": 0.0
+    },
+    "distinct_techniques": {
+     "1_autostart_pam": 13.5
+    },
+    "lure_chains": {
+     "1_autostart_pam": 0.0
+    },
+    "longest_engagement": {
+     "1_autostart_pam": 2.0
+    },
+    "horizon_capped_target_score": {
+     "1_autostart_pam": 0.5357142857142857
+    },
+    "response_cost": {
+     "1_autostart_pam": 6.000000476837158
+    },
+    "normalised_response_cost": {
+     "1_autostart_pam": 0.17857144276301065
+    },
+    "high_response_budget_use": {
+     "1_autostart_pam": 0.0
+    },
+    "denied_request_share": {
+     "1_autostart_pam": 0.0
+    },
+    "response_change_rate": {
+     "1_autostart_pam": 0.0
+    }
+   },
+   "gate": {
+    "available": true,
+    "mean_g": 0.8579169397552808,
+    "std_g": 0.008240314748294758,
+    "quantiles_g": {
+     "p5": 0.845,
+     "p25": 0.845,
+     "p50": 0.855,
+     "p75": 0.865,
+     "p95": 0.875
+    },
+    "per_zone_mean_g": {
+     "DMZ": 0.856353102127711,
+     "LAN": 0.8655448476473491,
+     "User": 0.8483752687772115,
+     "Admin": 0.8613945404688518
+    },
+    "saturated_below_0.05": 0.0,
+    "saturated_above_0.95": 0.12604166666666666,
+    "history_weight_mean": 0.14208306024471917,
+    "steps": 30
+   },
+   "counterfactual_E1": {
+    "dynamic": 2.5,
+    "best_fixed": 0.5,
+    "random_response": 3.0,
+    "knockout_lure": 2.5,
+    "budget_off": 2.5,
+    "history_zero": 2.5,
+    "history_shuffled": 2.5
+   }
+  },
+  "lstm_MAPPO": {
+   "val_E1": 1.0,
+   "val_P1": 0.0,
+   "encoder_class": "RecurrentPredictor",
+   "encoder_sequence_modules": [
+    "ForgetGateLSTMCell"
+   ],
+   "learner": "MAPPO (centralised critic: global state + h + agent id)",
+   "fusion": "gmu",
+   "actor_parameters": 23622,
+   "critic_input_dim": 196,
+   "parameter_change": {
+    "actor_final_vs_init_l2": 0.15084470808506012,
+    "actor_selected_vs_init_l2": 0.09737168997526169,
+    "critic_final_vs_init_l2": 1.9579510688781738,
+    "gate_selected_vs_init_l2": 0.035274676978588104
+   },
+   "distinct_joint_actions": 1,
+   "trace_steps_replayed": 31,
+   "metrics_from_trace": {
+    "E1": {
+     "1_autostart_pam": 1.0
+    },
+    "P1": {
+     "1_autostart_pam": 0.0
+    },
+    "response_hit_rate": {
+     "1_autostart_pam": 0.09523809523809523
+    },
+    "episode_hit_rate": {
+     "1_autostart_pam": 0.5
+    },
+    "exposure_rate": {
+     "1_autostart_pam": 0.5
+    },
+    "distinct_techniques": {
+     "1_autostart_pam": 1.0
+    },
+    "lure_chains": {
+     "1_autostart_pam": 0.0
+    },
+    "longest_engagement": {
+     "1_autostart_pam": 0.5
+    },
+    "horizon_capped_target_score": {
+     "1_autostart_pam": 0.5535714285714286
+    },
+    "response_cost": {
+     "1_autostart_pam": 6.200000286102295
+    },
+    "normalised_response_cost": {
+     "1_autostart_pam": 0.18452381803875878
+    },
+    "high_response_budget_use": {
+     "1_autostart_pam": 0.0
+    },
+    "denied_request_share": {
+     "1_autostart_pam": 0.0
+    },
+    "response_change_rate": {
+     "1_autostart_pam": 0.0
+    }
+   },
+   "gate": {
+    "available": true,
+    "mean_g": 0.844577873426099,
+    "std_g": 0.010401851655959238,
+    "quantiles_g": {
+     "p5": 0.835,
+     "p25": 0.835,
+     "p50": 0.845,
+     "p75": 0.845,
+     "p95": 0.875
+    },
+    "per_zone_mean_g": {
+     "DMZ": 0.8488116072070214,
+     "LAN": 0.845258601250187,
+     "User": 0.8453584024983067,
+     "Admin": 0.8388828827488807
+    },
+    "saturated_below_0.05": 0.0,
+    "saturated_above_0.95": 0.11529737903225806,
+    "history_weight_mean": 0.15542212657390098,
+    "steps": 31
+   },
+   "counterfactual_E1": {
+    "dynamic": 1.0,
+    "best_fixed": 0.5,
+    "random_response": 3.0,
+    "knockout_lure": 1.0,
+    "budget_off": 1.0,
+    "history_zero": 1.0,
+    "history_shuffled": 1.0
+   }
+  },
+  "lstm_IPPO": {
+   "val_E1": 2.5,
+   "val_P1": 0.0,
+   "encoder_class": "RecurrentPredictor",
+   "encoder_sequence_modules": [
+    "ForgetGateLSTMCell"
+   ],
+   "learner": "parameter-sharing IPPO (local critic: own observation + h)",
+   "fusion": "gmu",
+   "actor_parameters": 23622,
+   "critic_input_dim": 161,
+   "parameter_change": {
+    "actor_final_vs_init_l2": 0.1403837352991104,
+    "actor_selected_vs_init_l2": 0.08456352353096008,
+    "critic_final_vs_init_l2": 1.739959478378296,
+    "gate_selected_vs_init_l2": 0.027012798935174942
+   },
+   "distinct_joint_actions": 1,
+   "trace_steps_replayed": 30,
+   "metrics_from_trace": {
+    "E1": {
+     "1_autostart_pam": 2.5
+    },
+    "P1": {
+     "1_autostart_pam": 0.0
+    },
+    "response_hit_rate": {
+     "1_autostart_pam": 0.25
+    },
+    "episode_hit_rate": {
+     "1_autostart_pam": 1.0
+    },
+    "exposure_rate": {
+     "1_autostart_pam": 0.0
+    },
+    "distinct_techniques": {
+     "1_autostart_pam": 13.5
+    },
+    "lure_chains": {
+     "1_autostart_pam": 0.0
+    },
+    "longest_engagement": {
+     "1_autostart_pam": 2.0
+    },
+    "horizon_capped_target_score": {
+     "1_autostart_pam": 0.5357142857142857
+    },
+    "response_cost": {
+     "1_autostart_pam": 6.000000476837158
+    },
+    "normalised_response_cost": {
+     "1_autostart_pam": 0.17857144276301065
+    },
+    "high_response_budget_use": {
+     "1_autostart_pam": 0.0
+    },
+    "denied_request_share": {
+     "1_autostart_pam": 0.0
+    },
+    "response_change_rate": {
+     "1_autostart_pam": 0.0
+    }
+   },
+   "gate": {
+    "available": true,
+    "mean_g": 0.8548436184724172,
+    "std_g": 0.008808603516595395,
+    "quantiles_g": {
+     "p5": 0.845,
+     "p25": 0.845,
+     "p50": 0.855,
+     "p75": 0.855,
+     "p95": 0.875
+    },
+    "per_zone_mean_g": {
+     "DMZ": 0.8547080794970194,
+     "LAN": 0.8616375247637431,
+     "User": 0.8473260164260864,
+     "Admin": 0.8557028532028198
+    },
+    "saturated_below_0.05": 0.0,
+    "saturated_above_0.95": 0.11458333333333333,
+    "history_weight_mean": 0.1451563815275828,
+    "steps": 30
+   },
+   "counterfactual_E1": {
+    "dynamic": 2.5,
+    "best_fixed": 0.5,
+    "random_response": 3.0,
+    "knockout_lure": 2.5,
+    "budget_off": 2.5,
+    "history_zero": 2.5,
+    "history_shuffled": 2.5
+   }
+  },
+  "gru_MAPPO": {
+   "val_E1": 2.5,
+   "val_P1": 0.0,
+   "encoder_class": "RecurrentPredictor",
+   "encoder_sequence_modules": [
+    "ChoGRUCell"
+   ],
+   "learner": "MAPPO (centralised critic: global state + h + agent id)",
+   "fusion": "gmu",
+   "actor_parameters": 23622,
+   "critic_input_dim": 196,
+   "parameter_change": {
+    "actor_final_vs_init_l2": 0.1536913812160492,
+    "actor_selected_vs_init_l2": 0.1536913812160492,
+    "critic_final_vs_init_l2": 1.7791825532913208,
+    "gate_selected_vs_init_l2": 0.0574687160551548
+   },
+   "distinct_joint_actions": 4,
+   "trace_steps_replayed": 36,
+   "metrics_from_trace": {
+    "E1": {
+     "1_autostart_pam": 2.5
+    },
+    "P1": {
+     "1_autostart_pam": 0.0
+    },
+    "response_hit_rate": {
+     "1_autostart_pam": 0.19230769230769232
+    },
+    "episode_hit_rate": {
+     "1_autostart_pam": 1.0
+    },
+    "exposure_rate": {
+     "1_autostart_pam": 0.0
+    },
+    "distinct_techniques": {
+     "1_autostart_pam": 1.5
+    },
+    "lure_chains": {
+     "1_autostart_pam": 0.5
+    },
+    "longest_engagement": {
+     "1_autostart_pam": 1.5
+    },
+    "horizon_capped_target_score": {
+     "1_autostart_pam": 0.6428571428571428
+    },
+    "response_cost": {
+     "1_autostart_pam": 20.300002098083496
+    },
+    "normalised_response_cost": {
+     "1_autostart_pam": 0.6041667291096279
+    },
+    "high_response_budget_use": {
+     "1_autostart_pam": 0.9166666666666666
+    },
+    "denied_request_share": {
+     "1_autostart_pam": 0.013888888888888888
+    },
+    "response_change_rate": {
+     "1_autostart_pam": 0.23529411764705882
+    }
+   },
+   "gate": {
+    "available": true,
+    "mean_g": 0.8466311287548807,
+    "std_g": 0.009133149406233165,
+    "quantiles_g": {
+     "p5": 0.835,
+     "p25": 0.835,
+     "p50": 0.845,
+     "p75": 0.855,
+     "p95": 0.875
+    },
+    "per_zone_mean_g": {
+     "DMZ": 0.8454805496666167,
+     "LAN": 0.8513988686932458,
+     "User": 0.8503357072671255,
+     "Admin": 0.8393093893925349
+    },
+    "saturated_below_0.05": 0.0,
+    "saturated_above_0.95": 0.07996961805555555,
+    "history_weight_mean": 0.15336887124511933,
+    "steps": 36
+   },
+   "counterfactual_E1": {
+    "dynamic": 2.5,
+    "best_fixed": 0.5,
+    "random_response": 3.0,
+    "knockout_lure": 2.0,
+    "budget_off": 2.5,
+    "history_zero": 1.0,
+    "history_shuffled": 2.5
+   }
+  },
+  "gru_IPPO": {
+   "val_E1": 2.5,
+   "val_P1": 0.0,
+   "encoder_class": "RecurrentPredictor",
+   "encoder_sequence_modules": [
+    "ChoGRUCell"
+   ],
+   "learner": "parameter-sharing IPPO (local critic: own observation + h)",
+   "fusion": "gmu",
+   "actor_parameters": 23622,
+   "critic_input_dim": 161,
+   "parameter_change": {
+    "actor_final_vs_init_l2": 0.1420104056596756,
+    "actor_selected_vs_init_l2": 0.08896631747484207,
+    "critic_final_vs_init_l2": 1.7107954025268555,
+    "gate_selected_vs_init_l2": 0.028420956805348396
+   },
+   "distinct_joint_actions": 1,
+   "trace_steps_replayed": 30,
+   "metrics_from_trace": {
+    "E1": {
+     "1_autostart_pam": 2.5
+    },
+    "P1": {
+     "1_autostart_pam": 0.0
+    },
+    "response_hit_rate": {
+     "1_autostart_pam": 0.25
+    },
+    "episode_hit_rate": {
+     "1_autostart_pam": 1.0
+    },
+    "exposure_rate": {
+     "1_autostart_pam": 0.0
+    },
+    "distinct_techniques": {
+     "1_autostart_pam": 13.5
+    },
+    "lure_chains": {
+     "1_autostart_pam": 0.0
+    },
+    "longest_engagement": {
+     "1_autostart_pam": 2.0
+    },
+    "horizon_capped_target_score": {
+     "1_autostart_pam": 0.5357142857142857
+    },
+    "response_cost": {
+     "1_autostart_pam": 6.000000476837158
+    },
+    "normalised_response_cost": {
+     "1_autostart_pam": 0.17857144276301065
+    },
+    "high_response_budget_use": {
+     "1_autostart_pam": 0.0
+    },
+    "denied_request_share": {
+     "1_autostart_pam": 0.0
+    },
+    "response_change_rate": {
+     "1_autostart_pam": 0.0
+    }
+   },
+   "gate": {
+    "available": true,
+    "mean_g": 0.8500515888134639,
+    "std_g": 0.010652588062431627,
+    "quantiles_g": {
+     "p5": 0.835,
+     "p25": 0.845,
+     "p50": 0.855,
+     "p75": 0.855,
+     "p95": 0.875
+    },
+    "per_zone_mean_g": {
+     "DMZ": 0.8471858819325765,
+     "LAN": 0.858878497282664,
+     "User": 0.8383447527885437,
+     "Admin": 0.8557972232500712
+    },
+    "saturated_below_0.05": 0.0,
+    "saturated_above_0.95": 0.11927083333333334,
+    "history_weight_mean": 0.14994841118653612,
+    "steps": 30
+   },
+   "counterfactual_E1": {
+    "dynamic": 2.5,
+    "best_fixed": 0.5,
+    "random_response": 3.0,
+    "knockout_lure": 2.5,
+    "budget_off": 2.5,
+    "history_zero": 2.5,
+    "history_shuffled": 2.5
+   }
+  },
+  "NoHistory_MAPPO": {
+   "val_E1": 2.5,
+   "val_P1": 0.0,
+   "encoder_class": null,
+   "encoder_sequence_modules": [],
+   "learner": "MAPPO (centralised critic: global state + h + agent id)",
+   "fusion": "gmu_no_history",
+   "actor_parameters": 23622,
+   "critic_input_dim": 196,
+   "parameter_change": {
+    "actor_final_vs_init_l2": 0.13704229891300201,
+    "actor_selected_vs_init_l2": 0.13704229891300201,
+    "critic_final_vs_init_l2": 1.8789860010147095,
+    "gate_selected_vs_init_l2": 0.041689980775117874
+   },
+   "distinct_joint_actions": 6,
+   "trace_steps_replayed": 36,
+   "metrics_from_trace": {
+    "E1": {
+     "1_autostart_pam": 2.5
+    },
+    "P1": {
+     "1_autostart_pam": 0.0
+    },
+    "response_hit_rate": {
+     "1_autostart_pam": 0.19230769230769232
+    },
+    "episode_hit_rate": {
+     "1_autostart_pam": 1.0
+    },
+    "exposure_rate": {
+     "1_autostart_pam": 0.0
+    },
+    "distinct_techniques": {
+     "1_autostart_pam": 1.5
+    },
+    "lure_chains": {
+     "1_autostart_pam": 0.5
+    },
+    "longest_engagement": {
+     "1_autostart_pam": 1.5
+    },
+    "horizon_capped_target_score": {
+     "1_autostart_pam": 0.6428571428571428
+    },
+    "response_cost": {
+     "1_autostart_pam": 20.300002098083496
+    },
+    "normalised_response_cost": {
+     "1_autostart_pam": 0.6041667291096279
+    },
+    "high_response_budget_use": {
+     "1_autostart_pam": 0.9444444444444444
+    },
+    "denied_request_share": {
+     "1_autostart_pam": 0.06944444444444445
+    },
+    "response_change_rate": {
+     "1_autostart_pam": 0.5882352941176471
+    }
+   },
+   "gate": {
+    "available": true,
+    "mean_g": 0.8703042318423589,
+    "std_g": 0.0068363474604957244,
+    "quantiles_g": {
+     "p5": 0.865,
+     "p25": 0.865,
+     "p50": 0.875,
+     "p75": 0.875,
+     "p95": 0.885
+    },
+    "per_zone_mean_g": {
+     "DMZ": 0.8676306406656901,
+     "LAN": 0.8732737981610827,
+     "User": 0.8743168794446521,
+     "Admin": 0.8659956090980105
+    },
+    "saturated_below_0.05": 0.0,
+    "saturated_above_0.95": 0.041558159722222224,
+    "history_weight_mean": 0.12969576815764106,
+    "steps": 36
+   },
+   "counterfactual_E1": {
+    "dynamic": 2.5,
+    "best_fixed": 0.5,
+    "random_response": 3.0,
+    "knockout_lure": 2.0,
+    "budget_off": 2.5
+   }
+  },
+  "NoHistory_IPPO": {
+   "val_E1": 2.5,
+   "val_P1": 0.0,
+   "encoder_class": null,
+   "encoder_sequence_modules": [],
+   "learner": "parameter-sharing IPPO (local critic: own observation + h)",
+   "fusion": "gmu_no_history",
+   "actor_parameters": 23622,
+   "critic_input_dim": 161,
+   "parameter_change": {
+    "actor_final_vs_init_l2": 0.12434732913970947,
+    "actor_selected_vs_init_l2": 0.07589041441679001,
+    "critic_final_vs_init_l2": 1.8015172481536865,
+    "gate_selected_vs_init_l2": 0.01946895569562912
+   },
+   "distinct_joint_actions": 4,
+   "trace_steps_replayed": 30,
+   "metrics_from_trace": {
+    "E1": {
+     "1_autostart_pam": 2.5
+    },
+    "P1": {
+     "1_autostart_pam": 0.0
+    },
+    "response_hit_rate": {
+     "1_autostart_pam": 0.25
+    },
+    "episode_hit_rate": {
+     "1_autostart_pam": 1.0
+    },
+    "exposure_rate": {
+     "1_autostart_pam": 0.0
+    },
+    "distinct_techniques": {
+     "1_autostart_pam": 13.5
+    },
+    "lure_chains": {
+     "1_autostart_pam": 0.0
+    },
+    "longest_engagement": {
+     "1_autostart_pam": 2.0
+    },
+    "horizon_capped_target_score": {
+     "1_autostart_pam": 0.5357142857142857
+    },
+    "response_cost": {
+     "1_autostart_pam": 5.3000006675720215
+    },
+    "normalised_response_cost": {
+     "1_autostart_pam": 0.15773811510631017
+    },
+    "high_response_budget_use": {
+     "1_autostart_pam": 0.0
+    },
+    "denied_request_share": {
+     "1_autostart_pam": 0.0
+    },
+    "response_change_rate": {
+     "1_autostart_pam": 1.0
+    }
+   },
+   "gate": {
+    "available": true,
+    "mean_g": 0.8747547209262848,
+    "std_g": 0.00684848503188746,
+    "quantiles_g": {
+     "p5": 0.865,
+     "p25": 0.865,
+     "p50": 0.875,
+     "p75": 0.885,
+     "p95": 0.885
+    },
+    "per_zone_mean_g": {
+     "DMZ": 0.8750006238619487,
+     "LAN": 0.881638781229655,
+     "User": 0.8649848739306132,
+     "Admin": 0.8773946046829224
+    },
+    "saturated_below_0.05": 0.0,
+    "saturated_above_0.95": 0.08255208333333333,
+    "history_weight_mean": 0.1252452790737152,
+    "steps": 30
+   },
+   "counterfactual_E1": {
+    "dynamic": 2.5,
+    "best_fixed": 0.5,
+    "random_response": 3.0,
+    "knockout_lure": 2.5,
+    "budget_off": 2.5
+   }
+  },
+  "allpos_concat_MAPPO": {
+   "val_E1": 2.5,
+   "val_P1": 0.0,
+   "encoder_class": "CausalPredictor",
+   "encoder_sequence_modules": [
+    "MultiheadAttention",
+    "TransformerEncoderLayer"
+   ],
+   "learner": "MAPPO (centralised critic: global state + h + agent id)",
+   "fusion": "concat",
+   "actor_parameters": 23638,
+   "critic_input_dim": 196,
+   "parameter_change": {
+    "actor_final_vs_init_l2": 0.1802256852388382,
+    "actor_selected_vs_init_l2": 0.1802256852388382,
+    "critic_final_vs_init_l2": 2.055177927017212,
+    "gate_selected_vs_init_l2": null
+   },
+   "distinct_joint_actions": 2,
+   "trace_steps_replayed": 30,
+   "metrics_from_trace": {
+    "E1": {
+     "1_autostart_pam": 2.5
+    },
+    "P1": {
+     "1_autostart_pam": 0.0
+    },
+    "response_hit_rate": {
+     "1_autostart_pam": 0.25
+    },
+    "episode_hit_rate": {
+     "1_autostart_pam": 1.0
+    },
+    "exposure_rate": {
+     "1_autostart_pam": 0.0
+    },
+    "distinct_techniques": {
+     "1_autostart_pam": 13.5
+    },
+    "lure_chains": {
+     "1_autostart_pam": 0.0
+    },
+    "longest_engagement": {
+     "1_autostart_pam": 2.0
+    },
+    "horizon_capped_target_score": {
+     "1_autostart_pam": 0.5357142857142857
+    },
+    "response_cost": {
+     "1_autostart_pam": 5.700000762939453
+    },
+    "normalised_response_cost": {
+     "1_autostart_pam": 0.16964287984938847
+    },
+    "high_response_budget_use": {
+     "1_autostart_pam": 0.0
+    },
+    "denied_request_share": {
+     "1_autostart_pam": 0.0
+    },
+    "response_change_rate": {
+     "1_autostart_pam": 0.07142857142857142
+    }
+   },
+   "gate": {
+    "available": false
+   },
+   "counterfactual_E1": {
+    "dynamic": 2.5,
+    "best_fixed": 0.5,
+    "random_response": 3.0,
+    "knockout_lure": 2.5,
+    "budget_off": 2.5,
+    "history_zero": 0.5,
+    "history_shuffled": 2.5
+   }
+  }
+ },
+ "references_E1": {
+  "none": 0.5,
+  "random": 2.5,
+  "best_fixed": 0.5,
+  "greedy": 5.5,
+  "planner": 6.5,
+  "clairvoyant": 12.0,
+  "clairvoyant_local": 12.0
+ },
+ "tables_rendered_from_validation_traces": true,
+ "resume_check": {
+  "interrupted_after_update": 2,
+  "resume_state_saved": true,
+  "actor_and_validation_trace_identical_to_uninterrupted": true
+ },
+ "seconds": 20.31992220878601,
+ "pass": true
+}

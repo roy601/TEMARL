@@ -32,11 +32,11 @@ sys.path.insert(0, str(ROOT))
 from eemarl import paths  # noqa: E402
 
 OUT = paths.RESULTS
-FREEZE = ROOT / "FREEZE.json"
+FREEZE = ROOT / "FREEZE_RESPONSE.json"
 FROZEN_DOCS = ("PROTOCOL.md", "METRIC_SPEC.md", "ENVIRONMENT_SPEC.md")
 
 
-# ── freeze ───────────────────────────────────────────────────────────────────────────────────────────────
+# â”€â”€ freeze â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 def frozen_files():
     files = [ROOT / d for d in FROZEN_DOCS]
@@ -59,7 +59,7 @@ def require_freeze():
         raise SystemExit("frozen files changed (a change needs EEMARL v.1.1): " + ", ".join(changed[:8]))
 
 
-# ── stages ───────────────────────────────────────────────────────────────────────────────────────────────
+# â”€â”€ stages â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 def stage_audit(a):
     r = subprocess.run([sys.executable, str(ROOT / "checks" / "build_manifest.py"), "--check"])
@@ -108,7 +108,7 @@ def stage_gate(a, out=None, folds=None, repeats=None, joints_limit=None):
     per.sort(key=lambda f: f["fold"])
     crit = gate.criteria(per)
     paths.write_json(out / "GATE.json", {"criteria": crit, "per_fold": per, "repeats": repeats,
-                                         "joints_limit": joints_limit, "validation_only": True})
+                                         "joints_limit": joints_limit, "validation_only": True, "code_sha256": current_hashes()})
     paths.write_json(out / "fixed_joints.json", {f["fold"]: f["fixed_joints"] for f in per})
     print("GATE:", "PASS" if crit["pass"] else "FAIL", {k: v["pass"] for k, v in crit.items() if k.startswith("EG")})
     return crit
@@ -117,6 +117,14 @@ def stage_gate(a, out=None, folds=None, repeats=None, joints_limit=None):
 def stage_freeze(a):
     if FREEZE.exists():
         raise SystemExit("FREEZE.json exists: EEMARL v.1 is frozen; a change needs v1.1")
+    smoke = OUT / 'SMOKE_REPORT.json'
+    gate = OUT / 'gate/GATE.json'
+    if not smoke.exists() or not paths.read_json(smoke).get('pass'):
+        raise SystemExit('run the response smoke stage first')
+    if not gate.exists() or not paths.read_json(gate)['criteria']['pass']:
+        raise SystemExit('run and review the full response validation gate first')
+    if paths.read_json(gate).get('code_sha256') != current_hashes():
+        raise SystemExit('gate predates current code; rerun gate')
     paths.write_json(FREEZE, {"protocol": "EEMARL v.1", "approved_on": a.approved_on,
                               "written": datetime.datetime.now().isoformat(timespec="seconds"),
                               "sha256": current_hashes()})
@@ -198,7 +206,7 @@ def stage_counterfactual(a):
     fixed = paths.read_json(OUT / "gate" / "fixed_joints.json")
     jobs = [(x.name, f["fold"], s) for x in arms.MAIN + arms.DIAGNOSTIC for f in cells.folds() for s in a.seeds
             if cells.cell_complete(x.name, f["fold"], s)
-            and not (cells.cell_dir(x.name, f["fold"], s) / "counterfactual_test_record.json").exists()]
+            and not cells.counterfactual_complete(x.name, f["fold"], s)]
     print(f"counterfactual: {len(jobs)} cells", flush=True)
     with ProcessPoolExecutor(max_workers=a.workers, mp_context=get_context("spawn")) as ex:
         for fu in as_completed([ex.submit(_cf_job, n, fid, s, fixed[fid]["E1"], a.device) for n, fid, s in jobs]):
@@ -239,7 +247,7 @@ def stage_open_test(a):
 
 def stage_smoke(a):
     from eemarl.comparisons import report
-    report.smoke(OUT / "smoke", ROOT / "results" / "SMOKE_REPORT.json")
+    report.smoke(OUT / "smoke", OUT / "SMOKE_REPORT.json")
 
 
 def main():

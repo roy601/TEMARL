@@ -16,11 +16,10 @@ from eemarl import paths as X  # noqa: E402
 # (path relative to the repository, role, retained behaviour)
 SOURCES = [
     ("camlds_real_full_arch/env_cmd.py", "environment D1.0 (imported, subclassed)",
-     "CommandEngagementEnv unchanged; EEMARL's subclass with every new rule off reproduces it step by step "
-     "(tests/test_env.py::test_equivalence_mode_reproduces_d1)"),
+     "Inherited replay, observation layout, goals; response step replaces deployment and capacity semantics"),
     ("camlds_real_full_arch/mappo_cmd.py", "PPO machinery (imported)",
      "Critic, ValueNorm, compute_gae, clipped_policy_loss, HistoryBank, Episodes, critic_dim, critic_input and HP "
-     "used unchanged; Actor (concatenation) used only for the gated-vs-concat diagnostic arm"),
+     "used unchanged; actor replaced by gated fusion; concat diagnostic capacity matched; value output rescaled on normalizer update"),
     ("camlds_real_full_arch/run_d1.py", "D1.0 runner (imported)",
      "setting(None) = EnvConfig(reward='proposal'); specs(); load_encoder() checks a checkpoint against its "
      "recorded validation BCE; VAL_SEED 100000, TEST_SEED 200000"),
@@ -28,7 +27,7 @@ SOURCES = [
     ("camlds_real_full_arch/spec_d1.py", "freeze check (imported)", "require() refuses changed pinned D1.0 files"),
     ("camlds_real_full_arch/SPEC_D1.json", "D1.0 pinned hashes (read)", "unchanged"),
     ("camlds_real_full_arch/d1_data.py", "recorded positions, goal flags, scenarios (imported via pipeline)", "unchanged"),
-    ("camlds_real_full_arch/gate_d1.py", "reference planner (imported)", "TransitionPlanner and score() unchanged"),
+    ("camlds_real_full_arch/gate_d1.py", "reference planner (imported)", "historical reference only; response policies implemented in eemarl.envs.gate"),
     ("camlds_real_full_arch/evaluate_d1.py", "statistics (imported)",
      "bootstrap_ci (10,000, seed 20261103), wilcoxon_p, holm, contrast unchanged"),
     ("Temarl_Test_v1_L1/baselines_cmd.py", "reference policies (imported)",

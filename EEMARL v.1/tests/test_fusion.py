@@ -140,10 +140,10 @@ class FusionIdentity(unittest.TestCase):
         self.assertTrue(torch.allclose(g, g2))
         self.assertAlmostEqual(float(tr.gate[0].bias.mean()), gmu.GATE_BIAS)
 
-    def test_concat_matches_d1_actor_shapes(self):
-        ours = [tuple(p.shape) for p in gmu.ConcatActor().parameters()]
-        d1 = [tuple(p.shape) for p in H.R.marl.Actor().parameters()]
-        self.assertEqual(ours, d1)
+    def test_concat_capacity_matches_gate(self):
+        gated = gmu.n_params(gmu.GatedActor())
+        concat = gmu.n_params(gmu.ConcatActor())
+        self.assertLess(abs(gated-concat)/gated,0.02)
 
     def test_gate_reads_no_future_or_hidden_state(self):
         """The gate input is [a, b, constant, sighted]; sighted is the agent's own current-zone flag."""

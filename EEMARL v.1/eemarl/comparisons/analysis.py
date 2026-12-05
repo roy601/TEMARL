@@ -19,28 +19,21 @@ from ..metrics import trace as TR
 
 EV1 = paths.load_evaluate_d1()                     # frozen D1.0 statistics
 T = arms.TEMARL
-KNOCKOUTS = ("knockout_zone", "knockout_type", "knockout_reactive", "knockout_anticipatory", "knockout_lure")
-CF_CONDITIONS = ("best_fixed", "zone_frozen", "random_matched") + KNOCKOUTS + ("history_zero", "history_shuffled")
+KNOCKOUTS = ("knockout_lure", "budget_off")
+CF_CONDITIONS = ("best_fixed", "random_response") + KNOCKOUTS + ("history_zero", "history_shuffled")
 FAMILIES = {
-    "F1_history": [(T, "NoHistory_MAPPO", m) for m in ("E1", "P1")],
-    "F2_learner": [(T, "allpos_IPPO", m) for m in ("E1", "P1")],
-    "F3_encoder": [(T, b, m) for b in ("lstm_MAPPO", "gru_MAPPO") for m in ("E1", "P1")],
-    "F4_dynamic_vs_fixed": [(f"{T}:dynamic", f"{T}:best_fixed", m) for m in ("E1", "P1")],
-    # Delta E1(k), Delta P1(k): the full policy minus the same policy with placement kind k removed
-    "F5_placement_kinds": [(f"{T}:dynamic", f"{T}:{k}", m) for k in KNOCKOUTS for m in ("E1", "P1")],
-    # every requested arm against random and best fixed placement (correction prompt Section 11)
-    "F6_vs_references": [(a.name, f"ref:{r}", m) for a in arms.MAIN for r in ("random", "best_fixed")
-                         for m in ("E1", "P1")],
+ "F1_history": [(T,"NoHistory_MAPPO",m) for m in ("E1","P1")],
+ "F2_learner": [(T,"allpos_IPPO",m) for m in ("E1","P1")],
+ "F3_encoder": [(T,b,m) for b in ("lstm_MAPPO","gru_MAPPO") for m in ("E1","P1")],
+ "F4_response_vs_fixed": [(f"{T}:dynamic",f"{T}:best_fixed",m) for m in ("E1","P1")],
+ "F5_interaction": [(f"{T}:dynamic",f"{T}:{k}",m) for k in KNOCKOUTS for m in ("E1","P1")],
+ "F6_vs_references": [(a.name,f"ref:{r}",m) for a in arms.MAIN for r in ("random","best_fixed") for m in ("E1","P1")],
 }
-MAIN_TABLE = ("P1", "decoy_hit_rate", "E1", "distinct_techniques", "time_to_target", "normalised_cost")
-BEHAVIOUR_TABLE = ("coverage", "change_rate", "successful_reallocation", "response_time", "capacity_use",
-                   "exposure_rate")
-SUPPORT_TABLE = ("command_hit_rate", "coverage_all_commands", "decoy_efficiency", "over_capacity_share",
-                 "type_switch_rate", "successful_reallocation_any_zone", "placement_precision",
-                 "unproductive_change_share", "cost_per_step_norm", "cost_share_of_max_spend")
-DEPTH_TABLE = ("distinct_techniques", "lure_chains", "longest_engagement")
-KINDS_TABLE = ("anticipatory_engagement_share", "reactive_engagement_share", "lure_engagement_share",
-               "anticipatory_yield", "reactive_yield", "lure_partner_yield", "anticipatory_precision")
+MAIN_TABLE=("P1","response_hit_rate","E1","distinct_techniques","horizon_capped_target_score","normalised_response_cost")
+BEHAVIOUR_TABLE=("high_response_budget_use","denied_request_share","response_change_rate","exposure_rate")
+SUPPORT_TABLE=("episode_hit_rate","response_cost")
+DEPTH_TABLE=("distinct_techniques","lure_chains","longest_engagement")
+KINDS_TABLE=()
 
 
 def contrast(a: dict, b: dict) -> dict:
@@ -103,6 +96,11 @@ def collect(split="test", condition="dynamic", arm_names=None, folds=None, seeds
                 p = cells.cell_dir(name, f["fold"], s, out) / "traces" / f"{split}_{condition}.npz"
                 if not p.exists():
                     raise FileNotFoundError(p)
+                record_path = p.parent.parent / ('result.json' if condition == 'dynamic' else
+                    ('counterfactual_test_record.json' if split == 'test' else 'counterfactual_val.json'))
+                rec = paths.read_json(record_path)
+                expected = rec['hashes'][f'trace_{split}_dynamic'] if condition == 'dynamic' else rec['trace_sha256'][condition]
+                if paths.sha_file(p) != expected: raise RuntimeError(f'trace integrity failure: {p}')
                 acc += [dict(r, family=f["family"], seed=s) for r in cell_counts(p)]
         rows[name] = acc
     return rows
@@ -118,6 +116,8 @@ def collect_refs(split="test", names=cells.REFERENCES, folds=None, seeds=range(1
                 p = cells.ref_dir(f["fold"], s, out) / "traces" / f"{split}_{name}.npz"
                 if not p.exists():
                     raise FileNotFoundError(p)
+                rec = paths.read_json(p.parent.parent / f'references_{split}.json')
+                if paths.sha_file(p) != rec['trace_sha256'][name]: raise RuntimeError(f'trace integrity failure: {p}')
                 acc += [dict(r, family=f["family"], seed=s) for r in cell_counts(p)]
         rows[f"ref:{name}"] = acc
     return rows
@@ -151,7 +151,7 @@ def completion_counts(out=None, seeds=range(10)) -> dict:
     res = {}
     for a in arms.MAIN + arms.DIAGNOSTIC:
         done = sum(cells.cell_complete(a.name, f["fold"], s, out) for f in fs for s in seeds)
-        cf = sum((cells.cell_dir(a.name, f["fold"], s, out) / "counterfactual_test_record.json").exists()
+        cf = sum(cells.counterfactual_complete(a.name, f["fold"], s, out)
                  for f in fs for s in seeds)
         res[a.name] = {"expected": len(fs) * len(seeds), "complete": done, "counterfactual_test": cf}
     res["references"] = {"expected": len(fs) * len(seeds),

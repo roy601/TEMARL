@@ -84,8 +84,7 @@ class GatedActor(nn.Module):
 
 
 class ConcatActor(nn.Module):
-    """Diagnostic only: D1.0's actor (LayerNorm + MLP on cat[local, h], no gate), rebuilt with the same layers
-    as mappo_cmd.Actor (equality of the parameter shapes is tested)."""
+    """Concatenation diagnostic, width chosen to approximately match gated actor capacity."""
 
     fusion = "concat"
     use_history = True
@@ -93,11 +92,14 @@ class ConcatActor(nn.Module):
     def __init__(self):
         super().__init__()
         inp = E.LOCAL_DIM + H_DIM
+        with torch.random.fork_rng():
+            target = sum(p.numel() for p in GatedActor().parameters())
+        width = min(range(16,513), key=lambda w: abs((2*inp+(inp+1)*w+(w+1)*w+(w+1)*E.N_ACTIONS)-target))
         self.net = nn.Sequential(
             nn.LayerNorm(inp),
-            _ortho(nn.Linear(inp, HEAD_HIDDEN), np.sqrt(2)), nn.ReLU(),
-            _ortho(nn.Linear(HEAD_HIDDEN, HEAD_HIDDEN), np.sqrt(2)), nn.ReLU(),
-            _ortho(nn.Linear(HEAD_HIDDEN, E.N_ACTIONS), 0.01))
+            _ortho(nn.Linear(inp, width), np.sqrt(2)), nn.ReLU(),
+            _ortho(nn.Linear(width, width), np.sqrt(2)), nn.ReLU(),
+            _ortho(nn.Linear(width, E.N_ACTIONS), 0.01))
 
     def forward(self, local, h, return_gate: bool = False):
         logits = self.net(torch.cat([local, h], -1))

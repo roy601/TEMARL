@@ -1,6 +1,6 @@
 {
  "generated_by": "EEMARL v.1/checks/build_manifest.py",
- "repository_head": "bef5fad9041a6a9466670c67a4a7f96a3a7323ae",
+ "repository_head": "a01e4037efc98c9631e9a15de151abd0325c72c6",
  "hash_convention": "SHA-256 of the file bytes with CRLF replaced by LF",
  "gated_fusion_class_sha256": "1a65edadf8abc4d8a3ce120a8ba390cc1f27ab87f7a0962547da107be4042575",
  "encoder_records": {
@@ -23,14 +23,14 @@
    "role": "environment D1.0 (imported, subclassed)",
    "commit": "9a714f5fbee80cbbe0fd47227f6c753771bd3a99",
    "sha256_lf": "9082c0d59b05790eae1743f0346fdd561cc682b6694eabef49c852a6ad56434c",
-   "retained_behaviour": "CommandEngagementEnv unchanged; EEMARL's subclass with every new rule off reproduces it step by step (tests/test_env.py::test_equivalence_mode_reproduces_d1)"
+   "retained_behaviour": "Inherited replay, observation layout, goals; response step replaces deployment and capacity semantics"
   },
   {
    "path": "camlds_real_full_arch/mappo_cmd.py",
    "role": "PPO machinery (imported)",
    "commit": "ec491460fe3aa88088fe2e5f96057053a4227b19",
    "sha256_lf": "606034ba9ec3bd6ef0c0705b84e99c6e1ea68029e48d54d62c766487fdaf35a2",
-   "retained_behaviour": "Critic, ValueNorm, compute_gae, clipped_policy_loss, HistoryBank, Episodes, critic_dim, critic_input and HP used unchanged; Actor (concatenation) used only for the gated-vs-concat diagnostic arm"
+   "retained_behaviour": "Critic, ValueNorm, compute_gae, clipped_policy_loss, HistoryBank, Episodes, critic_dim, critic_input and HP used unchanged; actor replaced by gated fusion; concat diagnostic capacity matched; value output rescaled on normalizer update"
   },
   {
    "path": "camlds_real_full_arch/run_d1.py",
@@ -72,7 +72,7 @@
    "role": "reference planner (imported)",
    "commit": "837b4f7f63237bca19ae3bb68e81417b68b1ffde",
    "sha256_lf": "6fa1a48a7759012949bb2084d479de585079d92fb256e65d5014a3f44e197f27",
-   "retained_behaviour": "TransitionPlanner and score() unchanged"
+   "retained_behaviour": "historical reference only; response policies implemented in eemarl.envs.gate"
   },
   {
    "path": "camlds_real_full_arch/evaluate_d1.py",

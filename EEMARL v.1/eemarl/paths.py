@@ -28,7 +28,7 @@ def _find_repo(start: Path) -> Path:
 
 
 REPO = _find_repo(ROOT)
-RESULTS = ROOT / "results"
+RESULTS = ROOT / "results_response"
 POLICY_PY = REPO / "Temarl_Test_v1_L1" / "thesis_system" / "temarl_v2" / "policy.py"
 ENCODER_OUT = REPO / "camlds_encoder" / "out"
 STAGE1 = REPO / "camlds_encoder" / "out_test" / "STAGE1_RESULTS.json"
@@ -117,3 +117,10 @@ def write_json(path, obj):
 
 def read_json(path):
     return json.loads(Path(path).read_text(encoding="utf-8"))
+
+
+def write_bytes(path, data):
+    path=Path(path); path.parent.mkdir(parents=True,exist_ok=True)
+    tmp=path.with_name(path.name+"."+uuid.uuid4().hex+".tmp")
+    tmp.write_bytes(data); os.replace(tmp,path)
+    return path
