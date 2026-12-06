@@ -1,8 +1,19 @@
-"""Fixed-honeypot response assumptions; no empirical response probabilities are claimed."""
+"""Fixed-honeypot response assumptions; no empirical response probabilities are claimed.
+
+The five special responses are ABSTRACT response classes. Each one inherits exactly one D1.0 decoy payoff
+column (INHERITED_COLUMN, checked at import by env.py) plus a declared cost class and lure role. No class
+simulates a concrete behaviour such as a banner change, a generated filesystem or output pacing; the names
+therefore state only cost class, lure role and inherited column (correction prompt Section 1: do not rename
+the old decoy types as if they had new effects).
+"""
 from dataclasses import dataclass, asdict, replace
-ACTIONS = ("ordinary", "banner", "sandbox", "credential_lure", "file_lure", "paced_output")
-HIGH_TYPES = ("sandbox", "paced_output")
-LOW_TYPES = ("banner", "credential_lure", "file_lure")
+ACTIONS = ("ordinary", "low_network", "high_environment", "lure_credential", "lure_file", "high_persona")
+INHERITED_COLUMN = {"ordinary": "null_response", "low_network": "decoy_network_resource",
+                    "high_environment": "decoy_environment", "lure_credential": "decoy_credential",
+                    "lure_file": "decoy_file", "high_persona": "decoy_persona"}
+HIGH_TYPES = ("high_environment", "high_persona")          # count against K; may receive a lure handoff
+LOW_TYPES = ("low_network", "lure_credential", "lure_file")
+LURE_TYPES = ("lure_credential", "lure_file")              # a successful engagement may initiate a handoff
 @dataclass(frozen=True)
 class Rules:
     name: str = "response_v2"

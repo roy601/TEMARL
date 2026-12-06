@@ -2,6 +2,11 @@
 """Validation-only fixed-response gate. References fitted on training runs.
 Repeated validation runs are clustered by run ID before descriptive bootstrap.
 Future-informed heuristics are nondeployable references, not optimal ceilings.
+
+Hard criteria (all required, declared in PROTOCOL.md before the response gate ran): EG1 protection measurable,
+EG2 responses change outcomes, EG3 headroom above fixed/greedy, EG4 room above random. Coordination value
+(joint minus local privileged heuristic) and coordination events (lure chains, dead ends, budget denials per
+reference) are reported, never pass/fail.
 """
 from __future__ import annotations
 
@@ -13,7 +18,10 @@ import numpy as np
 
 from .. import paths
 from .env import E, EEMARLEnv, run_episode
-from .rules import PRIMARY
+from .rules import ACTIONS, HIGH_TYPES, LURE_TYPES, PRIMARY
+
+HIGH_IDS = tuple(ACTIONS.index(n) for n in HIGH_TYPES)
+LURE_IDS = tuple(ACTIONS.index(n) for n in LURE_TYPES)
 
 GATE_SEED, GATE_REPEATS = 300_000, 20
 FIT_SEED, FIT_REPEATS = 400_000, 5
@@ -38,15 +46,36 @@ class ReactivePolicy:
         if ai is not None and env.cur_cmd:
             out[ai]=int(np.argmax([env.response_score(env.cur_cmd,a) for a in range(6)]))
         return out
-class ClairvoyantCoordPolicy(ReactivePolicy):
+class ClairvoyantLocalPolicy(ReactivePolicy):
+    """Privileged, nondeployable, LOCAL: the agent of the next zone sees the next command and plays its best
+    response; no agent holds a receiver for another agent's lure or adapts to an incoming handoff."""
     def __call__(self,env):
         out=np.zeros(4,dtype=int); ai=E.ZONE_AGENT.get(env.peek_next_zone())
         if ai is not None:
             labs=env.peek_next_command()
             out[ai]=int(np.argmax([env.response_score(labs,a) for a in range(6)]))
         return out
-class ClairvoyantLocalPolicy(ClairvoyantCoordPolicy):
-    pass  # Same privileged heuristic; no coordination advantage claimed by construction.
+class ClairvoyantCoordPolicy(ReactivePolicy):
+    """Privileged, nondeployable, JOINT version of the same heuristic. Two coordinated moves, nothing else:
+    (a) when the best response at the next zone is a lure, one other agent holds a high response so the
+    handoff has a receiver (no dead end); (b) an attacker arriving through a handoff is met with the best
+    high response (chain completion) when one is compatible. At most two high responses: always within K."""
+    def __call__(self,env):
+        out=np.zeros(4,dtype=int); nz=env.peek_next_zone(); ai=E.ZONE_AGENT.get(nz)
+        if ai is None:
+            return out
+        labs=env.peek_next_command()
+        score=lambda a: env.response_score(labs,a)  # noqa: E731
+        if env.pending >= 0:                          # a handoff arrives now (own lure succeeded last step)
+            hi=max(HIGH_IDS,key=score)
+            if score(hi) > 0:
+                out[ai]=hi
+                return out
+        best=int(np.argmax([score(a) for a in range(6)]))
+        out[ai]=best
+        if best in LURE_IDS:
+            out[next(i for i in range(E.N_AGENTS) if i!=ai)]=HIGH_IDS[0]
+        return out
 class TransitionPlanner(ReactivePolicy):
     def __init__(self,runs,cfg):
         self.transitions={}
@@ -84,7 +113,9 @@ def _summ(rows):
             "dead_ends": float(np.mean([r["dead_ends"] for r in rows])),
             "exposed": float(np.mean([r["exposed"] for r in rows])),
             "multi_decoy_share": float(sum(r["multi_decoy_steps"] for r in rows) / max(length, 1)),
-            "capacity_violation_share": float(sum(r["capacity_violations"] for r in rows) / max(length, 1)),
+            "lure_engagements": float(np.mean([r["lure_engagements"] for r in rows])),
+            "denied_requests": float(np.mean([r["denied_requests"] for r in rows])),
+            "budget_binding_share": float(sum(r["budget_binding_steps"] for r in rows) / max(length, 1)),
             "episodes": n, "p1_episodes": len(p)}
 
 
@@ -114,15 +145,23 @@ def gate_fold(fold, cfg, rules=PRIMARY, joints=None, repeats=GATE_REPEATS) -> di
             "clairvoyant_local": B.ClairvoyantLocalPolicy(cfg)}
     out = {"fold": fold["fold"], "family": fold["family"], "val_runs": [r["id"] for r in val_runs],
            "scenarios": sorted({r["scenario"] for r in val_runs}), "fixed_joints": fixed, "refs": {}}
-    out['per_run'] = {}
+    out["per_run"], out["run_meta"] = {}, {}
     for name, pol in refs.items():
         out["refs"][name] = _summ(_rows(pol, specs, cfg, rules))
     for run in val_runs:
         rs = R.specs([run], GATE_SEED, repeats, cfg)
-        rr = {name: _summ(_rows(pol, rs, cfg, rules)) for name,pol in refs.items()}
-        fx = _summ(_rows(B.FixedJointPolicy(fixed['E1']),rs,cfg,rules))
-        rr['fixed'] = fx
-        out['per_run'][run['id']] = rr
+        rr = {name: _summ(_rows(pol, rs, cfg, rules)) for name, pol in refs.items()}
+        fx = _summ(_rows(B.FixedJointPolicy(fixed["E1"]), rs, cfg, rules))      # E1 (and events) by the E1 joint
+        if fixed["P1"] is not None:                                             # P1 by the P1-fitted joint
+            fp = _summ(_rows(B.FixedJointPolicy(fixed["P1"]), rs, cfg, rules))
+            fx["P1"], fx["goal_reached"] = fp["P1"], fp["goal_reached"]
+        rr["fixed"] = fx
+        out["per_run"][run["id"]] = rr
+        pos = [E.POS_ID[z] for z in run["positions"]]
+        out["run_meta"][run["id"]] = {
+            "scenario": run["scenario"], "commands": len(pos), "p1_eligible": bool(rs[0].p1),
+            "defended_zones_visited": len({z for z in run["positions"] if E.POS_ID[z] in E.AGENT_ZONE}),
+            "zone_change_rate": sum(a != b for a, b in zip(pos, pos[1:])) / max(len(pos) - 1, 1)}
     fx_e1 = _summ(_rows(B.FixedJointPolicy(fixed["E1"]), specs, cfg, rules))
     fx_p1 = _summ(_rows(B.FixedJointPolicy(fixed["P1"]), specs, cfg, rules)) if fixed["P1"] else None
     out["refs"]["fixed"] = {"E1": fx_e1["E1"], "P1": fx_p1["P1"] if fx_p1 else None,
@@ -185,8 +224,9 @@ def _criteria_unique(per_fold) -> dict:
                                                 and pos(c["EG2_actions_change_outcomes"]["clairvoyant_minus_none_P1"]))
     c["EG3_headroom"]["pass"] = pos(c["EG3_headroom"]["E1"]) and pos(c["EG3_headroom"]["P1"])
     c["EG4_room_above_random"]["pass"] = pos(c["EG4_room_above_random"]["E1"])
-    c["pass"] = c["EG1_protection_measurable"]["pass"] and c["EG2_actions_change_outcomes"]["pass"]
-    c["headroom_note"] = "EG3/EG4 descriptive: privileged heuristic is not an optimum; failures must be reviewed before full study."
+    c["pass"] = all(v["pass"] for k, v in c.items() if k.startswith("EG"))
+    c["headroom_note"] = ("EG3/EG4 compare against a privileged heuristic, not an optimum: passing shows that "
+                          "headroom exists (a lower bound), failing means headroom is not shown.")
     # reported only (never pass/fail): coordination pressure, reachability, prevalence, imbalance
     # History value is the question family F1 tests; a hard history criterion would let a negative answer block
     # the experiment that asks it (PROTOCOL.md Section 5), so it is measured and reported, never pass/fail.
@@ -196,6 +236,10 @@ def _criteria_unique(per_fold) -> dict:
         "history_can_help_planner_minus_greedy": hist,
         "coordination_value_E1": _diff(per_fold, "clairvoyant", "clairvoyant_local", "E1"),
         "coordination_value_P1": _diff(per_fold, "clairvoyant", "clairvoyant_local", "P1"),
+        "coordination_events": {ref: {m: (float(np.mean(pooled(ref, m))) if pooled(ref, m) else None)
+                                      for m in ("lure_engagements", "lure_chains", "dead_ends", "denied_requests",
+                                                "budget_binding_share")}
+                                for ref in ("random", "fixed", "clairvoyant", "clairvoyant_local")},
         "clairvoyant_multi_decoy_share": float(np.mean(pooled("clairvoyant", "multi_decoy_share"))),
         "clairvoyant_lure_chains_per_episode": float(np.mean(pooled("clairvoyant", "lure_chains"))),
         "clairvoyant_E1_share_from_chains": float(np.mean(pooled("clairvoyant", "lure_chains"))
@@ -203,7 +247,7 @@ def _criteria_unique(per_fold) -> dict:
         "defended_zones_visited_per_run": float(np.mean([f["recorded"]["defended_zones_visited_per_run"]
                                                          for f in per_fold])),
         "zone_change_rate": float(np.mean([f["recorded"]["zone_change_rate"] for f in per_fold])),
-        "folds_with_p1_runs": int(sum(f["recorded"]["p1_eligible_runs"] > 0 for f in per_fold)),
+        "units_with_p1_runs": int(sum(f["recorded"]["p1_eligible_runs"] > 0 for f in per_fold)),
         "scenario_units": dict(Counter(s for f in per_fold for s in f["scenarios"])),
         "references_mean": {ref: {m: (float(np.mean(pooled(ref, m))) if pooled(ref, m) else None)
                                   for m in ("E1", "P1", "cost")} for ref in REFERENCES},
@@ -223,15 +267,13 @@ def criteria(per_fold):
             for m in items[0][name]:
                 vals=[r[name][m] for r in items if r[name][m] is not None]
                 refs[name][m]=float(np.mean(vals)) if vals else None
-        # Actual data descriptors are reported by fold, not fabricated independent values.
-        owners=[f for f in per_fold if rid in f['per_run']]
-        unique.append(dict(refs=refs, scenarios=owners[0]['scenarios'], recorded=dict(
-            defended_zones_visited_per_run=float(np.mean([f['recorded']['defended_zones_visited_per_run'] for f in owners])),
-            zone_change_rate=float(np.mean([f['recorded']['zone_change_rate'] for f in owners])),
-            p1_eligible_runs=int(refs['none']['P1'] is not None))))
+        # descriptors of the run itself (its own scenario and recorded movement), not of the folds it sits in
+        meta=next(f['run_meta'][rid] for f in per_fold if rid in f['per_run'])
+        unique.append(dict(refs=refs, scenarios=[meta['scenario']], recorded=dict(
+            defended_zones_visited_per_run=float(meta['defended_zones_visited']),
+            zone_change_rate=float(meta['zone_change_rate']),
+            p1_eligible_runs=int(meta['p1_eligible']))))
     result=_criteria_unique(unique)
-    for key in ('defended_zones_visited_per_run','zone_change_rate','scenario_units'):
-        result['reported'].pop(key,None)
     result['unique_validation_runs']=len(grouped)
     result['validation_slots']=sum(len(f['val_runs']) for f in per_fold)
     result['run_multiplicity']={r:len(v) for r,v in grouped.items()}

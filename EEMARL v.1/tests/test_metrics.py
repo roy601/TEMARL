@@ -52,3 +52,74 @@ class IntegrityAndGrouping(unittest.TestCase):
             with patch.object(report.AN,'completion_counts',return_value={}), patch.object(report,'build_results',side_effect=RuntimeError('simulated report error')):
                 with self.assertRaises(RuntimeError): report.open_test(out)
             self.assertFalse((out/'OPENED/OPENED.json').exists())
+
+
+class Varying:
+    """Deterministic joint actions that produce lures, chains, budget denials and response changes."""
+    def __call__(self, env):
+        return np.array([(3,5,2,4),(3,5,2,4),(2,5,2,5),(3,5,2,4),(0,1,4,2)][env.t%5])
+
+
+class TraceIntegrity(unittest.TestCase):
+    """Fix 2026-12-06: a trace edited in any field that a metric reads must fail replay_check."""
+    @classmethod
+    def setUpClass(cls):
+        cls.specs=H.specs(H.P.runs(H.fold0(),'train')[:6],11,2)   # integrity test only; no metric is reported
+        cls.rows,cls.tr=evaluate(None,cls.specs,None,H.cfg(),policy=Varying(),trace=True,
+            labels=[{'repeat':i} for i in range(len(cls.specs))],header={'k_capacity':2,'rules':PRIMARY.to_dict()})
+    def bad(self):
+        return {k:(v.copy() if isinstance(v,np.ndarray) else v) for k,v in self.tr.items()}
+    def assert_detected(self,bad):
+        with self.assertRaises(AssertionError): T.replay_check(bad,self.specs,H.cfg(),PRIMARY)
+    def test_fixture_has_the_events_it_tests(self):
+        for k in ('lure','chain','denied','engaged'): self.assertGreater(int(np.asarray(self.tr[k]).sum()),0,k)
+    def test_replay_reproduces_every_step(self):
+        self.assertEqual(T.replay_check(self.tr,self.specs,H.cfg(),PRIMARY),len(self.tr['t']))
+    def test_tampered_executed_action_is_detected(self):
+        b=self.bad(); i=len(b['t'])//2; b['act'][i,0]=(int(b['act'][i,0])+1)%6; self.assert_detected(b)
+    def test_tampered_proposed_action_is_detected(self):
+        b=self.bad(); i=len(b['t'])//2; b['proposed'][i,2]=(int(b['proposed'][i,2])+1)%6; self.assert_detected(b)
+    def test_tampered_event_fields_are_detected(self):
+        for key in ('engaged','chain','denied','objective','lure','dead_end','r_cost'):
+            b=self.bad(); i=int(np.flatnonzero(np.asarray(b['denied'])>0)[0]) if key=='denied' else len(b['t'])//3
+            b[key][i]=(b[key][i]+1) if key in ('denied','r_cost') else (not b[key][i])
+            self.assert_detected(b)
+    def test_tampered_episode_field_is_detected(self):
+        b=self.bad(); b['ep_exposed'][0]=not b['ep_exposed'][0]; self.assert_detected(b)
+    def test_tampered_derived_field_is_detected(self):
+        b=self.bad(); b['eligible'][0]=not b['eligible'][0]; self.assert_detected(b)
+    def test_saved_trace_round_trip(self):
+        import tempfile
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as d:
+            p=Path(d)/'t.npz'; T.save(self.tr,p); back=T.load(p)
+        self.assertEqual(back['header'],self.tr['header'])
+        self.assertEqual(C.run_metrics(C.episode_counts(back)),C.run_metrics(C.episode_counts(self.tr)))
+        self.assertEqual(T.replay_check(back,self.specs,H.cfg(),PRIMARY),len(self.tr['t']))
+
+
+class TestOpening(unittest.TestCase):
+    """Fix 2026-12-06: a crashed opening leaves a logged attempt and no published report; a later successful
+    opening publishes report and marker together."""
+    def test_crash_after_results_publishes_nothing_and_is_logged(self):
+        import tempfile
+        from pathlib import Path
+        from unittest.mock import patch
+        from eemarl.comparisons import report
+        with tempfile.TemporaryDirectory() as tmp:
+            out=Path(tmp)
+            with patch.object(report.AN,'completion_counts',return_value={}), \
+                 patch.object(report,'build_results',return_value={'x':1}), \
+                 patch.object(report,'render_results',side_effect=RuntimeError('render failed')):
+                with self.assertRaises(RuntimeError): report.open_test(out)
+            self.assertFalse((out/'OPENED').exists())
+            self.assertEqual(len((out/'OPENING_ATTEMPTS.jsonl').read_text().splitlines()),1)
+            with patch.object(report.AN,'completion_counts',return_value={}), \
+                 patch.object(report,'build_results',return_value={'x':1}), \
+                 patch.object(report,'render_results',return_value='report'):
+                report.open_test(out)
+            self.assertTrue((out/'OPENED'/'OPENED.json').exists())
+            self.assertEqual((out/'OPENED'/'TEST_REPORT.md').read_text(),'report')
+            self.assertFalse((out/'OPENED.tmp').exists())
+            self.assertEqual(len((out/'OPENING_ATTEMPTS.jsonl').read_text().splitlines()),2)
+            with self.assertRaises(SystemExit): report.open_test(out)          # never a second opening

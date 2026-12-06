@@ -7,7 +7,14 @@
 | No future observation leakage | envs/env.py, encoder bank | test_leakage.py |
 | Response metrics and exact replay | metrics/trace.py, compute.py | test_metrics.py |
 | Response interventions | counterfactuals/interventions.py, cells.py | test_counterfactuals.py, smoke |
-| Unique validation run grouping | envs/gate.py | full gate output run_multiplicity |
+| Response classes = declared D1.0 payoff columns, no effect-promising names | envs/rules.py, env.py import check | test_env.py ResponseClassesAndCounters |
+| Unique validation run grouping, own scenario per run, fixed P1 from P1 joint | envs/gate.py | test_gate.py, full gate output run_multiplicity |
+| Hard gate EG1-EG4; joint vs local privileged references; coordination events | envs/gate.py, PROTOCOL.md | test_gate.py |
+| Budget denials counted per episode | envs/env.py | test_env.py, test_gate.py |
+| Tampered trace fields (executed actions, events, rewards, episode and derived fields) rejected | metrics/trace.py replay_check | test_metrics.py TraceIntegrity |
+| Counterfactuals reproduce and never overwrite the cell trace | cells.py | test_counterfactuals.py CounterfactualIntegrity |
+| Software recorded; single-thread jobs | paths.software, run_eemarl.py, report.smoke | smoke report, result.json, GATE.json |
+| Design delta from v1 | DESIGN_DELTA.md | - |
 | Resume identity/normalisation | marl/trainer.py | test_marl.py, smoke resume |
 | Hashed artifacts and report completion | cells.py, comparisons | integrity checks; completion marker last |
 | Published baselines/full results | not complete | BLOCKERS.md |

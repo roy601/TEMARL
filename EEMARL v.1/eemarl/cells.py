@@ -153,7 +153,8 @@ def run_cell(arm_name, fold, seed, device="cpu", out=None, env_steps=ENV_STEPS, 
                                                   / act.size).tolist(),
                                   "constant_policy": len(joint) == 1},
            "diagnostics_last": res["diagnostics"][-1], "architecture": arch, "hashes": hashes,
-           "sealed_test_sha256": sealed_sha, "train_seconds": res["seconds"], "wall_seconds": time.time() - t0}
+           "sealed_test_sha256": sealed_sha, "train_seconds": res["seconds"], "wall_seconds": time.time() - t0,
+           "software": paths.software()}
     paths.write_json(dest / "result.json", rec)
     rp = dest / "resume" / "state.pkl"
     if rp.exists():

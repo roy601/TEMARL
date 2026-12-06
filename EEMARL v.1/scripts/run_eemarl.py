@@ -108,7 +108,8 @@ def stage_gate(a, out=None, folds=None, repeats=None, joints_limit=None):
     per.sort(key=lambda f: f["fold"])
     crit = gate.criteria(per)
     paths.write_json(out / "GATE.json", {"criteria": crit, "per_fold": per, "repeats": repeats,
-                                         "joints_limit": joints_limit, "validation_only": True, "code_sha256": current_hashes()})
+                                         "joints_limit": joints_limit, "validation_only": True, "code_sha256": current_hashes(),
+                                         "software": paths.software()})
     paths.write_json(out / "fixed_joints.json", {f["fold"]: f["fixed_joints"] for f in per})
     print("GATE:", "PASS" if crit["pass"] else "FAIL", {k: v["pass"] for k, v in crit.items() if k.startswith("EG")})
     return crit
@@ -246,6 +247,8 @@ def stage_open_test(a):
 
 
 def stage_smoke(a):
+    import torch
+    torch.set_num_threads(1)
     from eemarl.comparisons import report
     report.smoke(OUT / "smoke", OUT / "SMOKE_REPORT.json")
 

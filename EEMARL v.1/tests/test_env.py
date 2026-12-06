@@ -42,3 +42,37 @@ class ResponseEnvironment(unittest.TestCase):
     def test_unlimited_only_changes_arbitration(self):
         e=self.env(); e.rules=replace(PRIMARY,capacity='unlimited')
         np.testing.assert_array_equal(e.arbitrate([2,5,2,5]),[2,5,2,5])
+
+
+class ResponseClassesAndCounters(unittest.TestCase):
+    """Fix 2026-12-06: response classes are declared re-uses of D1.0 payoff columns, not new effects."""
+    def env(self):
+        return EEMARLEnv(H.cfg()).reset(H.specs(H.P.runs(H.fold0(),'train')[:1],11)[0])
+    def test_response_classes_inherit_declared_columns(self):
+        from eemarl.envs.env import E
+        from eemarl.envs.rules import ACTIONS, INHERITED_COLUMN
+        self.assertEqual(tuple(INHERITED_COLUMN[a] for a in ACTIONS), tuple(E.ACTIONS))
+        e=self.env()
+        for labs in e.spec.commands[:10]:
+            for a in range(1,6):
+                self.assertEqual(e.response_score(labs,a), E.command_payoff(labs,a,e.cfg.aggregation))
+        for word in ('banner','sandbox','paced','filesystem','leak'):
+            self.assertFalse(any(word in a for a in ACTIONS), word)     # no name promises an unsimulated effect
+    def test_lure_and_high_ids_follow_names(self):
+        e=self.env(); self.assertEqual(e.lures,frozenset({3,4})); self.assertEqual(e.high,frozenset({2,5}))
+    def test_denials_counted_in_episode_stats(self):
+        e=self.env(); n=0
+        while not e.done:
+            _,_,i=e.step([2,5,2,5]); n+=i['denied']
+        st=e.episode_stats()
+        self.assertEqual(st['denied_requests'],n); self.assertEqual(n,2*st['length'])
+        self.assertEqual(st['budget_binding_steps'],st['length']); self.assertEqual(st['capacity_violations'],0)
+    def test_deterministic_given_spec(self):
+        a=self.env(); b=self.env(); t=0
+        while not a.done:
+            j=[(3,5,2,4),(2,5,2,5),(0,1,4,2)][t%3]; t+=1
+            ra=a.step(j); rb=b.step(j)
+            self.assertEqual(ra[:2],rb[:2])
+            for k in ra[2]:
+                np.testing.assert_array_equal(np.asarray(ra[2][k]),np.asarray(rb[2][k]),err_msg=k)
+        self.assertEqual(a.episode_stats(),b.episode_stats())

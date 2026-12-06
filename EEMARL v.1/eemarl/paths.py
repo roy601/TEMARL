@@ -119,6 +119,17 @@ def read_json(path):
     return json.loads(Path(path).read_text(encoding="utf-8"))
 
 
+def software() -> dict:
+    """The software and hardware a result was produced with. Floating-point results can differ between machines
+    and library versions, so every result records this and all cells of one study must share it."""
+    import platform
+    import numpy
+    import torch
+    return {"python": platform.python_version(), "numpy": numpy.__version__, "torch": torch.__version__,
+            "platform": platform.platform(), "machine": platform.machine(), "processor": platform.processor(),
+            "cpu_count": os.cpu_count(), "torch_threads": torch.get_num_threads()}
+
+
 def write_bytes(path, data):
     path=Path(path); path.parent.mkdir(parents=True,exist_ok=True)
     tmp=path.with_name(path.name+"."+uuid.uuid4().hex+".tmp")

@@ -142,22 +142,56 @@ def episode_slices(a: dict):
     return [(int(ep[s]), slice(int(s), int(e))) for s, e in zip(starts, ends)]
 
 
+# step fields that metrics read, with the environment `info` key that must reproduce them exactly
+REPLAYED_FIELDS = {"n_high": "n_high", "denied": "denied", "zone": "zone", "followed": "followed",
+                   "engaged": "engaged", "exposed": "exposed", "lure": "lure", "wired": "wired",
+                   "dead_end": "dead_end", "dead_end_exposed": "dead_end_exposed", "chain": "chain",
+                   "goal_cmd": "goal_cmd", "in_target": "in_target", "progress": "progress",
+                   "objective": "objective", "new_tech": "new_technique", "term": "termination"}
+REPLAYED_REWARDS = ("r_engage", "r_depth", "r_expose", "r_chain", "r_cost")
+
+
 def replay_check(a: dict, specs, cfg, rules, max_steps=64) -> int:
-    """Re-run every traced episode from its spec with the recorded joint actions; verify the observation and
-    global-state hashes, the engagement events and the rewards. Returns the number of steps verified."""
+    """Re-run every traced episode from its spec with the recorded PROPOSED joint actions and verify, step by
+    step: observation and global-state hashes, the EXECUTED actions after budget arbitration, every event field
+    the metrics read (REPLAYED_FIELDS), each reward component, the recorded labels, the episode end, and that
+    every derived field equals its recomputation. Any edit to these fields raises. Returns steps verified."""
     from ..envs.env import EEMARLEnv
+    for key, val in derive(a).items():
+        if not np.array_equal(val, a[key]):
+            raise AssertionError(f"derived field {key} does not follow from the raw trace")
     env, checked = EEMARLEnv(cfg, max_steps, rules), 0
     for k, sl in episode_slices(a):
         env.reset(specs[k])
         for i in range(sl.start, sl.stop):
+            where = f"episode {k}, step {a['t'][i]}"
+            if int(a["t"][i]) != env.t:
+                raise AssertionError(f"step index mismatch at {where}")
             if h64(env.local_obs()) != a["obs_hash"][i] or h64(env.global_state()) != a["glob_hash"][i]:
-                raise AssertionError(f"observation hash mismatch at episode {k}, step {a['t'][i]}")
+                raise AssertionError(f"observation hash mismatch at {where}")
             r, _, info = env.step(a["proposed"][i].astype(np.int64))
-            if info["engaged"] != bool(a["engaged"][i]) or abs(
-                    r - float(a["r_engage"][i] + a["r_depth"][i] + a["r_expose"][i] + a["r_chain"][i]
-                              + a["r_cost"][i])) > 1e-5:
-                raise AssertionError(f"event mismatch at episode {k}, step {a['t'][i]}")
+            if not np.array_equal(np.asarray(info["executed"], np.int64), a["act"][i].astype(np.int64)):
+                raise AssertionError(f"executed action mismatch at {where}")
+            for key, src in REPLAYED_FIELDS.items():
+                if int(info[src]) != int(a[key][i]):
+                    raise AssertionError(f"{key} mismatch at {where}")
+            for key in REPLAYED_REWARDS:
+                if abs(float(info[key]) - float(a[key][i])) > 1e-5:
+                    raise AssertionError(f"{key} mismatch at {where}")
+            if abs(r - sum(float(a[key][i]) for key in REPLAYED_REWARDS)) > 1e-4:
+                raise AssertionError(f"reward mismatch at {where}")
+            if tuple(int(x) for x in a["lab"][a["lab_ptr"][i]:a["lab_ptr"][i + 1]]) !=                     tuple(int(x) for x in info["labels"]):
+                raise AssertionError(f"label mismatch at {where}")
             checked += 1
         if not env.done:
             raise AssertionError(f"episode {k} did not end where the trace ends")
+        st, spec = env.episode_stats(), specs[k]
+        expect = {"ep_run": spec.run_id, "ep_scenario": spec.scenario, "ep_p1": bool(spec.p1),
+                  "ep_horizon": int(spec.horizon), "ep_length": int(st["length"]),
+                  "ep_objective": not bool(st["protected"]), "ep_exposed": bool(st["exposed"]),
+                  "ep_dwell": int(st["dwell"]), "ep_depth": int(st["depth"])}
+        for key, val in expect.items():
+            got = a[key][k]
+            if (str(got) != str(val)) if isinstance(val, str) else (type(val)(got) != val):
+                raise AssertionError(f"{key} mismatch for episode {k}")
     return checked

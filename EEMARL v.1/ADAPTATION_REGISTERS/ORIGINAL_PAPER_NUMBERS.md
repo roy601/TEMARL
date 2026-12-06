@@ -12,7 +12,7 @@ the reproduction verdict recorded in that folder.
 |---|---|---|---|---|
 | DeepOP 2025 | MITRE ATT&CK sequences, next-step prediction (paper's own data) | F1, Table 3: DeepOP 0.894; Transformer 0.861; LSTM 0.865; GRU 0.835 | as left | blocked, not reproducible as published (`reproductions/deepop2025/`) |
 | Yu et al. 2022 | attack-step sequences, seq2seq (paper's own data) | validation accuracy, Table 4: LSTM-seq2seq (input 5, output 1, 64 units) 0.89; Table 5: RNN-seq2seq 0.83 | as left | blocked, not reproducible as published (`reproductions/yu2022_seq2seq/`) |
-| Kuwano | (paper's own data) | not extracted in the repository | n/a | chosen for reproduction 2026-11-02; no code yet (BLOCKERS.md B5) |
+| Kuwano | (paper's own data) | not extracted in the repository | n/a | chosen for reproduction 2026-11-02; code exists (`idea01_kuwano/run_kuwano.py`, sealed predictions), Stage 2 not opened, not integrated in EEMARL (BLOCKERS.md item 4) |
 
 ## Placement and deception papers
 

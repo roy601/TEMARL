@@ -7,11 +7,14 @@ from typing import Sequence
 import numpy as np
 
 from .. import paths
-from .rules import ACTIONS, HIGH_TYPES, LOW_TYPES, PRIMARY, Rules
+from .rules import ACTIONS, HIGH_TYPES, INHERITED_COLUMN, LOW_TYPES, LURE_TYPES, PRIMARY, Rules
 
 if "env_cmd" not in sys.modules:
     paths.load_camlds()
 E = sys.modules["env_cmd"]
+# Each response class must sit on the D1.0 payoff column it declares it inherits (rules.INHERITED_COLUMN).
+if tuple(INHERITED_COLUMN[a] for a in ACTIONS) != tuple(E.ACTIONS):
+    raise ImportError("response classes do not match the inherited D1.0 payoff columns")
 
 TERM_NONE, TERM_OBJECTIVE, TERM_HORIZON = 0, 1, 2
 
@@ -52,6 +55,7 @@ class EEMARLEnv(E.CommandEngagementEnv):
         self.rules = rules
         self.costs = action_costs(rules)
         self.high = frozenset(ACTIONS.index(n) for n in HIGH_TYPES)
+        self.lures = frozenset(ACTIONS.index(n) for n in LURE_TYPES)
 
     def response_score(self, labels, action):
         # Compatibility inherited from the published-project tactic mapping, NOT observed response effects.
@@ -69,7 +73,8 @@ class EEMARLEnv(E.CommandEngagementEnv):
     def reset(self, spec):
         super().reset(spec)
         self.st.update({"cost": 0.0, "chain_bonus_events": 0, "dead_end_exposures": 0,
-                        "high_decoy_steps": 0, "low_decoy_steps": 0, "hard_collisions": 0})
+                        "high_decoy_steps": 0, "low_decoy_steps": 0, "hard_collisions": 0,
+                        "denied_requests": 0, "budget_binding_steps": 0})
         self.episode_reward = 0.0
         self.honeypots_present = (True,) * E.N_AGENTS
         return self
@@ -88,6 +93,9 @@ class EEMARLEnv(E.CommandEngagementEnv):
 
         proposed = acts.copy()
         acts = self.arbitrate(proposed)
+        denied = int(np.count_nonzero(proposed != acts))          # high requests downgraded by the budget
+        self.st["denied_requests"] += denied
+        self.st["budget_binding_steps"] += int(denied > 0)
         n_active = int((acts != NULL).sum())  # special responses, never honeypot existence
         n_high = sum(int(x) in self.high for x in acts)
         phi = 1.0
@@ -116,7 +124,7 @@ class EEMARLEnv(E.CommandEngagementEnv):
                 engaged = True
                 if u[E.U_BURN] < cfg.beta * (1.0 - rho):
                     exposed = True
-                if d in (3, 4):
+                if d in self.lures:
                     lure = True
                     self.st["lure_engagements"] += 1
                     if R.lure_redirect:                                     # EEMARL: knockout switch
@@ -206,7 +214,7 @@ class EEMARLEnv(E.CommandEngagementEnv):
         info = {"engaged": engaged, "exposed": exposed, "zone": nz, "labels": labels, "rho": rho,
                 "phi": phi, "wired": wired, "followed": followed,
                 "proposed": proposed.tolist(), "executed": acts.tolist(), "n_high": n_high,
-                "denied": int(np.count_nonzero(proposed != acts)), "honeypots_present": self.honeypots_present,
+                "denied": denied, "honeypots_present": self.honeypots_present,
                 # EEMARL trace fields (decision-time state and separate reward components)
                 "t": t, "zone_prev": zone_prev, "recorded_zone": int(self.spec.positions[t]),
                 "decoys_before": decoys_before, "n_active": n_active, "lure": lure, "dead_end": dead_end,

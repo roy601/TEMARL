@@ -6,6 +6,7 @@ the exact code that later renders the test tables is executed before the test is
 from __future__ import annotations
 
 import itertools
+import json
 import shutil
 import time
 
@@ -39,7 +40,9 @@ def smoke(out, report_path):
     condition and every reference policy on validation, metrics recomputed from traces, trace replay, the
     result tables rendered from validation traces, and an interrupted + resumed cell.
     Its numbers are NOT results."""
+    import torch
     from ..marl import trainer
+    torch.set_num_threads(1)               # as every RL, gate, counterfactual and reference job: one thread
     t0 = time.time()
     if out.exists():
         shutil.rmtree(out)
@@ -52,7 +55,11 @@ def smoke(out, report_path):
     hp = dict(trainer.HP, **TINY_HP)
     steps = TINY_HP["n_envs"] * TINY_HP["rollout_len"] * 4
     rep = {"what": "SMOKE RUN: fold 0, seed 0, validation data only, tiny budgets. Not results.",
-           "fold": fold["fold"], "gate_fold0_fixed_joints": g["fixed_joints"], "arms": {}}
+           "fold": fold["fold"], "gate_fold0_fixed_joints": g["fixed_joints"], "software": paths.software(),
+           "gate_fold0_coordination_events": {r: {m: g["refs"][r][m] for m in ("lure_chains", "dead_ends",
+                                                                               "denied_requests")}
+                                              for r in ("random", "clairvoyant", "clairvoyant_local")},
+           "arms": {}}
     identities = set()
     for arm in arms.MAIN + arms.DIAGNOSTIC:
         rec = cells.run_cell(arm.name, fold, 0, "cpu", out=out, env_steps=steps, repeats=2, hp=hp,
@@ -351,11 +358,23 @@ def open_test(out):
                or (v["counterfactual_test"] is not None and v["counterfactual_test"] < v["expected"])}
     if missing:
         raise SystemExit(f"refusing to open the test: incomplete {missing}")
+    # every attempt is logged first, so a crashed attempt is still on record; a retry may only rebuild the
+    # report from the same sealed artifacts (no evaluation happens here; the freeze pins the code)
+    log = out / "OPENING_ATTEMPTS.jsonl"
+    log.parent.mkdir(parents=True, exist_ok=True)
+    with open(log, "a", encoding="utf-8") as fh:
+        fh.write(json.dumps({"started": time.strftime("%Y-%m-%d %H:%M:%S"), "completion": counts}) + "\n")
     res = build_results("test", cells.folds(), list(range(10)), out)
     res["completion"] = counts
-    paths.write_json(out / "OPENED" / "RESULTS.json", res)
-    paths.write_bytes(out / "OPENED" / "TEST_REPORT.md", render_results(res, "TEST (opened once)").encode("utf-8"))
+    tmp, final = out / "OPENED.tmp", out / "OPENED"
+    if tmp.exists():
+        shutil.rmtree(tmp)
+    paths.write_json(tmp / "RESULTS.json", res)
+    paths.write_bytes(tmp / "TEST_REPORT.md", render_results(res, "TEST (opened once)").encode("utf-8"))
+    if final.exists():                       # left by an attempt that failed before its marker: rebuilt above
+        shutil.rmtree(final)
+    tmp.replace(final)                       # publish the complete report at once, then the marker
     paths.write_json(opened, {"opened": time.strftime("%Y-%m-%d %H:%M:%S"), "completion": counts,
-        "results_sha256": paths.sha_file(out / "OPENED" / "RESULTS.json"),
-        "report_sha256": paths.sha_file(out / "OPENED" / "TEST_REPORT.md")})
-    print("test opened ->", out / "OPENED" / "TEST_REPORT.md")
+        "results_sha256": paths.sha_file(final / "RESULTS.json"),
+        "report_sha256": paths.sha_file(final / "TEST_REPORT.md")})
+    print("test opened ->", final / "TEST_REPORT.md")
