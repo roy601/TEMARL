@@ -70,6 +70,35 @@ Also clarified, as the review asked: CasinoLimit is outside this study and not a
 telling a teammate is collaboration, not a validity gate; budget-off / lure-off answer "what does the trained
 policy do when the rule changes", not "what would a policy trained without it learn".
 
+## Full response validation gate (2026-12-06, commit after 07fb31d3b)
+
+`gate --workers 6`, validation data only, 32 folds, 38 validation slots = 7 unique runs (scenarios S1 2, S3 2,
+S6 2, S2 1), 20 repeats, about 4 minutes. **PASS** on all four hard criteria. Run twice: criteria and per-fold
+results identical. Intervals are descriptive (bootstrap over 7 unique runs).
+
+| Criterion | Value (95% descriptive interval) | Pass |
+|---|---|---|
+| EG1 protection measurable | goal reached under no response: 1.0 | yes |
+| EG2 responses change outcomes | fixed - none E1 +6.61 [4.52, 8.41]; privileged - none P1 +0.543 [0.464, 0.607] | yes |
+| EG3 headroom above max(fixed, greedy) | E1 +8.35 [6.89, 9.87]; P1 +0.181 [0.069, 0.331] | yes |
+| EG4 room above random | E1 +12.69 [11.13, 14.09] | yes |
+
+Reported, not pass/fail: history value (planner - greedy) E1 +1.65 [0.75, 2.77], P1 +0.098 [0.012, 0.226];
+coordination value (joint - local privileged heuristic) E1 +5.31 [2.06, 8.99], P1 +0.279 [0.121, 0.436].
+Coordination events per episode: joint 0.94 chains, 0 dead ends; local 0 chains, 1.3 dead ends; random 0.05
+chains, 0.30 dead ends, 2.15 budget denials (budget binding on 11.7% of steps); fixed 0.26 chains, 0 denials.
+
+**Reading:** the coordination value comes mostly from avoiding dead ends, not from chain bonuses. Chains give
+only about 6% of the joint heuristic's E1. An unanswered lure exposes with probability 0.4, and exposure ends
+engagement for the rest of the episode, so the local heuristic loses most of what follows its 1.3 dead ends per
+episode. This follows from the declared rules (dead-end exposure 0.4, global exposure); it is reported, not
+changed. A MAPPO/IPPO coordination claim should therefore be stated as "learns to avoid unanswered lures", and
+only if the learned policies show it.
+
+The first gate run recorded the parent process's torch threads (6; the workers used 1, and the gate computes with
+NumPy only). The record was fixed and the gate rerun; it must be rerun once more after the comparator ports are
+added, because the freeze checks the gate's code hashes.
+
 ## Corrections to the reviewer's (Claude's) own 2026-12-06 findings
 
 - Finding 2 overstated the problem: the fixed and random references set all four zones, so lure chains and budget
@@ -80,7 +109,7 @@ policy do when the rule changes", not "what would a policy trained without it le
 
 ## Not done (BLOCKERS.md)
 
-Comparator ports (specified only); full response gate on the final code; protocol freeze (the user's decision);
+Comparator ports (specified only); full response gate rerun on the final code (passed on the current code); protocol freeze (the user's decision);
 `repeat-check` and adoption of the 960 encoder checkpoints on PC 2; 2,880 RL cells, 1,280 adapted-baseline cells,
 counterfactuals and references; prediction comparisons. CasinoLimit is a separate study. No claim of completeness or
 publishability rests on the smoke run.

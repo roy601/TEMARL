@@ -95,6 +95,8 @@ def _gate_job(fold_id, repeats, joints_limit):
 
 
 def stage_gate(a, out=None, folds=None, repeats=None, joints_limit=None):
+    import torch
+    torch.set_num_threads(1)                 # the workers use one thread; the recorded software must say so
     from eemarl import cells
     from eemarl.envs import gate
     out = out or OUT / "gate"
@@ -110,6 +112,7 @@ def stage_gate(a, out=None, folds=None, repeats=None, joints_limit=None):
     crit = gate.criteria(per)
     paths.write_json(out / "GATE.json", {"criteria": crit, "per_fold": per, "repeats": repeats,
                                          "joints_limit": joints_limit, "validation_only": True, "code_sha256": current_hashes(),
+                                         "workers": a.workers, "worker_torch_threads": 1,
                                          "software": paths.software()})
     paths.write_json(out / "fixed_joints.json", {f["fold"]: f["fixed_joints"] for f in per})
     print("GATE:", "PASS" if crit["pass"] else "FAIL", {k: v["pass"] for k, v in crit.items() if k.startswith("EG")})
