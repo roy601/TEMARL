@@ -54,3 +54,72 @@ class CellManifest(unittest.TestCase):
         self.assertEqual(len({(r["arm"],r["fold"],r["seed"]) for r in rows}),len(rows))
         self.assertFalse(any(r["complete"] for r in rows))
 
+
+
+class IdentityVerification(unittest.TestCase):
+    """External review 2026-12-06: writing a fingerprint is not enough; a cell, a reference set or a counterfactual
+    record counts only if its saved identity equals the one expected from the CURRENT configuration."""
+
+    def test_fingerprint_is_canonical_and_sensitive(self):
+        import copy
+        specs = H.specs(H.P.runs(H.fold0(), "val"), 1, 2)
+        a = H.paths.fingerprint({"s": specs, "x": (1, 2)})
+        self.assertEqual(a, H.paths.fingerprint({"x": [1, 2], "s": copy.deepcopy(specs)}))
+        changed = copy.deepcopy(specs); changed[0].u[0, 0] += 1e-12
+        self.assertNotEqual(a, H.paths.fingerprint({"s": changed, "x": (1, 2)}))
+
+    def test_cell_counts_only_with_the_current_identity(self):
+        import tempfile
+        from pathlib import Path
+        from unittest.mock import patch
+        from eemarl import cells
+        from eemarl.marl import trainer
+        fid = H.fold0()["fold"]
+        with tempfile.TemporaryDirectory() as d:
+            out = Path(d)
+            cells.run_cell("NoHistory_IPPO", H.fold0(), 0, "cpu", out=out, env_steps=256, repeats=2,
+                           hp=H.tiny_hp(), test=True)
+            with patch.object(trainer, "HP", H.tiny_hp()):          # the tiny cell's settings declared "current"
+                self.assertTrue(cells.cell_complete("NoHistory_IPPO", fid, 0, out, env_steps=256, repeats=2))
+                real = cells.P.runs
+                with patch.object(cells.P, "runs", lambda f, split: real(f, split)[:-1] if split == "train"
+                                  else real(f, split)):                # same files, different training data now
+                    self.assertFalse(cells.cell_complete("NoHistory_IPPO", fid, 0, out, env_steps=256, repeats=2))
+            self.assertFalse(cells.cell_complete("NoHistory_IPPO", fid, 0, out, env_steps=256, repeats=2))  # declared hp
+
+    def test_references_count_only_with_the_gate_joint_and_current_identity(self):
+        import tempfile
+        from pathlib import Path
+        from eemarl import cells
+        fid = H.fold0()["fold"]
+        with tempfile.TemporaryDirectory() as d:
+            out = Path(d)
+            cells.run_references(H.fold0(), 0, "test", [1, 2, 0, 0], out=out, repeats=2)
+            self.assertFalse(cells.references_complete(fid, 0, out, repeats=2))        # no gate joint recorded
+            H.paths.write_json(out / "gate" / "fixed_joints.json", {fid: {"E1": [1, 2, 0, 0], "P1": None}})
+            self.assertTrue(cells.references_complete(fid, 0, out, repeats=2))
+            H.paths.write_json(out / "gate" / "fixed_joints.json", {fid: {"E1": [2, 2, 0, 0], "P1": None}})
+            self.assertFalse(cells.references_complete(fid, 0, out, repeats=2))        # fitted with another joint
+
+    def test_counterfactuals_bind_to_their_cell_and_the_gate_joint(self):
+        import tempfile
+        from pathlib import Path
+        from unittest.mock import patch
+        from eemarl import cells
+        fid = H.fold0()["fold"]
+        with tempfile.TemporaryDirectory() as d:
+            out = Path(d)
+            cells.run_cell("NoHistory_MAPPO", H.fold0(), 0, "cpu", out=out, env_steps=256, repeats=2,
+                           hp=H.tiny_hp(), test=True)
+            cells.run_counterfactuals("NoHistory_MAPPO", H.fold0(), 0, "test", [1, 2, 0, 0], "cpu", out=out)
+            H.paths.write_json(out / "gate" / "fixed_joints.json", {fid: {"E1": [1, 2, 0, 0], "P1": None}})
+            with patch.object(cells, "cell_complete", return_value=True):
+                self.assertTrue(cells.counterfactual_complete("NoHistory_MAPPO", fid, 0, out))
+                H.paths.write_json(out / "gate" / "fixed_joints.json", {fid: {"E1": [3, 2, 0, 0], "P1": None}})
+                self.assertFalse(cells.counterfactual_complete("NoHistory_MAPPO", fid, 0, out))
+                H.paths.write_json(out / "gate" / "fixed_joints.json", {fid: {"E1": [1, 2, 0, 0], "P1": None}})
+                dest = cells.cell_dir("NoHistory_MAPPO", fid, 0, out)
+                rec = H.paths.read_json(dest / "result.json"); rec["run_identity_sha256"] = "0" * 64
+                H.paths.write_json(dest / "result.json", rec)
+                self.assertFalse(cells.counterfactual_complete("NoHistory_MAPPO", fid, 0, out))
+            self.assertFalse(cells.counterfactual_complete("NoHistory_MAPPO", fid, 0, out))   # cell not counted

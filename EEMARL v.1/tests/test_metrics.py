@@ -123,3 +123,51 @@ class TestOpening(unittest.TestCase):
             self.assertFalse((out/'OPENED.tmp').exists())
             self.assertEqual(len((out/'OPENING_ATTEMPTS.jsonl').read_text().splitlines()),2)
             with self.assertRaises(SystemExit): report.open_test(out)          # never a second opening
+
+    def test_retry_only_from_identical_sealed_inputs(self):
+        """External review 2026-12-06: the first attempt pins the input hashes; a retry with different inputs is
+        refused and publishes nothing; a retry with identical inputs rebuilds the report."""
+        import tempfile
+        from pathlib import Path
+        from unittest.mock import patch
+        from eemarl.comparisons import report
+        with tempfile.TemporaryDirectory() as tmp:
+            out=Path(tmp)
+            same={'cells':[{'arm':'a','result_sha256':'1'}],'references':{},'files':{}}
+            changed={'cells':[{'arm':'a','result_sha256':'2'}],'references':{},'files':{}}
+            base=dict(completion_counts=patch.object(report.AN,'completion_counts',return_value={}),
+                      build_results=patch.object(report,'build_results',return_value={'x':1}))
+            with base['completion_counts'], base['build_results'], \
+                 patch.object(report,'opening_inputs',return_value=same), \
+                 patch.object(report,'render_results',side_effect=RuntimeError('crash')):
+                with self.assertRaises(RuntimeError): report.open_test(out)
+            pinned=H.paths.read_json(out/'OPENING_INPUTS.json')
+            self.assertEqual(pinned['inputs'],same)
+            with patch.object(report.AN,'completion_counts',return_value={}), \
+                 patch.object(report,'build_results',return_value={'x':1}), \
+                 patch.object(report,'opening_inputs',return_value=changed), \
+                 patch.object(report,'render_results',return_value='report'):
+                with self.assertRaises(SystemExit): report.open_test(out)
+            self.assertFalse((out/'OPENED').exists())
+            self.assertEqual(H.paths.read_json(out/'OPENING_INPUTS.json'),pinned)        # never replaced
+            with patch.object(report.AN,'completion_counts',return_value={}), \
+                 patch.object(report,'build_results',return_value={'x':1}), \
+                 patch.object(report,'opening_inputs',return_value=same), \
+                 patch.object(report,'render_results',return_value='report'):
+                report.open_test(out)
+            self.assertEqual(H.paths.read_json(out/'OPENED'/'OPENED.json')['inputs_sha256'],pinned['sha256'])
+
+    def test_inputs_changing_during_the_build_publish_nothing(self):
+        import tempfile
+        from pathlib import Path
+        from unittest.mock import patch
+        from eemarl.comparisons import report
+        with tempfile.TemporaryDirectory() as tmp:
+            out=Path(tmp)
+            seq=iter([{'v':1},{'v':1},{'v':2}])          # pinned, recorded, then changed before publishing
+            with patch.object(report.AN,'completion_counts',return_value={}), \
+                 patch.object(report,'build_results',return_value={'x':1}), \
+                 patch.object(report,'opening_inputs',side_effect=lambda o: next(seq)), \
+                 patch.object(report,'render_results',return_value='report'):
+                with self.assertRaises(RuntimeError): report.open_test(out)
+            self.assertFalse((out/'OPENED').exists())

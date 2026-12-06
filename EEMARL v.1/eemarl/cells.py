@@ -97,6 +97,33 @@ def architecture(arm, model, enc_rec, actor, critic_dim, fold, seed, env_steps, 
             "training_budget_env_steps": env_steps, "env_steps_achieved": achieved, "hp": hp}
 
 
+def expected_identity(arm_name, fold_id, seed, env_steps=ENV_STEPS, repeats=REPEATS, enc_root=None):
+    """The run identity a full-budget cell of (arm, fold, seed) must carry NOW: declared hyperparameters, current
+    environment and rules, the fold's data, and the currently adopted encoder checkpoint. None if that encoder
+    has not been adopted."""
+    arm = arms.get(arm_name)
+    cfg, rules = config()
+    fold = fold_by_id(fold_id)
+    enc_sha = None
+    if arm.encoder is not None:
+        rp = registry.record_path(arm.encoder, fold_id, seed, enc_root)
+        if not rp.exists():
+            return None
+        enc_sha = paths.read_json(rp)["checkpoint_sha256"]
+    va, _ = eval_specs(fold, "val", seed, repeats, cfg)
+    return trainer.run_identity(arm, seed, env_steps, dict(trainer.HP), cfg, rules, P.runs(fold, "train"), va,
+                                data.W, MAX_STEPS, enc_sha)
+
+
+def gate_fixed_joint(fold_id, out=None):
+    """The fold's best fixed joint (by E1, training runs) recorded by the response gate, or None."""
+    fp = (out or paths.RESULTS) / "gate" / "fixed_joints.json"
+    if not fp.exists():
+        return None
+    j = paths.read_json(fp).get(fold_id)
+    return list(j["E1"]) if j else None
+
+
 def run_cell(arm_name, fold, seed, device="cpu", out=None, env_steps=ENV_STEPS, repeats=REPEATS, hp=None,
              enc_root=None, test=True, verbose=False, stop_after_update=None):
     arm = arms.get(arm_name)
@@ -108,7 +135,8 @@ def run_cell(arm_name, fold, seed, device="cpu", out=None, env_steps=ENV_STEPS, 
     t0 = time.time()
     res = trainer.train(arm, model, cfg, P.runs(fold, "train"), va, seed, env_steps, data.W, MAX_STEPS, rules,
                         device, hp, resume_path=dest / "resume" / "state.pkl", verbose=verbose,
-                        stop_after_update=stop_after_update)
+                        stop_after_update=stop_after_update,
+                        encoder_sha256=enc_rec["checkpoint_sha256"] if enc_rec else None)
     actor, bank = res["actor"], res["bank"]
     rows_v, tr_v = EV.evaluate(actor, va, bank.tables(va), cfg, MAX_STEPS, rules, device, labels=va_lab,
                                header=_header(arm, fold, seed, "val", "dynamic", cfg, rules, enc_rec, device),
@@ -163,8 +191,10 @@ def run_cell(arm_name, fold, seed, device="cpu", out=None, env_steps=ENV_STEPS, 
     return rec
 
 
-def cell_complete(arm_name, fold_id, seed, out=None, env_steps=ENV_STEPS, repeats=REPEATS) -> bool:
-    """A cell counts only if it is a full-budget, sealed, hashed cell of this arm (never a smoke cell)."""
+def cell_complete(arm_name, fold_id, seed, out=None, env_steps=ENV_STEPS, repeats=REPEATS, enc_root=None) -> bool:
+    """A cell counts only if it is a full-budget, sealed, hashed cell of this arm (never a smoke cell) AND its
+    saved run identity equals the identity expected now (declared hp, current environment, rules and data, the
+    currently adopted encoder): a self-consistent cell from another configuration is not counted."""
     dest = cell_dir(arm_name, fold_id, seed, out)
     p = dest / "result.json"
     if not p.exists():
@@ -178,7 +208,9 @@ def cell_complete(arm_name, fold_id, seed, out=None, env_steps=ENV_STEPS, repeat
           and paths.sha_file(dest / "sealed_test.json") == r["sealed_test_sha256"])
     artifacts = {"actor_pt": dest/"actor.pt", "trace_val_dynamic": dest/"traces/val_dynamic.npz",
                  "trace_test_dynamic": dest/"traces/test_dynamic.npz", "diagnostics": dest/"diagnostics.json.gz"}
-    return bool(ok and all(v.exists() and paths.sha_file(v)==r['hashes'].get(k) for k,v in artifacts.items()))
+    if not (ok and all(v.exists() and paths.sha_file(v)==r['hashes'].get(k) for k,v in artifacts.items())):
+        return False
+    return r.get("run_identity_sha256") == expected_identity(arm_name, fold_id, seed, env_steps, repeats, enc_root)
 
 
 
@@ -248,7 +280,8 @@ def run_counterfactuals(arm_name, fold, seed, split, fixed_joint, device="cpu", 
         paths.write_json(dest / "counterfactual_test_record.json",
                          {"conditions": list(conds), "trace_sha256": hashes, "reproduces_sealed": True,
                           "sealed_sha256": paths.sha_bytes(blob), "estimands": CF.ESTIMANDS,
-                          "fixed_joint": fixed_joint})
+                          "fixed_joint": list(fixed_joint), "repeats": repeats,
+                          "cell_run_identity_sha256": rec.get("run_identity_sha256")})
     else:
         if (summaries["dynamic"]["E1"], summaries["dynamic"]["P1"]) != (rec["best_validation"]["E1"],
                                                                       rec["best_validation"]["P1"]):
@@ -268,6 +301,18 @@ REF_SEED = 700_000
 
 def ref_dir(fold_id, seed, out=None) -> Path:
     return (out or paths.RESULTS) / "references" / fold_id / f"s{seed}"
+
+
+def reference_identity(fold, seed, split, repeats, fixed_joint):
+    """Everything a reference evaluation depends on: environment, rules, the evaluation episodes (with their
+    random numbers), the planner's training runs, the fitted fixed joint and the random reference's seed."""
+    cfg, rules = config()
+    specs, _ = eval_specs(fold, split, seed, repeats, cfg)
+    return paths.fingerprint({"fold": fold["fold"], "seed": int(seed), "split": split, "repeats": int(repeats),
+                              "env_config": cfg.to_dict(), "rules": rules.to_dict(), "references": list(REFERENCES),
+                              "fixed_joint": [int(x) for x in fixed_joint], "random_seed": REF_SEED + int(seed),
+                              "specs": list(specs), "planner_train_runs": list(P.runs(fold, "train")),
+                              "eemarl_version": VERSION})
 
 
 def run_references(fold, seed, split, fixed_joint, out=None, repeats=REPEATS):
@@ -295,7 +340,8 @@ def run_references(fold, seed, split, fixed_joint, out=None, repeats=REPEATS):
         hashes[name] = TR.save(tr, dest / "traces" / f"{split}_{name}.npz")
     rec = {"eemarl_version": VERSION, "fold": fold["fold"], "seed": seed, "split": split, "repeats": repeats,
            "references": list(REFERENCES), "nondeployable": list(NONDEPLOYABLE), "fixed_joint": list(fixed_joint),
-           "random_seed": REF_SEED + seed, "trace_sha256": hashes}
+           "random_seed": REF_SEED + seed, "trace_sha256": hashes,
+           "identity_sha256": reference_identity(fold, seed, split, repeats, fixed_joint)}
     if split == "test":
         blob = json.dumps(paths._clean(summaries), sort_keys=True).encode("utf-8")
         dest.mkdir(parents=True, exist_ok=True)
@@ -308,11 +354,16 @@ def run_references(fold, seed, split, fixed_joint, out=None, repeats=REPEATS):
 
 
 def references_complete(fold_id, seed, out=None, repeats=REPEATS) -> bool:
+    """Counted only if hashed, sealed, and its identity matches the current configuration and the fixed joint the
+    response gate recorded for this fold."""
     dest = ref_dir(fold_id, seed, out)
     p = dest / "references_test.json"
-    if not p.exists():
+    joint = gate_fixed_joint(fold_id, out)
+    if not p.exists() or joint is None:
         return False
     r = paths.read_json(p)
+    if r.get("identity_sha256") != reference_identity(fold_by_id(fold_id), seed, "test", repeats, joint):
+        return False
     return bool(r.get("eemarl_version") == VERSION and r["repeats"] == repeats
                 and list(r["references"]) == list(REFERENCES) and (dest / "sealed_test.json").exists()
                 and paths.sha_file(dest / "sealed_test.json") == r["sealed_sha256"]
@@ -325,6 +376,10 @@ def counterfactual_complete(arm_name, fold_id, seed, out=None):
     rp=dest/'counterfactual_test_record.json'
     if not rp.exists(): return False
     r=paths.read_json(rp)
+    if not cell_complete(arm_name,fold_id,seed,out): return False
+    cell_identity=paths.read_json(dest/'result.json').get('run_identity_sha256')
+    if r.get('cell_run_identity_sha256')!=cell_identity or r.get('fixed_joint')!=gate_fixed_joint(fold_id,out):
+        return False
     expected=set(CF.CONDITIONS)
     if arms.get(arm_name).encoder is None: expected -= {'history_zero','history_shuffled'}
     if set(r['conditions'])!=expected or not r['reproduces_sealed']: return False

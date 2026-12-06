@@ -98,6 +98,33 @@ def _clean(value):
     return value
 
 
+def _canonical(o):
+    import numpy as np
+    if isinstance(o, np.ndarray):
+        a = np.ascontiguousarray(o)
+        if a.dtype.byteorder == ">":
+            a = a.astype(a.dtype.newbyteorder("<"))
+        return {"ndarray": a.dtype.str, "shape": list(a.shape), "sha256": sha_bytes(a.tobytes())}
+    if isinstance(o, np.generic):
+        return _canonical(o.item())
+    if isinstance(o, dict):
+        return {str(k): _canonical(v) for k, v in sorted(o.items(), key=lambda kv: str(kv[0]))}
+    if isinstance(o, (list, tuple)):
+        return [_canonical(v) for v in o]
+    if o is None or isinstance(o, (str, bool, int, float)):
+        return o
+    if hasattr(o, "__dict__"):
+        return {"type": type(o).__name__, "fields": _canonical(vars(o))}
+    raise TypeError(f"no canonical form for {type(o).__name__}")
+
+
+def fingerprint(obj) -> str:
+    """SHA-256 of a canonical JSON form of `obj`: keys sorted, tuples as lists, arrays as dtype + shape + SHA-256
+    of their little-endian bytes, objects by their fields. Unlike pickle it does not depend on library versions,
+    so a fingerprint written on one machine can be checked on another."""
+    return sha_bytes(json.dumps(_canonical(obj), sort_keys=True, allow_nan=True).encode("utf-8"))
+
+
 def write_json(path, obj):
     """Atomic write (temporary file + replace), NaN/inf -> null, retried on Windows sharing errors."""
     path = Path(path)

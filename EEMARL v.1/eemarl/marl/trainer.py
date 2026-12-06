@@ -39,7 +39,7 @@ from .evaluate import evaluate, summarise
 
 M = paths.load_camlds().marl                       # frozen mappo_cmd
 HP = dict(M.HP)                                    # D1.0 values; a cell may only receive a copy
-RESUME_VERSION = 2
+RESUME_VERSION = 3                                 # 3: canonical run identity (2026-12-06)
 
 
 class Interrupted(RuntimeError):
@@ -154,9 +154,22 @@ def budget(env_steps: int, hp: Optional[dict] = None):
     return n, n * per_update
 
 
+def run_identity(arm, seed: int, env_steps: int, hp: dict, cfg, rules, train_runs, val_specs, window: int,
+                 max_steps: int, encoder_sha256: Optional[str]) -> str:
+    """What makes two cells the same cell: arm, seed, budget, hyperparameters, environment, response rules,
+    training runs, validation episodes (with their random numbers), history window, horizon and the frozen
+    encoder checkpoint (by its SHA-256; `registry.load` refuses a checkpoint whose bytes differ). Saved in
+    result.json and recomputed by `cells.cell_complete` before a cell is counted."""
+    return paths.fingerprint({"arm": arm.to_dict(), "seed": int(seed), "env_steps": int(env_steps), "hp": dict(hp),
+                              "env_config": cfg.to_dict(), "rules": rules.to_dict(), "train_runs": list(train_runs),
+                              "validation_specs": list(val_specs), "window": int(window),
+                              "max_steps": int(max_steps), "encoder_checkpoint_sha256": encoder_sha256})
+
+
 def train(arm, encoder, cfg, train_runs, val_specs, seed: int, env_steps: int, window: int, max_steps: int = 64,
           rules=PRIMARY, device: str = "cpu", hp: Optional[dict] = None, resume_path: Optional[Path] = None,
-          stop_after_update: Optional[int] = None, verbose: bool = False) -> Dict:
+          stop_after_update: Optional[int] = None, verbose: bool = False,
+          encoder_sha256: Optional[str] = None) -> Dict:
     """Train one cell. `encoder` is the frozen, verified encoder model (None for NoHistory)."""
     hp = dict(HP if hp is None else hp)
     if (encoder is None) != (arm.encoder is None):
@@ -164,12 +177,11 @@ def train(arm, encoder, cfg, train_runs, val_specs, seed: int, env_steps: int, w
     torch.manual_seed(seed)
     np.random.seed(seed % (2 ** 32))
     random.seed(seed)
-    fingerprint = hashlib.sha256(pickle.dumps((arm.to_dict(), seed, env_steps, hp, cfg.to_dict(),
-        rules.to_dict(), train_runs, val_specs, window, max_steps), protocol=4))
-    if encoder is not None:
-        for key, value in encoder.state_dict().items():
-            fingerprint.update(key.encode()); fingerprint.update(value.detach().cpu().numpy().tobytes())
-    identity = fingerprint.hexdigest()
+    if encoder is not None and encoder_sha256 is None:      # direct calls (tests): identify by the weights
+        encoder_sha256 = "weights:" + paths.fingerprint(
+            {k: v.detach().cpu().numpy() for k, v in encoder.state_dict().items()})
+    identity = run_identity(arm, seed, env_steps, hp, cfg, rules, train_runs, val_specs, window, max_steps,
+                            encoder_sha256)
     t0 = time.time()
 
     bank = M.HistoryBank(encoder, window, device, h_zero=(encoder is None))

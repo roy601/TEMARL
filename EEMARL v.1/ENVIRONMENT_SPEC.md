@@ -15,7 +15,8 @@ role; its engagement probability is exactly that column's payoff (checked at imp
 `test_env.py`). The last column only illustrates how a deployment might realise a class: no banner change,
 filesystem, output pacing or data leak is simulated, and CAM-LDS records no attacker reaction to any of them. Code
 names were chosen (2026-12-06) so that no name promises an unsimulated effect. Different classes differ in
-compatibility, cost, budget use and handoff role; terminal realism is outside scope.
+compatibility, cost, budget use and handoff role; terminal realism is outside scope. Accepting abstract classes
+is a recorded protocol decision (PROTOCOL.md, 2026-12-06, before the full gate).
 
 K=2 limits simultaneous actions 2 and 5. Arbitration starts at agent index t mod 4 and cycles through requests; first two are granted, remaining high requests execute ordinary response. It reads no future command/zone. PPO learns probabilities of proposed requests; arbitration is a deterministic environment transition. All learners and references share it. Unlimited-budget sensitivity leaves all requests unchanged. Four low responses may run concurrently.
 

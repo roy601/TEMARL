@@ -133,3 +133,61 @@ class TestHardCriteria(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestBatchInvariance(unittest.TestCase):
+    """Fix 2026-12-06 (external review): the random reference shared one generator across the episodes of an
+    evaluation batch, so its actions changed with the batch size. Every reference and the random-response
+    control must give the same proposed and executed actions and the same episodes for any batch size."""
+
+    @classmethod
+    def setUpClass(cls):
+        from eemarl import cells
+        from eemarl.marl import evaluate as EV
+        cls.cells, cls.EV = cells, EV
+        cls.cfg, cls.rules = cells.config()
+        runs = H.P.runs(H.fold0(), "train")[:6]
+        cls.specs = H.specs(runs, 123, 3)                       # 18 episodes of different lengths
+        cls.labels = [{"run": s.run_id, "repeat": i} for i, s in enumerate(cls.specs)]
+
+    def _run(self, batch, **kw):
+        rows, tr = self.EV.evaluate(kw.pop("actor", None), self.specs, None, self.cfg, 64, self.rules,
+                                    labels=self.labels, header={}, trace=True, batch=batch, **kw)
+        return rows, tr
+
+    def _same(self, a, b):
+        (ra, ta), (rb, tb) = a, b
+        np.testing.assert_array_equal(ta["proposed"], tb["proposed"])
+        np.testing.assert_array_equal(ta["act"], tb["act"])
+        self.assertEqual(ra, rb)
+
+    def test_every_reference_is_batch_invariant(self):
+        planner = G.TransitionPlanner(H.P.runs(H.fold0(), "train"), self.cfg)
+        pols = {"none": lambda: G.B.NullPolicy(), "random": lambda: G.B.RandomPolicy(700_000),
+                "best_fixed": lambda: G.B.FixedJointPolicy([3, 5, 2, 4]), "greedy": lambda: G.B.ReactivePolicy(self.cfg),
+                "planner": lambda: planner, "clairvoyant": lambda: G.B.ClairvoyantCoordPolicy(self.cfg),
+                "clairvoyant_local": lambda: G.B.ClairvoyantLocalPolicy(self.cfg)}
+        self.assertEqual(set(pols), set(self.cells.REFERENCES))
+        for name, make in pols.items():
+            fut = name in self.cells.NONDEPLOYABLE
+            with self.subTest(reference=name):
+                one = self._run(1, policy=make(), allow_future=fut)
+                for b in (4, 128):
+                    self._same(one, self._run(b, policy=make(), allow_future=fut))
+
+    def test_random_reference_draws_are_its_own_per_episode(self):
+        one = self._run(1, policy=G.B.RandomPolicy(700_000))
+        solo = self.EV.evaluate(None, self.specs[5:6], None, self.cfg, 64, self.rules, policy=G.B.RandomPolicy(700_000),
+                                labels=self.labels[5:6], header={}, trace=True)[1]
+        sel = one[1]["ep"] == 5
+        np.testing.assert_array_equal(one[1]["proposed"][sel], solo["proposed"])
+
+    def test_random_response_control_is_batch_invariant(self):
+        from eemarl.counterfactuals import interventions as CF
+        from eemarl.fusion.gmu import build_actor
+        import torch
+        torch.manual_seed(0)
+        actor = build_actor("gmu_no_history")
+        one = self._run(1, actor=actor, intervention=CF.RandomResponse())
+        for b in (4, 128):
+            self._same(one, self._run(b, actor=actor, intervention=CF.RandomResponse()))

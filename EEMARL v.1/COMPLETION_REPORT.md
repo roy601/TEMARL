@@ -8,9 +8,10 @@ result number exists for this revision. The `results/` folder holds the v1 place
 
 | Check | Result | Command |
 |---|---|---|
-| Unit tests | 89 / 89 pass | `python "EEMARL v.1/scripts/run_eemarl.py" test` |
+| Unit tests | 98 / 98 pass | `python "EEMARL v.1/scripts/run_eemarl.py" test` |
 | Source audit (manifest, frozen D1.0 files, folds) | PASS | `... audit` |
-| Smoke run (fold 0, validation only, tiny budgets) | PASS; two runs byte-identical apart from run time | `... smoke` |
+| Smoke run (fold 0, validation only, tiny budgets) | PASS | `... smoke` |
+| Repeatability on this PC | PASS: two smoke runs identical apart from run time (`REPEATABILITY.json`); a same-machine claim only | `... repeat-check` |
 | Smoke software | Python 3.12.4, NumPy 2.3.2, PyTorch 2.4.1+cpu, Windows 11, 1 torch thread | recorded in the report |
 
 ## Review of the 2026-12-05 response commit: six fixes made on 2026-12-06
@@ -47,14 +48,27 @@ lure off, budget off); per-update learning diagnostics; resume test; censoring r
 summaries. Two gaps were found and fixed: the per-cell data/environment fingerprint was computed for resume but
 not saved (`run_identity_sha256` now in result.json), and there was no full-cell manifest (`CELL_MANIFEST.json`).
 
-Open design decisions, to settle **before** the full gate (a change after seeing gate results would be tuning):
-1. Response classes still use the five D1.0 decoy payoff columns. The prompt says "do not simply rename the five
-   old decoy types"; per-step choice, hard budget, costs and lure handoff are new, the per-command payoff is not.
-   Either accept and write the thesis with abstract classes, or design distinct effects now.
-2. Published response baselines (DRD-PPO, ASD-TGXAI, Lin 2026, D3O-IIoT) are not ported; they should be specified
-   before the freeze.
-3. Budget-off and lure-off are evaluation interventions, not retrained arms (BLOCKERS 5); declare this in the
-   protocol or add retrained arms.
+Open design decisions raised in that pass, and how they were settled (third pass, below): abstract response
+classes accepted and recorded; comparators specified; budget-off / lure-off kept as evaluation interventions
+(declared in LIMITATIONS.md).
+
+## External review of `ea6b980d8` (2026-12-06, third pass)
+
+The external review found a defect this report's second pass missed, so the second pass's "nothing missing"
+reading was too strong. Every point was checked and fixed:
+
+| # | Finding | Verified how | Fix | Evidence |
+|---|---|---|---|---|
+| 1 | Random reference depended on the evaluation batch size: `begin` ran for every episode of a batch and replaced one shared generator | ran 18 episodes at batch 1 and 128 with the old policy: 316 vs 302 steps, mean E1 3.111 vs 2.556; with the new policy 298 / 298 steps, E1 3.056 / 3.056 | one generator per episode (policy seed + hash of the episode's own random numbers); the gate path (one episode at a time) was not affected, the reference stage was | `test_gate.TestBatchInvariance`: all 7 references and the random-response control, batch 1 / 4 / 128 |
+| 2 | Saved fingerprint was never compared with the current configuration | code reading | canonical fingerprint (no pickle); `cell_complete` recomputes the expected identity (declared hp, environment, rules, data, adopted encoder hash); references and counterfactuals bind to the gate's fixed joint and their cell | `test_counterfactuals.IdentityVerification`: a self-consistent cell trained on other data is not counted |
+| 3 | Opening retry did not enforce identical sealed inputs | code reading | first attempt writes OPENING_INPUTS.json (never replaced); a retry with different inputs is refused; inputs re-checked before publishing | `test_metrics.TestOpening` (3 tests) |
+| 4 | One thread does not make two PCs agree | agreed | `repeat-check` stage; PROTOCOL separates same-machine bitwise repeatability from cross-machine statistical reproducibility | REPEATABILITY.json |
+| 5 | Response classes are abstract payoff choices | agreed | decision recorded in PROTOCOL.md (abstract classes, no concrete-behaviour claim, reconciliation with the prompt) | PROTOCOL.md |
+| 6 | Published response baselines missing | agreed | COMPARATORS.md: four adapted baselines specified, Hawkeyes / Wang context only; ports not implemented | BLOCKERS.md 1 |
+
+Also clarified, as the review asked: CasinoLimit is outside this study and not a precondition of the freeze;
+telling a teammate is collaboration, not a validity gate; budget-off / lure-off answer "what does the trained
+policy do when the rule changes", not "what would a policy trained without it learn".
 
 ## Corrections to the reviewer's (Claude's) own 2026-12-06 findings
 
@@ -66,6 +80,7 @@ Open design decisions, to settle **before** the full gate (a change after seeing
 
 ## Not done (BLOCKERS.md)
 
-Full response gate; protocol freeze (the user's decision); adoption of the 960 encoder checkpoints (PC 2); 2,880
-full-budget cells, counterfactuals and references; published response-baseline ports; prediction baselines;
-CasinoLimit. No claim of completeness or publishability rests on the smoke run.
+Comparator ports (specified only); full response gate on the final code; protocol freeze (the user's decision);
+`repeat-check` and adoption of the 960 encoder checkpoints on PC 2; 2,880 RL cells, 1,280 adapted-baseline cells,
+counterfactuals and references; prediction comparisons. CasinoLimit is a separate study. No claim of completeness or
+publishability rests on the smoke run.

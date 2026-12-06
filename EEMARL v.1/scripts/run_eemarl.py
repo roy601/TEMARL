@@ -4,6 +4,7 @@
   python "EEMARL v.1/scripts/run_eemarl.py" audit                 # manifest, frozen D1.0 files, fold disjointness
   python "EEMARL v.1/scripts/run_eemarl.py" test                  # all unit tests
   python "EEMARL v.1/scripts/run_eemarl.py" smoke                 # tiny end-to-end run, validation data only
+  python "EEMARL v.1/scripts/run_eemarl.py" repeat-check          # smoke twice: bitwise repeatability on this machine
   python "EEMARL v.1/scripts/run_eemarl.py" gate --workers 8      # validation-only environment gate
   python "EEMARL v.1/scripts/run_eemarl.py" freeze --approved-on YYYY-MM-DD
   python "EEMARL v.1/scripts/run_eemarl.py" encoders [--train-missing] [--device cuda]
@@ -117,7 +118,7 @@ def stage_gate(a, out=None, folds=None, repeats=None, joints_limit=None):
 
 def stage_freeze(a):
     if FREEZE.exists():
-        raise SystemExit("FREEZE.json exists: EEMARL v.1 is frozen; a change needs v1.1")
+        raise SystemExit("FREEZE_RESPONSE.json exists: the response study is frozen; a change needs a new version")
     smoke = OUT / 'SMOKE_REPORT.json'
     gate = OUT / 'gate/GATE.json'
     if not smoke.exists() or not paths.read_json(smoke).get('pass'):
@@ -253,10 +254,39 @@ def stage_smoke(a):
     report.smoke(OUT / "smoke", OUT / "SMOKE_REPORT.json")
 
 
+def _without_run_time(o):
+    if isinstance(o, dict):
+        return {k: _without_run_time(v) for k, v in o.items() if k != "seconds"}
+    if isinstance(o, list):
+        return [_without_run_time(v) for v in o]
+    return o
+
+
+def stage_repeat_check(a):
+    """Repeatability on THIS machine: two smoke runs must give the same report apart from run time (bitwise equal
+    numbers). Writes REPEATABILITY.json with the software. Run it on the production PC before the first cell.
+    Across machines only statistical reproducibility is claimed (PROTOCOL.md, software rule)."""
+    import torch
+    torch.set_num_threads(1)
+    from eemarl.comparisons import report
+    reps = []
+    for _ in range(2):
+        report.smoke(OUT / "smoke", OUT / "SMOKE_REPORT.json")
+        reps.append(paths.read_json(OUT / "SMOKE_REPORT.json"))
+    same = _without_run_time(reps[0]) == _without_run_time(reps[1])
+    paths.write_json(OUT / "REPEATABILITY.json", {
+        "checked": datetime.datetime.now().isoformat(timespec="seconds"), "software": paths.software(),
+        "smoke_pass": [bool(r["pass"]) for r in reps], "identical_apart_from_run_time": same,
+        "meaning": "bitwise repeatability on this machine and software stack only; not a cross-machine claim"})
+    print("REPEATABILITY:", "PASS" if same else "FAIL", "->", OUT / "REPEATABILITY.json")
+    if not same:
+        raise SystemExit("two smoke runs on this machine differ: do not start production cells here")
+
+
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("stage", choices=["audit", "test", "smoke", "gate", "freeze", "encoders", "rl", "counterfactual",
-                                      "references", "report", "open-test", "all"])
+    ap.add_argument("stage", choices=["audit", "test", "smoke", "repeat-check", "gate", "freeze", "encoders", "rl",
+                                      "counterfactual", "references", "report", "open-test", "all"])
     ap.add_argument("--workers", type=int, default=max(1, (os.cpu_count() or 2) // 2))
     ap.add_argument("--threads", type=int, default=1)
     ap.add_argument("--device", default="cpu", choices=["cpu", "cuda"])
@@ -266,7 +296,8 @@ def main():
     ap.add_argument("--train-missing", action="store_true")
     ap.add_argument("--approved-on")
     a = ap.parse_args()
-    stages = {"audit": stage_audit, "test": stage_test, "smoke": stage_smoke, "gate": stage_gate,
+    stages = {"audit": stage_audit, "test": stage_test, "smoke": stage_smoke, "repeat-check": stage_repeat_check,
+              "gate": stage_gate,
               "freeze": stage_freeze, "encoders": stage_encoders, "rl": stage_rl,
               "counterfactual": stage_counterfactual, "references": stage_references, "report": stage_report,
               "open-test": stage_open_test}

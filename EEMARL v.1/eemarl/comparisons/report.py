@@ -349,6 +349,26 @@ def render_results(res, banner) -> str:
 
 # ── one-time test opening ────────────────────────────────────────────────────────────────────────────────
 
+def opening_inputs(out) -> dict:
+    """Hashes of everything the test report is built from. Each artifact was already checked against its record
+    by the completeness checks, so these record hashes pin it: per cell the result record (actor, traces,
+    diagnostics, sealed test file, run identity) and the counterfactual record; per (fold, seed) the reference
+    record; the gate files and the freeze file."""
+    rows = AN.cell_manifest(out)
+    for row in rows:
+        cf = cells.cell_dir(row["arm"], row["fold"], row["seed"], out) / "counterfactual_test_record.json"
+        row["counterfactual_record_sha256"] = paths.sha_file(cf) if cf.exists() else None
+    refs = {}
+    for f in cells.folds():
+        for s in range(10):
+            rp = cells.ref_dir(f["fold"], s, out) / "references_test.json"
+            refs[f"{f['fold']}/s{s}"] = paths.sha_file(rp) if rp.exists() else None
+    files = {}
+    for fp in (out / "gate" / "GATE.json", out / "gate" / "fixed_joints.json", paths.ROOT / "FREEZE_RESPONSE.json"):
+        files[fp.name] = paths.sha_file(fp) if fp.exists() else None
+    return {"cells": rows, "references": refs, "files": files}
+
+
 def open_test(out):
     opened = out / "OPENED" / "OPENED.json"
     if opened.exists():
@@ -359,12 +379,23 @@ def open_test(out):
                or (v["counterfactual_test"] is not None and v["counterfactual_test"] < v["expected"])}
     if missing:
         raise SystemExit(f"refusing to open the test: incomplete {missing}")
-    # every attempt is logged first, so a crashed attempt is still on record; a retry may only rebuild the
-    # report from the same sealed artifacts (no evaluation happens here; the freeze pins the code)
+    # The first attempt records the hashes of every sealed input (written once, never replaced). A retry after a
+    # crash may only rebuild the report from IDENTICAL inputs; no evaluation or selection happens here, and the
+    # freeze pins the code. Every attempt is logged before any work, so a crashed attempt stays on record.
+    inputs_sha = paths.fingerprint(opening_inputs(out))
+    first = out / "OPENING_INPUTS.json"
+    if first.exists():
+        if paths.read_json(first)["sha256"] != inputs_sha:
+            raise SystemExit("retry refused: the sealed inputs differ from those recorded at the first opening "
+                             "attempt (OPENING_INPUTS.json)")
+    else:
+        paths.write_json(first, {"first_attempt": time.strftime("%Y-%m-%d %H:%M:%S"), "sha256": inputs_sha,
+                                 "inputs": opening_inputs(out)})
     log = out / "OPENING_ATTEMPTS.jsonl"
     log.parent.mkdir(parents=True, exist_ok=True)
     with open(log, "a", encoding="utf-8") as fh:
-        fh.write(json.dumps({"started": time.strftime("%Y-%m-%d %H:%M:%S"), "completion": counts}) + "\n")
+        fh.write(json.dumps({"started": time.strftime("%Y-%m-%d %H:%M:%S"), "completion": counts,
+                             "inputs_sha256": inputs_sha}) + "\n")
     res = build_results("test", cells.folds(), list(range(10)), out)
     res["completion"] = counts
     tmp, final = out / "OPENED.tmp", out / "OPENED"
@@ -372,10 +403,13 @@ def open_test(out):
         shutil.rmtree(tmp)
     paths.write_json(tmp / "RESULTS.json", res)
     paths.write_bytes(tmp / "TEST_REPORT.md", render_results(res, "TEST (opened once)").encode("utf-8"))
+    if paths.fingerprint(opening_inputs(out)) != inputs_sha:
+        raise RuntimeError("sealed inputs changed while the test report was being built; nothing published")
     if final.exists():                       # left by an attempt that failed before its marker: rebuilt above
         shutil.rmtree(final)
     tmp.replace(final)                       # publish the complete report at once, then the marker
     paths.write_json(opened, {"opened": time.strftime("%Y-%m-%d %H:%M:%S"), "completion": counts,
+        "inputs_sha256": inputs_sha,
         "results_sha256": paths.sha_file(final / "RESULTS.json"),
         "report_sha256": paths.sha_file(final / "TEST_REPORT.md")})
     print("test opened ->", final / "TEST_REPORT.md")

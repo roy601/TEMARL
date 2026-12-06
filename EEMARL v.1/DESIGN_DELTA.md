@@ -37,6 +37,9 @@ which had been viewed (PROTOCOL.md, LIMITATIONS.md).
 | ValueNorm: old normalised values kept while statistics change | critic output layer rescaled to preserve raw predictions (PopArt-style); old values re-normalised under the new statistics | review finding 9 |
 | `cell_complete`: sealed summary hash only | also actor, validation/test traces and diagnostics hashes; counterfactual and reference completeness checks | review finding 10 |
 | `open_test` wrote OPENED.json first | report and results written first, marker last (recoverable) | review finding 11 |
+| Random reference: one generator shared by every episode of an evaluation batch | one generator per episode (policy seed + hash of the episode's own random numbers) | 2026-12-06 fix (external review): actions changed with the batch size |
+| Run fingerprint computed for resume only (pickle) | canonical fingerprint saved in result.json and recomputed before a cell, reference set or counterfactual record is counted | 2026-12-06 fix (external review) |
+| Test-opening retry could rebuild from changed artifacts | first attempt pins input hashes (OPENING_INPUTS.json); retries only from identical inputs | 2026-12-06 fix (external review) |
 | Trace replay checked observations, engagement and total reward | also executed actions, every event field metrics read, each reward component, labels, episode fields and derived fields | 2026-12-06 fix: 8 of 9 tamper types passed the old check |
 | Outputs in `results/` | outputs in `results_response/`; freeze file FREEZE_RESPONSE.json | v1 outputs stay historical |
 

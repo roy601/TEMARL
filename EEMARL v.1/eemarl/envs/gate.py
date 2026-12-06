@@ -10,7 +10,9 @@ reference) are reported, never pass/fail.
 """
 from __future__ import annotations
 
+import hashlib
 import itertools
+import weakref
 from collections import Counter
 from types import SimpleNamespace
 
@@ -33,12 +35,21 @@ class NullPolicy:
 class FixedJointPolicy:
     def __init__(self,joint): self.joint=np.asarray(joint,dtype=int)
     def __call__(self,env): return self.joint.copy()
+def episode_key(spec) -> int:
+    """A 64-bit key of one episode: its run and its own per-step random numbers (fixed by the evaluation seed and
+    repeat), so it does not depend on batching, on the order episodes run in, or on other episodes."""
+    h = hashlib.sha256(spec.run_id.encode("utf-8") + np.ascontiguousarray(spec.u, dtype="<f8").tobytes())
+    return int.from_bytes(h.digest()[:8], "little")
+
+
 class RandomPolicy:
-    def __init__(self,seed): self.seed=seed
-    def begin(self,env):
-        # Deterministic per episode, independent of evaluation batching.
-        self.rng=np.random.default_rng([self.seed, int(env.spec.u[0,0]*1e9)])
-    def __call__(self,env): return self.rng.integers(0,6,4)
+    """Uniform random response per agent (the budget arbitration then applies, as for every policy). Each episode
+    has its OWN generator, held by its environment object: the batched evaluator runs many episodes at once and
+    calls `begin` for all of them before the first step, so one shared generator would make the actions depend
+    on the batch size and on when other episodes end (fixed 2026-12-06)."""
+    def __init__(self,seed): self.seed=int(seed); self._rng=weakref.WeakKeyDictionary()
+    def begin(self,env): self._rng[env]=np.random.default_rng([self.seed, episode_key(env.spec)])
+    def __call__(self,env): return self._rng[env].integers(0,E.N_ACTIONS,E.N_AGENTS)
 class ReactivePolicy:
     def __init__(self,cfg): pass
     def __call__(self,env):
