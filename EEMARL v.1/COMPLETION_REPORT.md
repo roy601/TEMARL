@@ -8,7 +8,7 @@ result number exists for this revision. The `results/` folder holds the v1 place
 
 | Check | Result | Command |
 |---|---|---|
-| Unit tests | 88 / 88 pass | `python "EEMARL v.1/scripts/run_eemarl.py" test` |
+| Unit tests | 89 / 89 pass | `python "EEMARL v.1/scripts/run_eemarl.py" test` |
 | Source audit (manifest, frozen D1.0 files, folds) | PASS | `... audit` |
 | Smoke run (fold 0, validation only, tiny budgets) | PASS; two runs byte-identical apart from run time | `... smoke` |
 | Smoke software | Python 3.12.4, NumPy 2.3.2, PyTorch 2.4.1+cpu, Windows 11, 1 torch thread | recorded in the report |
@@ -37,6 +37,24 @@ result number exists for this revision. The `results/` folder holds the v1 place
 4. **Test opening wrote results straight into `OPENED/`.** A crash after that left test numbers visible with
    no marker and no record. The report is now built in `OPENED.tmp/`, published in one rename, the marker written
    last, and every attempt logged in `OPENING_ATTEMPTS.jsonl` (`test_metrics.TestOpening`).
+
+## Readiness check against the correction prompt (2026-12-06, second pass)
+
+Every section of `EEMARL_v1_CORRECTION_PROMPT.md` was checked against the code. Present: gated fusion in all six
+history arms (`fusion/gmu.py`, NoHistory zeroes h inside the module); the six gate references (none, random,
+fixed, reactive, history-aware planner, future-informed); controls (best fixed, random, history zero/shuffled,
+lure off, budget off); per-update learning diagnostics; resume test; censoring rule; Holm, Wilcoxon, scenario
+summaries. Two gaps were found and fixed: the per-cell data/environment fingerprint was computed for resume but
+not saved (`run_identity_sha256` now in result.json), and there was no full-cell manifest (`CELL_MANIFEST.json`).
+
+Open design decisions, to settle **before** the full gate (a change after seeing gate results would be tuning):
+1. Response classes still use the five D1.0 decoy payoff columns. The prompt says "do not simply rename the five
+   old decoy types"; per-step choice, hard budget, costs and lure handoff are new, the per-command payoff is not.
+   Either accept and write the thesis with abstract classes, or design distinct effects now.
+2. Published response baselines (DRD-PPO, ASD-TGXAI, Lin 2026, D3O-IIoT) are not ported; they should be specified
+   before the freeze.
+3. Budget-off and lure-off are evaluation interventions, not retrained arms (BLOCKERS 5); declare this in the
+   protocol or add retrained arms.
 
 ## Corrections to the reviewer's (Claude's) own 2026-12-06 findings
 

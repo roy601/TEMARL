@@ -142,6 +142,7 @@ def run_cell(arm_name, fold, seed, device="cpu", out=None, env_steps=ENV_STEPS, 
     rec = {"eemarl_version": VERSION, "arm": arm_name, "learner": arm.learner, "fusion": arm.fusion,
            "fold": fold["fold"], "family": fold["family"], "seed": seed, "test_runs": fold["test_runs"],
            "env_steps": env_steps, "env_steps_achieved": res["env_steps_achieved"], "n_updates": res["n_updates"],
+           "run_identity_sha256": res["identity_sha256"],   # arm, seed, budget, hp, env, rules, data split, encoder weights
            "eval_repeats": repeats, "val_seed": VAL_SEED + seed, "test_seed": TEST_SEED + seed,
            "env_config": cfg.to_dict(), "rules": rules.to_dict(), "hp": res["hp"], "device": str(device),
            "encoder_record": {k: enc_rec[k] for k in ("checkpoint", "checkpoint_sha256", "source", "best_update",

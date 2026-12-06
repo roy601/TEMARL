@@ -188,6 +188,7 @@ def write_reports(out):
               "|---|---|---|"] + [f"| {k} | {v['complete']} / {v['expected']} | {v['counterfactual_test']} |"
                                   for k, v in counts.items()]
     paths.write_json(out / "COMPLETION.json", counts)
+    paths.write_json(out / "CELL_MANIFEST.json", AN.cell_manifest(out))
     (out / "VALIDATION_REPORT.md").write_text("\n".join(parts) + "\n", encoding="utf-8")
     print("wrote", out / "VALIDATION_REPORT.md")
 

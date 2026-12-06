@@ -30,6 +30,8 @@ class CounterfactualIntegrity(unittest.TestCase):
             cells.run_cell("NoHistory_MAPPO",H.fold0(),0,"cpu",out=out,env_steps=256,repeats=2,hp=H.tiny_hp(),test=False)
             dest=cells.cell_dir("NoHistory_MAPPO",H.fold0()["fold"],0,out)
             before=H.paths.sha_file(dest/"traces"/"val_dynamic.npz")
+            ident=H.paths.read_json(dest/"result.json")["run_identity_sha256"]   # spec 3: data/env fingerprint saved
+            self.assertRegex(ident,r"^[0-9a-f]{64}$")
             res=cells.run_counterfactuals("NoHistory_MAPPO",H.fold0(),0,"val",[1,2,0,0],"cpu",out=out)
             self.assertEqual(H.paths.sha_file(dest/"traces"/"val_dynamic.npz"),before)
             self.assertNotIn("history_zero",res["conditions"])
@@ -38,3 +40,17 @@ class CounterfactualIntegrity(unittest.TestCase):
             H.paths.write_json(dest/"result.json",rec)
             with self.assertRaises(RuntimeError):
                 cells.run_counterfactuals("NoHistory_MAPPO",H.fold0(),0,"val",[1,2,0,0],"cpu",out=out)
+
+class CellManifest(unittest.TestCase):
+    """Fix 2026-12-06: spec 9 asks for a full-cell manifest, one row per expected cell."""
+    def test_manifest_lists_every_expected_cell_and_counts_none_without_artifacts(self):
+        import tempfile
+        from pathlib import Path
+        from eemarl import arms, cells
+        from eemarl.comparisons import analysis as AN
+        with tempfile.TemporaryDirectory() as d:
+            rows=AN.cell_manifest(Path(d))
+        self.assertEqual(len(rows),len(arms.MAIN+arms.DIAGNOSTIC)*len(cells.folds())*10)
+        self.assertEqual(len({(r["arm"],r["fold"],r["seed"]) for r in rows}),len(rows))
+        self.assertFalse(any(r["complete"] for r in rows))
+

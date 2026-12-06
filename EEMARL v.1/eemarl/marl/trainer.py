@@ -366,4 +366,4 @@ def train(arm, encoder, cfg, train_runs, val_specs, seed: int, env_steps: int, w
                 "critic_final_vs_init_l2": float((final_critic - init_critic).norm()),
                 "gate_selected_vs_init_l2": (float((gate_now - init_gate).norm())
                                              if gate_now is not None else None)},
-            "seconds": state["elapsed"] + time.time() - t0, "hp": hp}
+            "seconds": state["elapsed"] + time.time() - t0, "hp": hp, "identity_sha256": identity}

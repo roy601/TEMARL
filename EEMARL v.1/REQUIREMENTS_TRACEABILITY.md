@@ -17,4 +17,6 @@
 | Design delta from v1 | DESIGN_DELTA.md | - |
 | Resume identity/normalisation | marl/trainer.py | test_marl.py, smoke resume |
 | Hashed artifacts and report completion | cells.py, comparisons | integrity checks; completion marker last |
+| Data and environment fingerprint saved per cell (spec 3) | marl/trainer.py identity, cells.py `run_identity_sha256` | test_counterfactuals.py | result.json |
+| Full-cell manifest (spec 9) | comparisons/analysis.py `cell_manifest` | test_counterfactuals.CellManifest | CELL_MANIFEST.json |
 | Published baselines/full results | not complete | BLOCKERS.md |

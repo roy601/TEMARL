@@ -146,6 +146,25 @@ def per_run_metrics(rows_by_arm: dict, family_filter="variant_held_out") -> dict
             for a, rs in rows_by_arm.items()}
 
 
+def cell_manifest(out=None, seeds=range(10)) -> list:
+    """One row per expected cell (arm x fold x seed): completeness under `cell_complete`, and the hashes a
+    report may use. A table built from a cell not marked complete here is a reporting error."""
+    rows = []
+    for a in arms.MAIN + arms.DIAGNOSTIC:
+        for f in cells.folds():
+            for s in seeds:
+                d = cells.cell_dir(a.name, f["fold"], s, out)
+                ok = cells.cell_complete(a.name, f["fold"], s, out)
+                r = paths.read_json(d / "result.json") if ok else {}
+                rows.append({"arm": a.name, "role": a.role, "fold": f["fold"], "seed": s, "complete": ok,
+                             "counterfactual_test": cells.counterfactual_complete(a.name, f["fold"], s, out),
+                             "result_sha256": paths.sha_file(d / "result.json") if ok else None,
+                             "run_identity_sha256": r.get("run_identity_sha256"),
+                             "sealed_test_sha256": r.get("sealed_test_sha256"),
+                             "artifact_sha256": r.get("hashes")})
+    return rows
+
+
 def completion_counts(out=None, seeds=range(10)) -> dict:
     fs = cells.folds()
     res = {}
