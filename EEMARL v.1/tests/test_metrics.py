@@ -75,6 +75,19 @@ class TraceIntegrity(unittest.TestCase):
         for k in ('lure','chain','denied','engaged'): self.assertGreater(int(np.asarray(self.tr[k]).sum()),0,k)
     def test_replay_reproduces_every_step(self):
         self.assertEqual(T.replay_check(self.tr,self.specs,H.cfg(),PRIMARY),len(self.tr['t']))
+    def test_missing_entire_episode_is_detected(self):
+        b=self.bad()
+        cut=int(np.flatnonzero(b['ep']==len(self.specs)-1)[0])
+        for key in list(T.STEP_SCALARS)+list(T.STEP_VECTORS)+['eligible']:
+            b[key]=b[key][:cut]
+        b['lab']=b['lab'][:b['lab_ptr'][cut]]
+        b['lab_ptr']=b['lab_ptr'][:cut+1]
+        # Also remove episode metadata: this formerly looked self-consistent.
+        for key in T.EPISODE_FIELDS: b[key]=b[key][:-1]
+        self.assert_detected(b)
+    def test_extra_or_malformed_trace_fields_are_rejected(self):
+        for key in ('act','ep_length','lab_ptr'):
+            b=self.bad(); b[key]=b[key][:-1]; self.assert_detected(b)
     def test_tampered_executed_action_is_detected(self):
         b=self.bad(); i=len(b['t'])//2; b['act'][i,0]=(int(b['act'][i,0])+1)%6; self.assert_detected(b)
     def test_tampered_proposed_action_is_detected(self):

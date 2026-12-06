@@ -32,14 +32,14 @@ import torch.nn as nn
 import torch.nn.functional as F
 
 from .. import paths
-from ..envs.env import E, EEMARLEnv
+from ..envs.env import E, EEMARLEnv, decision_history
 from ..envs.rules import PRIMARY
 from ..fusion.gmu import build_actor, gate_parameters
 from .evaluate import evaluate, summarise
 
 M = paths.load_camlds().marl                       # frozen mappo_cmd
 HP = dict(M.HP)                                    # D1.0 values; a cell may only receive a copy
-RESUME_VERSION = 3                                 # 3: canonical run identity (2026-12-06)
+RESUME_VERSION = 4                                 # 4: executable code included in run identity
 
 
 class Interrupted(RuntimeError):
@@ -91,7 +91,7 @@ class VecEnv:
         e = self.envs[i]
         e.local_obs(out=self.local[i])
         e.global_state(out=self.glob[i])
-        self.hcur[i] = self.h[i][e.t] if e.t < len(self.h[i]) else 0.0
+        self.hcur[i] = decision_history(self.h[i], e.t)
 
     def step(self, actions):
         n = len(self.envs)
@@ -149,9 +149,19 @@ def update_value_scale(critic, optimizer, vnorm, returns):
 def budget(env_steps: int, hp: Optional[dict] = None):
     """D1.0's convention: (number of PPO updates, environment steps achieved). 2,000,000 -> (488, 1,998,848)."""
     hp = HP if hp is None else hp
+    for name, value in (("env_steps", env_steps), ("rollout_len", hp["rollout_len"]), ("n_envs", hp["n_envs"])):
+        if not isinstance(value, (int, np.integer)) or isinstance(value, bool) or value < 1:
+            raise ValueError(f"{name} must be a positive integer")
     per_update = hp["rollout_len"] * hp["n_envs"]
     n = max(1, env_steps // per_update)
     return n, n * per_update
+
+
+def minibatches(permutation, count):
+    """Cover every rollout sample exactly once, including a non-divisible tail."""
+    if not isinstance(count, (int, np.integer)) or isinstance(count, bool) or not 1 <= count <= len(permutation):
+        raise ValueError("n_minibatch must be between 1 and the number of rollout samples")
+    return torch.tensor_split(permutation, int(count))
 
 
 def run_identity(arm, seed: int, env_steps: int, hp: dict, cfg, rules, train_runs, val_specs, window: int,
@@ -163,7 +173,8 @@ def run_identity(arm, seed: int, env_steps: int, hp: dict, cfg, rules, train_run
     return paths.fingerprint({"arm": arm.to_dict(), "seed": int(seed), "env_steps": int(env_steps), "hp": dict(hp),
                               "env_config": cfg.to_dict(), "rules": rules.to_dict(), "train_runs": list(train_runs),
                               "validation_specs": list(val_specs), "window": int(window),
-                              "max_steps": int(max_steps), "encoder_checkpoint_sha256": encoder_sha256})
+                              "max_steps": int(max_steps), "encoder_checkpoint_sha256": encoder_sha256,
+                              "execution_code_sha256": paths.execution_code_identity()})
 
 
 def train(arm, encoder, cfg, train_runs, val_specs, seed: int, env_steps: int, window: int, max_steps: int = 64,
@@ -172,6 +183,12 @@ def train(arm, encoder, cfg, train_runs, val_specs, seed: int, env_steps: int, w
           encoder_sha256: Optional[str] = None) -> Dict:
     """Train one cell. `encoder` is the frozen, verified encoder model (None for NoHistory)."""
     hp = dict(HP if hp is None else hp)
+    budget(env_steps, hp)
+    for name in ("ppo_epochs", "n_evals"):
+        if not isinstance(hp[name], (int, np.integer)) or isinstance(hp[name], bool) or hp[name] < 1:
+            raise ValueError(f"{name} must be a positive integer")
+    sample_count = hp["rollout_len"] * hp["n_envs"] * E.N_AGENTS
+    minibatches(torch.arange(sample_count), hp["n_minibatch"])
     if (encoder is None) != (arm.encoder is None):
         raise ValueError(f"{arm.name}: encoder presence does not match the arm")
     torch.manual_seed(seed)
@@ -282,13 +299,11 @@ def train(arm, encoder, cfg, train_runs, val_specs, seed: int, env_steps: int, w
         Rn = torch.as_tensor(np.asarray(vnorm.normalize(Rb.cpu().numpy()), np.float32), device=device)
         advb = torch.as_tensor(adv.reshape(N), device=device)
         advb = (advb - advb.mean()) / (advb.std() + 1e-8)
-        mb = N // hp["n_minibatch"]
         lp_sum = lv_sum = ent_sum = kl_sum = cf_sum = gna_sum = gnc_sum = 0.0
         n_mb = 0
         for _ in range(hp["ppo_epochs"]):
             perm = torch.randperm(N, device=device)
-            for k in range(hp["n_minibatch"]):
-                ix = perm[k * mb:(k + 1) * mb]
+            for ix in minibatches(perm, hp["n_minibatch"]):
                 dist = torch.distributions.Categorical(logits=actor(Lb[ix], Hb[ix]))
                 new_lp = dist.log_prob(Ab[ix])
                 ent = dist.entropy()

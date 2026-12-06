@@ -13,6 +13,7 @@ Table 9 (`ADAPTATION_REGISTERS/ORIGINAL_PAPER_NUMBERS.md`). The D1.0 placement a
 | Item | Rule |
 |---|---|
 | Environment | `EEMARLEnv` with the primary rules, unchanged: four permanent honeypots, six abstract response classes, hard K = 2 on `high_environment` / `high_persona` with the same rotating arbitration, lure handoff, exposure, costs |
+| First-command timing | User-approved 2026-12-06: each method selects its first response before command 0; common reset observations and empty history. No forced ordinary/no-update warm-up step. Record the first transition in learning. Future commands and their actual recorded zones are unavailable. The declared scenario entry is reset metadata, not a revealed command. |
 | Action interface | Each step the method proposes one response class per defended zone (a zone it does not act in plays `ordinary`). Proposals go through the same arbitration as EEMARL; proposed, executed and denied actions are traced |
 | Information | Only what EEMARL's four actors observe together (union of the four local observations) plus the past commands, for methods that use history. Never the next command or zone: episodes run with `future_sealed = True` (a peek raises `LeakageError`). Using the union of local observations gives a centralised method more than any single EEMARL actor sees; this is declared, as in D1.0 |
 | Data, folds, seeds | CAM-LDS, the 32 frozen folds (29 primary, 3 unseen-scenario descriptive), seeds 0-9 |
@@ -60,7 +61,7 @@ EEMARL; budget reached; batch-size invariance; sealed test output and identity c
   seen; it chooses among the six response classes, every other zone plays `ordinary`. This is the closest
   published match to a fixed-honeypot response study. Lin's concrete moves (delay, modify, block) have no
   simulated counterpart; the abstract classes stand in for them (declared).
-- **First command:** arrives before any decision (no response, no update).
+- **First command:** use the common pre-command decision at t=0 with empty history. Lin has no observed tactic yet: a dedicated `START` Q-table state must select the first response, and its transition must update normally. This additional state is a declared adaptation; no first-command tactic is supplied.
 
 ### 4. Adapted D3O-IIoT (Sci. Rep. 2026)
 - **Kept:** single-agent Dueling DQN (22-128-64 trunk, value 64-32-1, advantage 64-32-5), Adam 1e-4, replay
@@ -72,6 +73,7 @@ EEMARL; budget reached; batch-size invariance; sealed test output and identity c
   `ordinary`; `high_persona` unused. The response is issued in the zone where the attacker was last seen; an
   active TTL re-issues it each step and it passes arbitration each step.
 - **State:** the 22 inputs of D1.0 v1.1 (only information EEMARL's actors can see).
+- **Timing requirement:** the historical adapter's first-command no-op restriction must not be copied. Its EEMARL port remains pending and must permit a pre-command initial response without reading the actual first command/zone; action authority/mapping still requires a separate decision.
 
 ## Context only (not run, not ranked)
 

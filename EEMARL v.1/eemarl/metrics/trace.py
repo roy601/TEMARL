@@ -157,11 +157,28 @@ def replay_check(a: dict, specs, cfg, rules, max_steps=64) -> int:
     the metrics read (REPLAYED_FIELDS), each reward component, the recorded labels, the episode end, and that
     every derived field equals its recomputation. Any edit to these fields raises. Returns steps verified."""
     from ..envs.env import EEMARLEnv
+    n = len(a["ep"])
+    for key in STEP_SCALARS:
+        if a[key].shape != (n,):
+            raise AssertionError(f"step field {key} has an invalid shape")
+    for key in STEP_VECTORS:
+        if a[key].shape != (n, N_AG):
+            raise AssertionError(f"step field {key} has an invalid shape")
+    for key in EPISODE_FIELDS:
+        if a[key].shape != (len(specs),):
+            raise AssertionError(f"episode field {key} does not cover all expected episodes")
+    slices = episode_slices(a)
+    if [k for k, _ in slices] != list(range(len(specs))):
+        raise AssertionError("trace has missing, reordered or repeated episodes")
+    ptr = a["lab_ptr"]
+    if (ptr.shape != (n + 1,) or ptr[0] != 0 or ptr[-1] != len(a["lab"])
+            or (np.diff(ptr) < 0).any()):
+        raise AssertionError("invalid label offsets")
     for key, val in derive(a).items():
         if not np.array_equal(val, a[key]):
             raise AssertionError(f"derived field {key} does not follow from the raw trace")
     env, checked = EEMARLEnv(cfg, max_steps, rules), 0
-    for k, sl in episode_slices(a):
+    for k, sl in slices:
         env.reset(specs[k])
         for i in range(sl.start, sl.stop):
             where = f"episode {k}, step {a['t'][i]}"

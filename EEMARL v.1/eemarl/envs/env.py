@@ -19,6 +19,33 @@ if tuple(INHERITED_COLUMN[a] for a in ACTIONS) != tuple(E.ACTIONS):
 TERM_NONE, TERM_OBJECTIVE, TERM_HORIZON = 0, 1, 2
 
 
+def decision_history(table, t, width=64):
+    """Past-only history at decision t; before command zero everyone sees h=0.
+
+    Enforced even for borrowed tables with a nonzero initial row. The selected
+    initial response acts on command zero; there is no automatic warm-up step.
+    """
+    if not isinstance(t, (int, np.integer)) or t < 0:
+        raise ValueError("decision index must be a nonnegative integer")
+    if t == 0 or table is None:
+        return np.zeros(width, np.float32)
+    if t >= len(table):
+        raise ValueError("history table does not cover the current decision")
+    row = np.asarray(table[t], np.float32)
+    if row.shape != (width,) or not np.isfinite(row).all():
+        raise ValueError("history must be a finite vector of the declared width")
+    return row
+
+
+def validated_actions(actions):
+    """Reject invalid proposals before casting; never silently truncate floats."""
+    raw = np.asarray(actions)
+    if (raw.shape != (E.N_AGENTS,) or raw.dtype.kind not in "iu"
+            or (raw < 0).any() or (raw >= E.N_ACTIONS).any()):
+        raise ValueError("joint action must contain four integer response IDs in [0, 5]")
+    return raw.astype(np.int64, copy=True)
+
+
 def action_costs(rules: Rules) -> np.ndarray:
     c = np.zeros(E.N_ACTIONS, np.float64)
     for name in HIGH_TYPES:
@@ -63,7 +90,7 @@ class EEMARLEnv(E.CommandEngagementEnv):
         return E.command_payoff(labels, action, self.cfg.aggregation)
 
     def arbitrate(self, proposed):
-        acts = np.asarray(proposed, np.int64).copy()
+        acts = validated_actions(proposed)
         if self.rules.capacity == "hard":
             order = [(self.t + j) % E.N_AGENTS for j in range(E.N_AGENTS)]
             requests = [i for i in order if int(acts[i]) in self.high]
@@ -82,9 +109,7 @@ class EEMARLEnv(E.CommandEngagementEnv):
     def step(self, actions: Sequence[int]):
         if self.done:
             raise RuntimeError("step() on a finished episode; call reset()")
-        acts = np.asarray(actions, np.int64)
-        if acts.shape != (E.N_AGENTS,) or acts.min() < 0 or acts.max() >= E.N_ACTIONS:
-            raise ValueError(f"bad joint action {actions}")
+        acts = validated_actions(actions)
         t = self.t
         labels = self.spec.commands[t]
         u = self.spec.u[:, t]

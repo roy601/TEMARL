@@ -28,6 +28,14 @@ class ResponseEnvironment(unittest.TestCase):
         self.assertEqual(i['proposed'],[2,5,2,5]); self.assertAlmostEqual(i['r_cost'],-1)
     def test_ordinary_response_has_probability(self):
         e=self.env(); self.assertEqual(e.response_score((0,),0),.05)
+    def test_invalid_action_is_rejected_before_state_changes(self):
+        for action in ([1.9,0,0,0], [True,False,False,False], ['1','0','0','0'],
+                       [float('nan'),0,0,0], [-1,0,0,0], [6,0,0,0], [1,2]):
+            e=self.env()
+            for f in (e.arbitrate, e.step):
+                with self.assertRaises(ValueError): f(action)
+            self.assertEqual(e.t,0)
+            self.assertEqual(e.st['denied_requests'],0)
     def test_raw_replay_is_not_mutated(self):
         e=self.env(); s=copy.deepcopy(e.spec)
         while not e.done: e.step([3,2,4,5])

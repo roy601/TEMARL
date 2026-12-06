@@ -3,6 +3,7 @@
 import inspect
 import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 
 import numpy as np
@@ -100,6 +101,25 @@ class IPPOTests(unittest.TestCase):
 
 
 class BudgetAndDiagnostics(unittest.TestCase):
+    def test_non_divisible_minibatches_preserve_every_sample(self):
+        for n, count in ((10,3),(16,4),(5,5)):
+            permutation=torch.randperm(n)
+            batches=trainer.minibatches(permutation,count)
+            self.assertEqual(len(batches),count)
+            self.assertTrue(all(len(b) > 0 for b in batches))
+            self.assertTrue(torch.equal(torch.cat(batches),permutation))
+            self.assertEqual(torch.cat(batches).unique().numel(),n)
+        for count in (0,11,2.5,True):
+            with self.assertRaises(ValueError): trainer.minibatches(torch.arange(10),count)
+
+    def test_invalid_budget_and_epochs_fail_before_training(self):
+        for steps in (0,-1,1.5,True):
+            with self.assertRaises(ValueError): trainer.budget(steps)
+        for name in ('ppo_epochs','n_evals','n_minibatch'):
+            hp=H.tiny_hp(); hp[name]=0
+            with self.assertRaises(ValueError):
+                trainer.train(arms.get('NoHistory_IPPO'),None,H.cfg(),[],[],0,256,16,hp=hp)
+
     def test_d1_budget_convention(self):
         self.assertEqual(trainer.budget(2_000_000), (488, 1_998_848))
         self.assertEqual(trainer.HP, dict(M.HP))                  # D1.0 hyperparameters, unchanged
@@ -120,6 +140,25 @@ class BudgetAndDiagnostics(unittest.TestCase):
 
 
 class Resume(unittest.TestCase):
+    def test_changed_execution_code_rejects_old_resume(self):
+        f=H.fold0(); hp=H.tiny_hp(2)
+        va=H.specs(H.P.runs(f,'val'),H.R.VAL_SEED,1)
+        with tempfile.TemporaryDirectory() as d:
+            p=Path(d)/'state.pkl'
+            args=(arms.get('NoHistory_IPPO'),None,H.cfg(),H.P.runs(f,'train'),va,0,256,H.R.data.W)
+            with self.assertRaises(trainer.Interrupted):
+                trainer.train(*args,hp=hp,resume_path=p,stop_after_update=2)
+            with mock.patch.object(trainer.paths,'execution_code_identity',return_value='changed-code'):
+                with self.assertRaisesRegex(RuntimeError,'another cell or configuration'):
+                    trainer.train(*args,hp=hp,resume_path=p)
+
+    def test_execution_identity_hashes_actual_source_bytes(self):
+        paths=trainer.paths
+        before=paths.execution_code_identity()
+        real=paths.sha_lf
+        with mock.patch.object(paths,'sha_lf',side_effect=lambda p: 'changed' if Path(p)==paths.PKG/'envs/env.py' else real(p)):
+            self.assertNotEqual(before,paths.execution_code_identity())
+
     def test_interrupt_and_resume_is_bit_identical(self):
         f = H.fold0()
         va = H.specs(H.P.runs(f, "val"), H.R.VAL_SEED, 2)

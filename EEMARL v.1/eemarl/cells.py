@@ -312,7 +312,7 @@ def reference_identity(fold, seed, split, repeats, fixed_joint):
                               "env_config": cfg.to_dict(), "rules": rules.to_dict(), "references": list(REFERENCES),
                               "fixed_joint": [int(x) for x in fixed_joint], "random_seed": REF_SEED + int(seed),
                               "specs": list(specs), "planner_train_runs": list(P.runs(fold, "train")),
-                              "eemarl_version": VERSION})
+                              "eemarl_version": VERSION, "execution_code_sha256": paths.execution_code_identity()})
 
 
 def run_references(fold, seed, split, fixed_joint, out=None, repeats=REPEATS):

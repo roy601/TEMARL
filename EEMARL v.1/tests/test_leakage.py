@@ -9,10 +9,11 @@ from pathlib import Path
 from unittest import mock
 
 import numpy as np
+import torch
 
 import helpers as H
 from eemarl import arms, cells
-from eemarl.envs.env import E, EEMARLEnv, LeakageError
+from eemarl.envs.env import E, EEMARLEnv, LeakageError, decision_history
 from eemarl.envs.rules import PRIMARY
 from eemarl.marl import evaluate as EV
 from eemarl.marl import trainer
@@ -78,6 +79,82 @@ class TestDeliberateLeakageFails(unittest.TestCase):
         for pol in (B.NullPolicy(), B.RandomPolicy(0), B.ReactivePolicy(self.cfg), B.FixedJointPolicy((1, 2, 0, 0)),
                     G.TransitionPlanner(train, self.cfg)):
             EV.evaluate(None, self.specs, None, self.cfg, policy=pol)      # sealed: would raise if it peeked
+
+
+class TestFirstCommandTiming(unittest.TestCase):
+    def setUp(self):
+        self.spec = H.specs(H.P.runs(H.fold0(), "val")[:1], H.R.VAL_SEED, 1)[0]
+
+    def test_initial_observation_and_history_do_not_reveal_command_zero(self):
+        observations = []
+        for spec in (self.spec, _alter_future(self.spec, 0)):
+            env = EEMARLEnv(H.cfg()).reset(spec)
+            env.future_sealed = True
+            self.assertEqual((env.t, env.cur_cmd), (0, ()))
+            x, mask = env.history_window(16)
+            self.assertFalse(x.any() or mask.any())
+            observations.append(env.local_obs().copy())
+            with self.assertRaises(LeakageError):
+                env.peek_next_zone()
+            with self.assertRaises(LeakageError):
+                env.peek_next_command()
+        np.testing.assert_array_equal(*observations)
+
+    def test_training_initial_history_is_zero_even_with_bad_table(self):
+        spec = self.spec
+        table = np.ones((spec.horizon + 1, 64), np.float32)
+        class Source:
+            def next(self):
+                return spec, table
+        v = trainer.VecEnv(1, H.cfg(), PRIMARY, Source(), 64)
+        self.assertFalse(v.hcur.any())
+        np.testing.assert_array_equal(decision_history(table, 1), table[1])
+        v.step(np.ones((1, E.N_AGENTS), np.int64))
+        self.assertEqual(v.envs[0].t, 1)
+        np.testing.assert_array_equal(v.envs[0].decoys, np.ones(E.N_AGENTS))
+
+    def test_invalid_later_history_is_not_silently_replaced_by_zero(self):
+        for table,t in ((np.zeros((1,64)),1),(np.zeros((2,63)),1),
+                        (np.full((2,64),np.nan),1),(np.zeros((2,64)),-1)):
+            with self.assertRaises(ValueError): decision_history(table,t)
+
+    def test_evaluator_rejects_invalid_batch_or_float_policy_action(self):
+        for batch in (0,-1,1.5):
+            with self.assertRaises(ValueError):
+                EV.evaluate(None,[self.spec],None,H.cfg(),policy=lambda e:[1]*4,batch=batch)
+        with self.assertRaises(ValueError):
+            EV.evaluate(None,[self.spec],None,H.cfg(),policy=lambda e:[1.5]*4)
+
+    def test_evaluation_initial_history_zero_in_normal_and_borrowed_modes(self):
+        table = np.ones((self.spec.horizon + 1, 64), np.float32)
+        class Actor(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+                self.seen = []
+            def forward(self, local, history, return_gate=False):
+                self.seen.append(history.cpu().numpy().copy())
+                q = torch.zeros((len(local), E.N_ACTIONS), device=local.device)
+                q[:, 1] = 1
+                return q, None
+        for mode in ("normal", "shuffled"):
+            actor = Actor()
+            EV.evaluate(actor, [self.spec], [table], H.cfg(), h_mode=mode, donor_tables=[table])
+            for h in actor.seen[:E.N_AGENTS]:
+                self.assertFalse(h.any())
+            self.assertTrue(any(h.any() for h in actor.seen[E.N_AGENTS:]))
+
+    def test_nonprivileged_baseline_acts_before_command_zero(self):
+        seen = []
+        def policy(env):
+            seen.append((env.t, env.cur_cmd))
+            self.assertTrue(env.future_sealed)
+            if env.t == 1:
+                np.testing.assert_array_equal(env.decoys, np.ones(E.N_AGENTS))
+            return [1] * E.N_AGENTS
+        # No automatic ordinary-only step in evaluate: first policy call is at t=0.
+        EV.evaluate(None, [self.spec], None, H.cfg(), policy=policy)
+        self.assertEqual(seen[0], (0, ()))
+        self.assertEqual(seen[1][0], 1)
 
 
 class TestPastOnly(unittest.TestCase):

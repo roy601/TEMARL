@@ -125,6 +125,19 @@ def fingerprint(obj) -> str:
     return sha_bytes(json.dumps(_canonical(obj), sort_keys=True, allow_nan=True).encode("utf-8"))
 
 
+def execution_code_identity():
+    """Reject stale artifacts after code changes even without a protocol freeze.
+
+    Hash current EEMARL modules and actual borrowed source bytes, rather than
+    trusting only a version label or a saved manifest's claimed hashes.
+    Documentation and tests do not affect numerical execution identity.
+    """
+    files = set(PKG.rglob("*.py"))
+    manifest = read_json(ROOT / "SOURCE_MANIFEST.json")
+    files.update(REPO / row["path"] for row in manifest["sources"])
+    return fingerprint({p.relative_to(REPO).as_posix(): sha_lf(p) for p in sorted(files)})
+
+
 def write_json(path, obj):
     """Atomic write (temporary file + replace), NaN/inf -> null, retried on Windows sharing errors."""
     path = Path(path)

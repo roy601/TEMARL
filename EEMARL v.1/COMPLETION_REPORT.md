@@ -1,8 +1,23 @@
 # Implementation status: 2.0-response
 
-Updated 2026-12-06. **Not complete.** The response revision is implemented and tested; the full response gate,
-protocol freeze, encoder adoption, full-budget cells and published-baseline ports have not run (BLOCKERS.md). No
-result number exists for this revision. The `results/` folder holds the v1 placement study only (DESIGN_DELTA.md).
+Updated 2026-12-06. **Not complete.** The full response gate passed on commit 6e9eb6309; the first-command timing revision below changes executable hashes, so the gate must be rerun on final code before freeze. Protocol freeze, production encoder adoption, full-budget cells and full comparator ports remain pending. The `results/` folder holds the v1 placement study only (DESIGN_DELTA.md).
+
+User-approved first-command timing: every learned arm chooses a response BEFORE command 0, with reset observations and empty history. Training and evaluation enforce h=0 at t=0, including borrowed-history evaluation. The response applies to command 0; no automatic ordinary-only warm-up is inserted. Baseline specification now requires the same timing and normal first-transition learning. Full baseline ports are still absent, so this is not a claim that all baseline implementations are ready. The old D3O-inspired learning core remains removed. Privileged references are the only declared future-information exception. Tests cover initial future perturbation, empty training/evaluation history and a nonprivileged policy's pre-command action.
+
+
+## Core correctness fixes (2026-12-06, local verification only)
+
+Scope requested by user: main EEMARL architecture correctness only; no new comparator port, protocol freeze, full gate, production-device check or full training in this work.
+
+| Verified defect | Fix | Regression evidence |
+|---|---|---|
+| Float/string/bool response proposals could be silently cast into integer actions | Validate the four integer response IDs before environment/arbitration/evaluation casts; reject invalid actions before state mutation | Invalid-action/state-preservation tests and evaluator rejection |
+| PPO floor-sized minibatch slices discarded the remainder when sample count was not divisible | Split the complete shuffled index vector into nonempty batches; reject impossible minibatch/epoch/budget settings | Non-divisible, divisible and singleton batches cover every index once |
+| Old checkpoints/results could be accepted after executable code changed with the same settings | Include actual local and borrowed source hashes in run/reference identity; resume format 4 refuses earlier states | Changed-source fingerprint and stale-resume rejection tests |
+| A short or non-finite history table could be silently zeroed or reach the actor | Validate noninitial history width, finiteness and index coverage; no silent fallback for missing rows | Invalid-history tests; initial h=0 convention retained |
+| Replay validation could accept a trace missing an entire episode | Require every expected episode exactly once, consistent step/episode shapes and valid label offsets | Deleted-episode and truncated-field tests |
+
+Verification after these fixes: **111/111 unit/integration tests PASS; manifest and pinned-source audit PASS; 32 fold memberships remain disjoint within each fold.** Local tests use small temporary cells, including checkpoint regression tests; these are not a PC 2 production-device check. No new model-performance result is claimed. Default divisible PPO minibatches, action semantics, reward, capacity and the MAPPO/IPPO information boundary are unchanged. Previously saved artifacts with old code identity are intentionally not reusable as current results.
 
 ## Evidence (this PC, 2026-12-06; software recorded in `results_response/SMOKE_REPORT.json`)
 

@@ -9,7 +9,7 @@ from typing import List, Optional, Sequence
 import numpy as np
 import torch
 
-from ..envs.env import E, EEMARLEnv
+from ..envs.env import E, EEMARLEnv, decision_history, validated_actions
 from ..envs.rules import PRIMARY
 from ..metrics import trace as TR
 
@@ -52,6 +52,8 @@ def evaluate(actor, specs: Sequence, tables: Optional[Sequence[np.ndarray]], cfg
     """
     if (actor is None) == (policy is None):
         raise ValueError("give exactly one of actor or policy")
+    if not isinstance(batch, (int, np.integer)) or isinstance(batch, bool) or batch < 1:
+        raise ValueError("batch must be a positive integer")
     if h_mode not in H_MODES:
         raise ValueError(h_mode)
     if actor is not None:
@@ -61,12 +63,12 @@ def evaluate(actor, specs: Sequence, tables: Optional[Sequence[np.ndarray]], cfg
     tb = TR.TraceBuilder(header or {}, E.AGENT_ZONE) if trace else None
 
     def h_row(k, t):
-        if h_mode == "zero" or tables is None:
+        if t == 0 or h_mode == "zero" or tables is None:
             return np.zeros(H_DIM, np.float32)
         if h_mode == "shuffled":
             tab = donor_tables[k]
-            return tab[min(t, len(tab) - 1)]
-        return tables[k][t]
+            return decision_history(tab, min(t, len(tab) - 1))
+        return decision_history(tables[k], t)
 
     for s0 in range(0, n, batch):
         idx = list(range(s0, min(n, s0 + batch)))
@@ -101,9 +103,9 @@ def evaluate(actor, specs: Sequence, tables: Optional[Sequence[np.ndarray]], cfg
                         gst[:, :, ag] = _gate_stats(g)
             for q, j in enumerate(live):
                 env, k = envs[j], idx[j]
-                a = acts[q] if actor is not None else np.asarray(policy(env), np.int64)
+                a = acts[q] if actor is not None else validated_actions(policy(env))
                 if intervention is not None:
-                    a = np.asarray(intervention(k, env, a), np.int64)
+                    a = validated_actions(intervention(k, env, a))
                 if tb is not None:
                     oh, gh = TR.h64(local[j]), TR.h64(env.global_state())
                     hh = TR.h64(Hm[q]) if Hm is not None else np.uint64(0)
