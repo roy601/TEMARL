@@ -10,11 +10,11 @@ unaffected (tested).
 | Method | Folder | Status |
 |---|---|---|
 | Adapted Lin 2026 (closest: a fixed honeypot adapting its response) | `adapted_lin/` | implemented, tested; not frozen, not run |
-| Adapted DRD-PPO (Li 2025) | | next |
+| Adapted DRD-PPO (Li 2025): one centralised PPO over the 1,152 joint response vectors | `adapted_drdppo/` | implemented, tested; not frozen, not run |
 | Adapted D3O-IIoT | | planned |
 | Adapted ASD-TGXAI | | planned |
 
-## Run (from this folder; CPU is enough for Lin)
+## Run (from this folder; CPU is enough for Lin and DRD-PPO)
 
 ```
 python run_comparison.py test
@@ -25,10 +25,14 @@ python run_comparison.py status --method lin
 python run_comparison.py validation --method lin              # validation only
 ```
 
+The same commands with `--method drdppo` (about 10-15 min per cell on one CPU core; 320 cells).
+
 Results: `results/<method>/cells/<fold>/s<seed>/` (result.json, traces, Q tables, sealed_test.json). Test files
 are sealed: nothing here summarises them. The paired comparison with EEMARL's three MAPPO encoder arms (Family 7, 24 contrasts) is run only at the joint
 test opening, after EEMARL's own run on CMR is complete.
 
-Freeze note: each method is frozen once, before its own production cells. The freeze file records the
+Freeze note: each method is frozen once, before its own production cells. A method's code identity is
+`common/core.py` plus its own files; the runner is not part of it, so registering a new method never
+changes a frozen method. The freeze file records the
 addendum and EEMARL's code identity (both must stay unchanged) and each method's code; a frozen method is never
 re-frozen (a change needs a new addendum version).

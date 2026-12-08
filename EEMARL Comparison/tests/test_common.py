@@ -19,6 +19,14 @@ class EEMARLUntouched(unittest.TestCase):
         core.code_identity(lin)                              # hashing our own code does not touch EEMARL
         self.assertEqual(before, core.eemarl_identity())
 
+    def test_runner_is_outside_method_identity(self):
+        """Registering a method in the runner must not change the identity of methods already frozen; this holds
+        because the runner only calls run_cell with core's defaults."""
+        import inspect
+        import run_comparison
+        self.assertEqual(core.COMMON_FILES, ("common/core.py",))
+        self.assertIn("core.run_cell(m, core.cells.fold_by_id(fold_id), seed)\n", inspect.getsource(run_comparison._job))
+
     def test_results_go_to_this_folder(self):
         d = core.cell_dir(lin, "f", 0)
         self.assertTrue(d.resolve().is_relative_to(core.HERE.resolve()))
