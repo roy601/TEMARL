@@ -40,7 +40,7 @@ published numbers.
 | Checkpoint selection | EEMARL's rule at EEMARL's ten validation points (updates round(488 k / 10) x 4,096 steps): highest validation E1, then validation P1, then the earliest |
 | Evaluation | `cells.eval_specs` episodes in the same order (validation seed 100,000 + s, test seed 200,000 + s), 20 repeats, greedy deployment, EEMARL's trace format; test outputs written sealed and never summarised before the joint opening |
 | Outcomes | E1 and P1 (confirmatory); depth, exposure, cost (descriptive) |
-| Statistics | PROTOCOL.md Family 7: TEMARL (allpos_MAPPO) minus each adapted baseline on E1 and P1, paired by test run; 95 % paired bootstrap, Wilcoxon, Holm within the family; NoHistory_MAPPO vs each baseline descriptive |
+| Statistics | Family 7, extended by this addendum (user decision 2026-12-09, before any result): **EEMARL allpos_MAPPO, lstm_MAPPO and gru_MAPPO** (all three encoders) minus each adapted baseline, on E1 and P1, paired by test run: 3 arms x 4 baselines x 2 outcomes = 24 contrasts in one Holm family; 95 % paired bootstrap interval, Wilcoxon signed-rank, positive / negative / tied run counts. The frozen PROTOCOL.md named only allpos_MAPPO; the two added arms are declared here. Descriptive only (no tests): the IPPO arms and NoHistory_MAPPO vs each baseline; the 3 unseen-scenario folds |
 | Selection on test | Never. No comparator setting is chosen on test data |
 | Freeze | Each method's code is frozen by `run_comparison.py freeze --method X` (user's decision) before its production cells; production cells refuse to run on code that differs from the frozen hashes or on a different EEMARL code identity |
 

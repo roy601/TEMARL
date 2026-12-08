@@ -26,7 +26,7 @@ python run_comparison.py validation --method lin              # validation only
 ```
 
 Results: `results/<method>/cells/<fold>/s<seed>/` (result.json, traces, Q tables, sealed_test.json). Test files
-are sealed: nothing here summarises them. The paired comparison with EEMARL (Family 7) is run only at the joint
+are sealed: nothing here summarises them. The paired comparison with EEMARL's three MAPPO encoder arms (Family 7, 24 contrasts) is run only at the joint
 test opening, after EEMARL's own run on CMR is complete.
 
 Freeze note: each method is frozen once, before its own production cells. The freeze file records the
