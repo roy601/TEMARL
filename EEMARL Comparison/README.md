@@ -1,0 +1,34 @@
+# EEMARL Comparison: adapted baselines
+
+Published adaptive-deception methods, each rebuilt inside EEMARL 2.0-response's common environment and run on the
+same data, folds, seeds, budget, episodes and outcomes as EEMARL. Each is an **adapted baseline**, not a
+reproduction of the paper's numbers. Rules: `ADDENDUM_1.1_COMPARATORS.md`. One register per method.
+
+EEMARL itself (`../EEMARL v.1`) is imported read-only. Nothing here changes its code identity, so EEMARL cells are
+unaffected (tested).
+
+| Method | Folder | Status |
+|---|---|---|
+| Adapted Lin 2026 (closest: a fixed honeypot adapting its response) | `adapted_lin/` | implemented, tested; not frozen, not run |
+| Adapted DRD-PPO (Li 2025) | | next |
+| Adapted D3O-IIoT | | planned |
+| Adapted ASD-TGXAI | | planned |
+
+## Run (from this folder; CPU is enough for Lin)
+
+```
+python run_comparison.py test
+python run_comparison.py smoke --method lin
+python run_comparison.py freeze --method lin --approved-on YYYY-MM-DD   # user's decision, per method
+python run_comparison.py run --method lin --workers 16       # 320 cells, ~1 min each; resumable
+python run_comparison.py status --method lin
+python run_comparison.py validation --method lin              # validation only
+```
+
+Results: `results/<method>/cells/<fold>/s<seed>/` (result.json, traces, Q tables, sealed_test.json). Test files
+are sealed: nothing here summarises them. The paired comparison with EEMARL (Family 7) is run only at the joint
+test opening, after EEMARL's own run on CMR is complete.
+
+Freeze note: each method is frozen once, before its own production cells. The freeze file records the
+addendum and EEMARL's code identity (both must stay unchanged) and each method's code; a frozen method is never
+re-frozen (a change needs a new addendum version).

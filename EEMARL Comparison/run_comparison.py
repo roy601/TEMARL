@@ -1,0 +1,163 @@
+# -*- coding: utf-8 -*-
+"""Adapted baselines for EEMARL 2.0-response (ADDENDUM_1.1_COMPARATORS.md). Run from this folder:
+
+  python run_comparison.py test                               # unit tests (CPU, ~1 min)
+  python run_comparison.py smoke --method lin                 # one tiny cell end to end (not a result)
+  python run_comparison.py freeze --method lin --approved-on YYYY-MM-DD   # user's decision, per method
+  python run_comparison.py run --method lin --workers 16      # production: 32 folds x 10 seeds (resumable)
+  python run_comparison.py status --method lin
+  python run_comparison.py validation --method lin            # validation-only summary (test stays sealed)
+
+Test outputs are written sealed and are never summarised here.
+"""
+from __future__ import annotations
+
+import argparse
+import os
+import subprocess
+import sys
+import tempfile
+import time
+from concurrent.futures import ProcessPoolExecutor, as_completed
+from multiprocessing import get_context
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+
+METHODS = {"lin": "adapted_lin.lin"}
+
+
+def _method(key):
+    import importlib
+    if key not in METHODS:
+        raise SystemExit(f"unknown method {key!r}; known: {', '.join(METHODS)}")
+    return importlib.import_module(METHODS[key])
+
+
+def _selected(a):
+    from common.core import cells
+    fs = cells.folds()
+    if a.folds:
+        known = {f["fold"] for f in fs}
+        bad = [x for x in a.folds if x not in known]
+        if bad:
+            raise SystemExit(f"unknown folds: {bad}")
+        fs = [f for f in fs if f["fold"] in set(a.folds)]
+    bad = [s for s in a.seeds if not 0 <= s <= 9]
+    if bad:
+        raise SystemExit(f"seeds must be 0-9: {bad}")
+    return fs
+
+
+def _job(key, fold_id, seed):
+    from common import core
+    m = _method(key)
+    t0 = time.time()
+    core.run_cell(m, core.cells.fold_by_id(fold_id), seed)
+    return fold_id, seed, time.time() - t0
+
+
+def stage_test(a):
+    r = subprocess.run([sys.executable, "-W", "ignore", "-m", "unittest", "discover", "-s", str(HERE / "tests"),
+                        "-t", str(HERE)], cwd=HERE)
+    if r.returncode:
+        raise SystemExit("tests failed")
+
+
+def stage_smoke(a):
+    from common import core
+    m = _method(a.method)
+    f = core.cells.folds()[0]
+    with tempfile.TemporaryDirectory() as d:
+        t0 = time.time()
+        rec = core.run_cell(m, f, 0, out=Path(d), env_steps=3 * 4096, repeats=2)
+        ok = core.cell_complete(m, f, 0, out=Path(d), env_steps=3 * 4096, repeats=2)
+    print(f"SMOKE {'PASS' if ok else 'FAIL'}: adapted {m.NAME}, fold {f['fold']} s0, "
+          f"{rec['env_steps_achieved']} steps, {len(rec['curve'])} checks, {time.time() - t0:.1f} s "
+          f"(smoke budget; not a result)")
+    if not ok:
+        raise SystemExit(1)
+
+
+def stage_freeze(a):
+    from common import core
+    if not a.approved_on:
+        raise SystemExit("freeze needs --approved-on YYYY-MM-DD")
+    m = _method(a.method)
+    rec = core.freeze_method(m, a.approved_on)
+    print(f"FROZEN adapted {m.NAME} (frozen methods: {list(rec['methods'])}) -> {core.FREEZE}")
+
+
+def stage_run(a):
+    from common import core
+    m = _method(a.method)
+    core.require_freeze(m)
+    fs = _selected(a)
+    jobs = [(f["fold"], s) for f in fs for s in a.seeds if not core.cell_complete(m, f, s)]
+    print(f"adapted {m.NAME}: {len(jobs)} cells to run", flush=True)
+    bad, done = [], 0
+    with ProcessPoolExecutor(max_workers=a.workers, mp_context=get_context("spawn")) as ex:
+        futs = {ex.submit(_job, a.method, fid, s): (fid, s) for fid, s in jobs}
+        for fu in as_completed(futs):
+            done += 1
+            fid, s = futs[fu]
+            try:
+                _, _, sec = fu.result()
+                print(f"  [{done}/{len(jobs)}] {fid} s{s}: {sec / 60:.1f} min", flush=True)
+            except Exception as exc:                               # keep going; report at the end
+                bad.append((fid, s, repr(exc)[:300]))
+                print(f"  [{done}/{len(jobs)}] {fid} s{s}: FAILED {exc!r}"[:400], flush=True)
+    have = sum(core.cell_complete(m, f, s) for f in fs for s in a.seeds)
+    print(f"adapted {m.NAME}: {have}/{len(fs) * len(a.seeds)} complete, {len(bad)} failures")
+    if have < len(fs) * len(a.seeds):
+        raise SystemExit("incomplete: rerun the same command (finished cells are kept)")
+
+
+def stage_status(a):
+    from common import core
+    m = _method(a.method)
+    fs = _selected(a)
+    have = sum(core.cell_complete(m, f, s) for f in fs for s in a.seeds)
+    print(f"adapted {m.NAME}: {have}/{len(fs) * len(a.seeds)} complete")
+
+
+def stage_validation(a):
+    """Validation only: selected-checkpoint validation E1/P1 per family. The sealed test is never read."""
+    import numpy as np
+    from common import core
+    m = _method(a.method)
+    rows = []
+    for f in _selected(a):
+        for s in a.seeds:
+            p = core.cell_dir(m, f["fold"], s) / "result.json"
+            if core.cell_complete(m, f, s):
+                r = core.paths.read_json(p)
+                rows.append((f["family"], r["best_validation"]["E1"], r["best_validation"]["P1"], r["best_step"]))
+    if not rows:
+        raise SystemExit("no complete cells")
+    for fam in sorted({x[0] for x in rows}) + ["all"]:
+        sel = [x for x in rows if fam in ("all", x[0])]
+        p1 = [x[2] for x in sel if x[2] is not None]
+        print(f"{fam:18s} cells {len(sel):3d}  val E1 {np.mean([x[1] for x in sel]):.3f}  "
+              f"val P1 {np.mean(p1) if p1 else float('nan'):.3f}  mean selected step "
+              f"{np.mean([x[3] for x in sel]):,.0f}")
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("stage", choices=["test", "smoke", "freeze", "run", "status", "validation"])
+    ap.add_argument("--method", default="lin")
+    ap.add_argument("--workers", type=int, default=max(1, (os.cpu_count() or 2) // 2))
+    ap.add_argument("--folds", nargs="+")
+    ap.add_argument("--seeds", nargs="+", type=int, default=list(range(10)))
+    ap.add_argument("--approved-on")
+    a = ap.parse_args()
+    if a.workers < 1:
+        ap.error("--workers must be positive")
+    {"test": stage_test, "smoke": stage_smoke, "freeze": stage_freeze, "run": stage_run,
+     "status": stage_status, "validation": stage_validation}[a.stage](a)
+
+
+if __name__ == "__main__":
+    main()
