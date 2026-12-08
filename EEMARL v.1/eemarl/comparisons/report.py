@@ -6,6 +6,7 @@ the exact code that later renders the test tables is executed before the test is
 from __future__ import annotations
 
 import itertools
+from pathlib import Path
 import json
 import shutil
 import time
@@ -131,7 +132,16 @@ def smoke(out, report_path, device="cpu"):
 # ── validation-level reports (no test number) ────────────────────────────────────────────────────────────
 
 def _encoder_records(arch):
-    return [paths.read_json(p) for p in sorted((paths.RESULTS / "encoders" / arch).glob("*/s*/encoder_record.json"))]
+    """Only encoder records that are complete and current (registry.complete: checkpoint bytes, training
+    identity and executable code all match). Stale or outdated records are counted, never averaged in."""
+    recs, stale = [], 0
+    for p in sorted((paths.RESULTS / "encoders" / arch).glob("*/s*/encoder_record.json")):
+        r = paths.read_json(p)
+        if registry.complete(arch, r.get("fold"), r.get("seed")):
+            recs.append(r)
+        else:
+            stale += 1
+    return recs, stale
 
 
 def encoder_table() -> str:
@@ -144,59 +154,122 @@ def encoder_table() -> str:
              "| Encoder | Validation Micro-F1 | Validation Macro-F1 | Validation exact-set | Best update (median) | "
              "Cells recorded |", "|---|---|---|---|---|---|"]
     for arch in registry.ARCHS:
-        recs = _encoder_records(arch)
+        recs, stale = _encoder_records(arch)
         mean = (lambda k: _fmt(float(np.mean([r["validation"][k] for r in recs]))) if recs else "pending")
         b = f"{np.median([r['best_update'] for r in recs]):.0f}" if recs else "pending"
+        note = f" ({stale} stale ignored)" if stale else ""
         lines.append(f"| {registry.ENCODER_CLASS[arch]} | {mean('micro_f1')} | {mean('macro_f1')} | "
-                     f"{mean('exact_set_accuracy')} | {b} | {len(recs)} / 320 |")
+                     f"{mean('exact_set_accuracy')} | {b} | {len(recs)} / 320{note} |")
     lines += ["", reliability_table()]
     return "\n".join(lines)
 
 
 def reliability_table() -> str:
-    """Wrong-history sensitivity of the reliability fallback (validation only, descriptive)."""
+    """Reliability fallback at the ENCODER level (validation only, descriptive)."""
     from ..fusion.reliability import CORRUPTIONS
-    lines = ["## Table 1b. History reliability under wrong history (validation, descriptive)", "",
-             "Per encoder cell, on its validation windows: mean reliability score (the history weight cap) and mean "
-             "actual next-technique set F1, for the recorded histories and four kinds of wrong history (targets "
-             "unchanged). 'Fell' = share of windows whose reliability fell below its recorded-history value. "
-             "Over-confidence = reliability minus actual F1. Validation is also used for checkpoint selection and "
-             "for the bin scores, so these are in-sample. Not a pass/fail rule.", "",
+    lines = ["## Table 1b. History reliability at the encoder level (validation, descriptive)", "",
+             "Per encoder cell, on its validation windows, mean over cells. In-sample: bins fitted on the same windows "
+             "(mean reliability equals mean F1 by construction, not evidence). Cross-fitted: bins fitted on one "
+             "contiguous half of each validation run, applied to the other (out of sample for the bins only; 29 of "
+             "32 folds have ONE validation run, so this is not independent attacks). Wrong histories keep the "
+             "targets; other_run_history uses training-run windows. Fell = share of windows whose reliability "
+             "fell; over-confidence = reliability minus actual set F1. Not a pass/fail rule.", "",
              "| Encoder | History | Mean reliability | Mean set F1 | Over-confidence | Reliability fell (share) |",
              "|---|---|---|---|---|---|"]
     for arch in registry.ARCHS:
-        recs = [r["reliability_validation"] for r in _encoder_records(arch) if "reliability_validation" in r]
+        recs = [r["reliability_validation"] for r in _encoder_records(arch)[0] if "reliability_validation" in r]
         if not recs:
             lines.append(f"| {registry.ENCODER_CLASS[arch]} | all | pending | pending | pending | pending |")
             continue
-        for kind in ("recorded",) + CORRUPTIONS:
-            m = lambda k: _fmt(float(np.mean([r[kind][k] for r in recs])))
-            fell = m("share_reliability_fell") if kind != "recorded" else "-"
-            lines.append(f"| {registry.ENCODER_CLASS[arch]} | {kind} | {m('mean_reliability')} | "
-                         f"{m('mean_set_f1')} | {m('over_confidence')} | {fell} |")
-        small = sum(1 for r in recs for c in r["bin_counts"] if 0 < c < 30)
-        lines.append(f"| {registry.ENCODER_CLASS[arch]} | bins with < 30 windows (all cells) | {small} | | | |")
+        for kind in ("in_sample", "cross_fitted") + CORRUPTIONS:
+            rows = [r[kind] for r in recs if r.get(kind)]
+            if not rows:
+                lines.append(f"| {registry.ENCODER_CLASS[arch]} | {kind} | n/a | n/a | n/a | n/a |")
+                continue
+            m = lambda k: _fmt(float(np.mean([x[k] for x in rows]))) if all(k in x for x in rows) else "-"
+            lines.append(f"| {registry.ENCODER_CLASS[arch]} | {kind} ({len(rows)} cells) | {m('mean_reliability')} | "
+                         f"{m('mean_set_f1')} | {m('over_confidence')} | {m('share_reliability_fell')} |")
+        small = sum(1 for r in recs for c in r["bin_counts"] if 0 < c < 10)
+        lines.append(f"| {registry.ENCODER_CLASS[arch]} | bins with 1-9 windows (all cells; shrunk, K = "
+                     f"{recs[0].get('shrink_k')}) | {small} | | | |")
     return "\n".join(lines)
 
 
-def encoder_test_results(out) -> dict:
+def fallback_stats(cell, split="val") -> dict:
+    """Reliability fallback at the ACTOR level, from the cell's saved counterfactual traces (no new evaluation).
+    Effective history weight = 1 - effective gate (mean over the 64 gate units). Decision change = share of
+    agent decisions (proposed responses) that differ between normal history and the intervention, counted only
+    at steps whose local observations are identical (same episode, step and observation hash), so the
+    difference is caused by the history input alone."""
+    d = Path(cell) / "traces"
+    base = TR.load(d / f"{split}_dynamic.npz")
+    key = {(int(e), int(t)): i for i, (e, t) in enumerate(zip(base["ep"], base["t"]))}
+    out = {"own_history": {"mean_history_weight": float(np.nanmean(1 - base["gate_mean"]))}}
+    for cond, label in (("history_shuffled", "borrowed_history"), ("history_zero", "state_only")):
+        p = d / f"{split}_{cond}.npz"
+        if not p.exists():
+            continue
+        tr = TR.load(p)
+        same = [(key[(int(e), int(t))], j) for j, (e, t) in enumerate(zip(tr["ep"], tr["t"]))
+                if (int(e), int(t)) in key and base["obs_hash"][key[(int(e), int(t))]] == tr["obs_hash"][j]]
+        i0 = np.array([a for a, _ in same], int)
+        i1 = np.array([b for _, b in same], int)
+        changed = (base["proposed"][i0] != tr["proposed"][i1]) if len(same) else np.zeros((0, 4), bool)
+        out[label] = {"mean_history_weight": float(np.nanmean(1 - tr["gate_mean"])),
+                      "matched_steps": int(len(same)),
+                      "decision_changed_share": float(changed.mean()) if changed.size else None}
+    return out
+
+
+def history_fallback_table(out) -> str:
+    lines = ["## Table 1c. History reliability fallback at the actor level (validation, descriptive)", "",
+             "Complete history cells, mean over cells. Effective history weight = 1 - effective gate. Decision changed = "
+             "share of agent decisions that differ from the normal-history decision at identical local observations "
+             "(the history input alone changed). Borrowed history = another (training) run's history; state-only = "
+             "zero history, where the fallback must give history weight 0.", "",
+             "| Arm | Cells | History weight: own | borrowed | state-only | Decision changed: borrowed | state-only |",
+             "|---|---|---|---|---|---|---|"]
+    for a in arms.MAIN + arms.DIAGNOSTIC:
+        if a.encoder is None or a.fusion != "gmu":
+            continue
+        st = []
+        for f in cells.folds():
+            for sd in range(10):
+                dest = cells.cell_dir(a.name, f["fold"], sd, out)
+                if cells.cell_complete(a.name, f["fold"], sd, out) and (dest / "counterfactual_val.json").exists():
+                    st.append(fallback_stats(dest))
+        if not st:
+            lines.append(f"| {a.name} | 0 | pending | pending | pending | pending | pending |")
+            continue
+        g = lambda c, k: _fmt(float(np.mean([x[c][k] for x in st if x.get(c) and x[c].get(k) is not None])))
+        lines.append(f"| {a.name} | {len(st)} | {g('own_history', 'mean_history_weight')} | "
+                     f"{g('borrowed_history', 'mean_history_weight')} | {g('state_only', 'mean_history_weight')} | "
+                     f"{g('borrowed_history', 'decision_changed_share')} | {g('state_only', 'decision_changed_share')} |")
+    return "\n".join(lines)
+
+
+def encoder_test_results(out, folds=None, seeds=range(10), archs=None) -> dict:
     """OPEN-TEST ONLY: score the sealed encoder test logits. Pooled over the windows of the selected folds
-    (per seed), then mean / min / max over seeds; all 32 folds and the two fold families separately."""
+    (per seed), then mean / min / max over seeds; all folds and the two fold families separately (a family
+    without folds is omitted). `folds`/`seeds`/`archs` exist for the integration test only."""
+    folds = list(folds or cells.folds())
+    seeds = list(seeds)
     from ..encoders.registry import data as D, THRESHOLD, port
     from ..encoders import sealed as SE
     res = {}
-    groups = {"all_32_folds": cells.folds(),
-              "variant_held_out": [f for f in cells.folds() if f["family"] == "variant_held_out"],
-              "scenario_held_out": [f for f in cells.folds() if f["family"] == "scenario_held_out"]}
+    groups = {f"all_{len(folds)}_folds": folds,
+              "variant_held_out": [f for f in folds if f["family"] == "variant_held_out"],
+              "scenario_held_out": [f for f in folds if f["family"] == "scenario_held_out"]}
+    groups = {g: fs for g, fs in groups.items() if fs}
     targets = {}
-    for f in cells.folds():
+    for f in folds:
         _, _, y, own, _ = D.windows(f["_steps"], f["test_runs"], D.W)
         targets[f["fold"]] = (y, [f"{f['fold']}/{o}" for o in own])
-    for arch in registry.ARCHS:
+    for arch in (archs or registry.ARCHS):
         res[arch] = {}
         for g, fs in groups.items():
             per_seed = []
-            for s in range(10):
+            for s in seeds:
                 lg = np.concatenate([SE.logits(arch, f["fold"], s, out / "encoders") for f in fs])
                 y = np.concatenate([targets[f["fold"]][0] for f in fs])
                 own = [o for f in fs for o in targets[f["fold"]][1]]
@@ -258,7 +331,7 @@ def write_reports(out):
         parts += ["## Environment gate (validation only)", "",
                   "| Criterion | Pass |", "|---|---|"] + [f"| {k} | {v['pass']} |" for k, v in c.items()
                                                          if k.startswith("EG")] + [""]
-    parts += [learning_table(out), ""]
+    parts += [history_fallback_table(out), "", learning_table(out), ""]
     counts = AN.completion_counts(out)
     parts += ["## Table 8 (part). Cell completion", "", "| Arm | Complete / expected | Counterfactual (test) |",
               "|---|---|---|"] + [f"| {k} | {v['complete']} / {v['expected']} | {v['counterfactual_test']} |"
