@@ -5,7 +5,8 @@ then freeze it for RL by recording its SHA-256.
 Rule (protocol 1.2, `camlds_encoder/out/budget.json`, `variants.train_variant`): train on the fold's training
 windows only; validation BCE every 64 optimiser updates; keep the lowest-validation-BCE state; stop after 16
 checks without an improvement larger than MIN_DELTA; safety cap 9,152 updates (Transformer) / 18,304 (GRU,
-LSTM), which no protocol 1.2 encoder reached. The test windows are never read here.
+LSTM), which no protocol 1.2 encoder reached. The test windows are never read here (test logits are sealed
+afterwards by `encoders/sealed.py`, only once this record exists).
 
 A checkpoint is accepted only if, reloaded, it reproduces its recorded validation BCE (tolerance 1e-4,
 `run_d1.load_encoder`). RL loads an encoder only through `load`, which also checks the recorded SHA-256.
@@ -84,6 +85,9 @@ def adopt(arch, fold, seed, device="cpu", train_missing=False, out_root=None, tr
     model, info = R.load_encoder(arch, fold, seed, src_root, device)        # BCE reproduction check
     val = _validation_metrics(model, fold, device)
     committed_f1 = None
+    from ..fusion import reliability as REL
+    REL.calibrate(model, d["val"], device)                 # validation only
+    sens = REL.sensitivity(model, d["val"], device, seed=seed)
     rec = {
         "arch": arch, "encoder_class": ENCODER_CLASS[arch], "fold": fid, "family": fold["family"], "seed": seed,
         "source": source, "checkpoint": Path(ck).relative_to(paths.REPO).as_posix(),
@@ -100,6 +104,7 @@ def adopt(arch, fold, seed, device="cpu", train_missing=False, out_root=None, tr
                    "epoch": c["update"] * T.BATCH_SIZE / n_train} for c in curve],
         "validation": val, "validation_micro_f1_committed": committed_f1, "threshold": THRESHOLD,
         "test_used": False, "training_identity": identity,
+        "reliability_validation": sens,
         "parameters": int(sum(p.numel() for p in model.parameters())),
     }
     paths.write_json(record_path(arch, fid, seed, out_root), rec)

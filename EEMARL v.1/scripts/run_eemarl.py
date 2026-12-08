@@ -138,42 +138,73 @@ def stage_freeze(a):
     print(f"frozen {len(current_hashes())} files -> {FREEZE}")
 
 
+def _selected(a, need_arms=True):
+    """--arms / --folds / --seeds, validated: an unknown name is an error, never silently ignored."""
+    from eemarl import arms, cells
+    all_arms = [x.name for x in arms.MAIN + arms.DIAGNOSTIC]
+    all_folds = [f["fold"] for f in cells.folds()]
+    bad = sorted(set(a.arms or []) - set(all_arms)) + sorted(set(a.folds or []) - set(all_folds)) \
+        + [str(s) for s in a.seeds if s not in range(10)]
+    if bad:
+        raise SystemExit(f"unknown --arms/--folds/--seeds: {bad}")
+    if a.arms and not need_arms:
+        raise SystemExit(f"stage {a.stage} has no arms; --arms is not accepted here")
+    names = [n for n in all_arms if not a.arms or n in a.arms]
+    return names, [f for f in cells.folds() if not a.folds or f["fold"] in a.folds]
+
+
 def _enc_job(arch, fold_id, seed, device, train_missing):
-    import torch
-    torch.set_num_threads(1)
+    from eemarl.device import configure
+    configure(device)
     from eemarl import cells
     from eemarl.encoders import registry
+    t0 = time.time()
     try:
-        registry.adopt(arch, cells.fold_by_id(fold_id), seed, device, train_missing=train_missing)
-        return (arch, fold_id, seed, None)
+        from eemarl.encoders import sealed
+        fold = cells.fold_by_id(fold_id)
+        rec = registry.adopt(arch, fold, seed, device, train_missing=train_missing)   # train + validation only
+        sealed.seal(arch, fold, seed, device)                  # afterwards: test logits sealed unread
+        return (arch, fold_id, seed, None, time.time() - t0, rec["validation"]["micro_f1"], rec["best_update"])
     except Exception as e:                                  # reported, never hidden
-        return (arch, fold_id, seed, f"{type(e).__name__}: {e}")
+        return (arch, fold_id, seed, f"{type(e).__name__}: {e}", time.time() - t0, None, None)
 
 
 def stage_encoders(a):
     from eemarl import cells
     from eemarl.encoders import registry
-    jobs = [(arch, f["fold"], s) for arch in registry.ARCHS for f in cells.folds() for s in a.seeds
-            if not registry.complete(arch, f["fold"], s)]
-    bad = []
+    from eemarl import arms
+    names, fs = _selected(a)
+    archs = [x for x in registry.ARCHS if not a.arms or x in {arms.get(n).encoder for n in names}]
+    if not archs:
+        raise SystemExit("the selected arms use no encoder (NoHistory)")
+    from eemarl.encoders import sealed
+    done_ok = lambda arch, fid, s: registry.complete(arch, fid, s) and sealed.ok(arch, fid, s)
+    jobs = [(arch, f["fold"], s) for arch in archs for f in fs for s in a.seeds if not done_ok(arch, f["fold"], s)]
+    print(f"encoders: {len(jobs)} to train", flush=True)
+    bad, done = [], 0
     with ProcessPoolExecutor(max_workers=a.workers, mp_context=get_context("spawn")) as ex:
         for fu in as_completed([ex.submit(_enc_job, *j, a.device, a.train_missing) for j in jobs]):
-            arch, fid, s, err = fu.result()
+            arch, fid, s, err, sec, f1, best = fu.result()
+            done += 1
             if err:
                 bad.append({"arch": arch, "fold": fid, "seed": s, "error": err})
-    total = len(registry.ARCHS) * len(cells.folds()) * len(a.seeds)
-    have = sum(registry.complete(arch, f["fold"], s)
-               for arch in registry.ARCHS for f in cells.folds() for s in a.seeds)
-    paths.write_json(OUT / "encoders" / "ENCODER_STAGE.json", {"expected": total, "recorded": have,
-                                                                "failures": bad[:50], "n_failures": len(bad)})
+                print(f"  [{done}/{len(jobs)}] encoder {arch} {fid} s{s}: FAILED {err}", flush=True)
+            else:
+                print(f"  [{done}/{len(jobs)}] encoder {arch} {fid} s{s}: {sec / 60:.1f} min, "
+                      f"best update {best}, validation micro-F1 {f1:.3f}", flush=True)
+    total = len(archs) * len(fs) * len(a.seeds)
+    have = sum(done_ok(arch, f["fold"], s) for arch in archs for f in fs for s in a.seeds)
+    paths.write_json(OUT / "encoders" / "ENCODER_STAGE.json", {
+        "selection": {"archs": archs, "folds": [f["fold"] for f in fs], "seeds": a.seeds},
+        "expected": total, "recorded": have, "failures": bad[:50], "n_failures": len(bad)})
     print(f"encoders: {have}/{total} recorded, {len(bad)} failures")
     if have < total:
-        raise SystemExit("encoder stage incomplete (see results/encoders/ENCODER_STAGE.json)")
+        raise SystemExit("encoder stage incomplete (see results_standalone/encoders/ENCODER_STAGE.json)")
 
 
 def _rl_job(arm, fold_id, seed, device, threads):
-    import torch
-    torch.set_num_threads(threads)
+    from eemarl.device import configure
+    configure(device, threads)
     from eemarl import cells
     t0 = time.time()
     cells.run_cell(arm, cells.fold_by_id(fold_id), seed, device)
@@ -186,8 +217,7 @@ def stage_rl(a):
     gate_ok = (OUT / "gate" / "GATE.json").exists() and paths.read_json(OUT / "gate" / "GATE.json")["criteria"]["pass"]
     if not gate_ok:
         raise SystemExit("the validation gate has not passed: no MARL training (see results/gate/GATE.json)")
-    names = a.arms or [x.name for x in arms.MAIN] + [x.name for x in arms.DIAGNOSTIC]
-    fs = [f for f in cells.folds() if not a.folds or f["fold"] in a.folds]
+    names, fs = _selected(a)
     jobs = [(n, f["fold"], s) for phase in (arms.MAIN, arms.DIAGNOSTIC) for n in [x.name for x in phase]
             if n in names for f in fs for s in a.seeds if not cells.cell_complete(n, f["fold"], s)]
     print(f"rl: {len(jobs)} cells to run", flush=True)
@@ -198,8 +228,8 @@ def stage_rl(a):
 
 
 def _cf_job(arm, fold_id, seed, fixed, device):
-    import torch
-    torch.set_num_threads(1)
+    from eemarl.device import configure
+    configure(device)
     from eemarl import cells
     f = cells.fold_by_id(fold_id)
     cells.run_counterfactuals(arm, f, seed, "val", fixed, device)
@@ -211,9 +241,10 @@ def stage_counterfactual(a):
     require_freeze()
     from eemarl import arms, cells
     fixed = paths.read_json(OUT / "gate" / "fixed_joints.json")
-    jobs = [(x.name, f["fold"], s) for x in arms.MAIN + arms.DIAGNOSTIC for f in cells.folds() for s in a.seeds
-            if cells.cell_complete(x.name, f["fold"], s)
-            and not cells.counterfactual_complete(x.name, f["fold"], s)]
+    names, fs = _selected(a)
+    jobs = [(n, f["fold"], s) for n in names for f in fs for s in a.seeds
+            if cells.cell_complete(n, f["fold"], s)
+            and not cells.counterfactual_complete(n, f["fold"], s)]
     print(f"counterfactual: {len(jobs)} cells", flush=True)
     with ProcessPoolExecutor(max_workers=a.workers, mp_context=get_context("spawn")) as ex:
         for fu in as_completed([ex.submit(_cf_job, n, fid, s, fixed[fid]["E1"], a.device) for n, fid, s in jobs]):
@@ -234,7 +265,8 @@ def stage_references(a):
     require_freeze()
     from eemarl import cells
     fixed = paths.read_json(OUT / "gate" / "fixed_joints.json")
-    jobs = [(f["fold"], s) for f in cells.folds() for s in a.seeds if not cells.references_complete(f["fold"], s)]
+    _, fs = _selected(a, need_arms=False)
+    jobs = [(f["fold"], s) for f in fs for s in a.seeds if not cells.references_complete(f["fold"], s)]
     print(f"references: {len(jobs)} (fold, seed) evaluations", flush=True)
     with ProcessPoolExecutor(max_workers=a.workers, mp_context=get_context("spawn")) as ex:
         for fu in as_completed([ex.submit(_ref_job, fid, s, fixed[fid]["E1"]) for fid, s in jobs]):
@@ -253,8 +285,8 @@ def stage_open_test(a):
 
 
 def stage_smoke(a):
-    import torch
-    torch.set_num_threads(1)
+    from eemarl.device import configure
+    configure(a.device)
     from eemarl.comparisons import report
     report.smoke(OUT / "smoke", OUT / "SMOKE_REPORT.json", device=a.device)
 
@@ -271,8 +303,8 @@ def stage_repeat_check(a):
     """Repeatability on THIS machine: two smoke runs must give the same report apart from run time (bitwise equal
     numbers). Writes REPEATABILITY.json with the software. Run it on the production PC before the first cell.
     Across machines only statistical reproducibility is claimed (PROTOCOL.md, software rule)."""
-    import torch
-    torch.set_num_threads(1)
+    from eemarl.device import configure, stack
+    configure(a.device)
     from eemarl.comparisons import report
     reps = []
     for _ in range(2):
@@ -281,6 +313,7 @@ def stage_repeat_check(a):
     same = _without_run_time(reps[0]) == _without_run_time(reps[1])
     paths.write_json(OUT / "REPEATABILITY.json", {
         "checked": datetime.datetime.now().isoformat(timespec="seconds"), "software": paths.software(),
+        "stack": stack(a.device), "pass": bool(same and all(r["pass"] for r in reps)),
         "smoke_pass": [bool(r["pass"]) for r in reps], "identical_apart_from_run_time": same,
         "meaning": "bitwise repeatability on this machine and software stack only; not a cross-machine claim"})
     print("REPEATABILITY:", "PASS" if same else "FAIL", "->", OUT / "REPEATABILITY.json")
@@ -301,7 +334,7 @@ def main():
     ap.add_argument("--train-missing", action="store_true")
     ap.add_argument("--approved-on")
     a = ap.parse_args()
-    from eemarl.device import NEURAL_STAGES, preflight
+    from eemarl.device import NEURAL_STAGES, PRODUCTION_STAGES, configure, lock_stack, preflight
     if a.workers is None:
         a.workers = 1 if a.device == "cuda" and a.stage in NEURAL_STAGES else max(1, (os.cpu_count() or 2) // 2)
     if a.workers < 1:
@@ -313,6 +346,9 @@ def main():
             raise SystemExit(str(exc))
         print("Compute device:", info, flush=True)
         paths.write_json(OUT / "DEVICE_CHECK.json", info)
+        configure(a.device, a.threads)
+    if a.stage in PRODUCTION_STAGES:
+        lock_stack(OUT, a.device, a.stage, paths.write_json, paths.read_json)
 
     stages = {"audit": stage_audit, "test": stage_test, "smoke": stage_smoke, "repeat-check": stage_repeat_check,
               "gate": stage_gate,

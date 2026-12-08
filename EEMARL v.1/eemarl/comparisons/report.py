@@ -130,22 +130,98 @@ def smoke(out, report_path, device="cpu"):
 
 # ── validation-level reports (no test number) ────────────────────────────────────────────────────────────
 
+def _encoder_records(arch):
+    return [paths.read_json(p) for p in sorted((paths.RESULTS / "encoders" / arch).glob("*/s*/encoder_record.json"))]
+
+
 def encoder_table() -> str:
-    s1 = paths.read_json(paths.STAGE1)["summary"]["encoders"]["main"]
-    lines = ["## Table 1. Encoder prediction (CAM-LDS)", "",
-             "Dataset CAM-LDS; 32 folds; seeds 0-9. Test numbers: the already opened protocol 1.2 Stage 1 file "
-             "(2026-11-10), read, never re-scored; unit and interval as in Stage 1 (pooled windows of the 32 folds). "
-             "Validation numbers: the encoder records used by EEMARL (mean over recorded cells). Threshold 0.3 "
-             "(validation-selected in protocol 1.2). Descriptive.", "",
-             "| Encoder | Test Micro-F1 | Test Macro-F1 | Test exact-set | Validation Micro-F1 (mean of cells) | "
-             "Best update (median) | Cells recorded |", "|---|---|---|---|---|---|---|"]
+    """Validation only. The encoders are trained in this study, so the protocol 1.2 Stage 1 TEST scores (which
+    describe other checkpoints) are deliberately not shown; their own test scores appear only after open-test."""
+    lines = ["## Table 1. Encoder prediction (CAM-LDS, validation)", "",
+             "Dataset CAM-LDS; 32 folds; seeds 0-9; encoders trained in this study under the protocol 1.2 rule. "
+             "Validation numbers, mean over recorded cells, threshold 0.3. Test prediction scores of THESE "
+             "encoders are sealed and appear only in the opened test report. Descriptive.", "",
+             "| Encoder | Validation Micro-F1 | Validation Macro-F1 | Validation exact-set | Best update (median) | "
+             "Cells recorded |", "|---|---|---|---|---|---|"]
     for arch in registry.ARCHS:
-        recs = [paths.read_json(p) for p in (paths.RESULTS / "encoders" / arch).glob("*/s*/encoder_record.json")]
-        v = _fmt(float(np.mean([r["validation"]["micro_f1"] for r in recs]))) if recs else "pending"
+        recs = _encoder_records(arch)
+        mean = (lambda k: _fmt(float(np.mean([r["validation"][k] for r in recs]))) if recs else "pending")
         b = f"{np.median([r['best_update'] for r in recs]):.0f}" if recs else "pending"
-        m = s1[arch]
-        lines.append(f"| {registry.ENCODER_CLASS[arch]} | {_fmt(m['micro_f1|all'])} | {_fmt(m['macro_f1|all'])} | "
-                     f"{_fmt(m['exact_set_accuracy|all'])} | {v} | {b} | {len(recs)} / 320 |")
+        lines.append(f"| {registry.ENCODER_CLASS[arch]} | {mean('micro_f1')} | {mean('macro_f1')} | "
+                     f"{mean('exact_set_accuracy')} | {b} | {len(recs)} / 320 |")
+    lines += ["", reliability_table()]
+    return "\n".join(lines)
+
+
+def reliability_table() -> str:
+    """Wrong-history sensitivity of the reliability fallback (validation only, descriptive)."""
+    from ..fusion.reliability import CORRUPTIONS
+    lines = ["## Table 1b. History reliability under wrong history (validation, descriptive)", "",
+             "Per encoder cell, on its validation windows: mean reliability score (the history weight cap) and mean "
+             "actual next-technique set F1, for the recorded histories and four kinds of wrong history (targets "
+             "unchanged). 'Fell' = share of windows whose reliability fell below its recorded-history value. "
+             "Over-confidence = reliability minus actual F1. Validation is also used for checkpoint selection and "
+             "for the bin scores, so these are in-sample. Not a pass/fail rule.", "",
+             "| Encoder | History | Mean reliability | Mean set F1 | Over-confidence | Reliability fell (share) |",
+             "|---|---|---|---|---|---|"]
+    for arch in registry.ARCHS:
+        recs = [r["reliability_validation"] for r in _encoder_records(arch) if "reliability_validation" in r]
+        if not recs:
+            lines.append(f"| {registry.ENCODER_CLASS[arch]} | all | pending | pending | pending | pending |")
+            continue
+        for kind in ("recorded",) + CORRUPTIONS:
+            m = lambda k: _fmt(float(np.mean([r[kind][k] for r in recs])))
+            fell = m("share_reliability_fell") if kind != "recorded" else "-"
+            lines.append(f"| {registry.ENCODER_CLASS[arch]} | {kind} | {m('mean_reliability')} | "
+                         f"{m('mean_set_f1')} | {m('over_confidence')} | {fell} |")
+        small = sum(1 for r in recs for c in r["bin_counts"] if 0 < c < 30)
+        lines.append(f"| {registry.ENCODER_CLASS[arch]} | bins with < 30 windows (all cells) | {small} | | | |")
+    return "\n".join(lines)
+
+
+def encoder_test_results(out) -> dict:
+    """OPEN-TEST ONLY: score the sealed encoder test logits. Pooled over the windows of the selected folds
+    (per seed), then mean / min / max over seeds; all 32 folds and the two fold families separately."""
+    from ..encoders.registry import data as D, THRESHOLD, port
+    from ..encoders import sealed as SE
+    res = {}
+    groups = {"all_32_folds": cells.folds(),
+              "variant_held_out": [f for f in cells.folds() if f["family"] == "variant_held_out"],
+              "scenario_held_out": [f for f in cells.folds() if f["family"] == "scenario_held_out"]}
+    targets = {}
+    for f in cells.folds():
+        _, _, y, own, _ = D.windows(f["_steps"], f["test_runs"], D.W)
+        targets[f["fold"]] = (y, [f"{f['fold']}/{o}" for o in own])
+    for arch in registry.ARCHS:
+        res[arch] = {}
+        for g, fs in groups.items():
+            per_seed = []
+            for s in range(10):
+                lg = np.concatenate([SE.logits(arch, f["fold"], s, out / "encoders") for f in fs])
+                y = np.concatenate([targets[f["fold"]][0] for f in fs])
+                own = [o for f in fs for o in targets[f["fold"]][1]]
+                m = port.Mx.evaluate(lg, y, own, THRESHOLD)
+                per_seed.append({k: float(m[k]) for k in ("micro_f1", "macro_f1", "exact_set_accuracy",
+                                                           "precision_at_1", "bce")} | {"n": int(m["n"])})
+            res[arch][g] = {k: {"mean": float(np.mean([p[k] for p in per_seed])),
+                                "min": float(np.min([p[k] for p in per_seed])),
+                                "max": float(np.max([p[k] for p in per_seed]))}
+                            for k in ("micro_f1", "macro_f1", "exact_set_accuracy", "precision_at_1", "bce")}
+            res[arch][g]["n_windows_per_seed"] = per_seed[0]["n"]
+    return res
+
+
+def render_encoder_test(res) -> str:
+    lines = ["## Table 1T. Encoder prediction on TEST (encoders trained in this study; opened once)", "",
+             "Pooled test windows of the listed folds per seed, then mean [min, max] over seeds 0-9. Threshold 0.3 "
+             "(validation-selected in protocol 1.2). Descriptive.", "",
+             "| Encoder | Folds | Micro-F1 | Macro-F1 | Exact-set | Precision@1 | Windows per seed |",
+             "|---|---|---|---|---|---|---|"]
+    for arch, by in res.items():
+        for g, m in by.items():
+            c = lambda k: f"{_fmt(m[k]['mean'])} [{_fmt(m[k]['min'])}, {_fmt(m[k]['max'])}]"
+            lines.append(f"| {registry.ENCODER_CLASS[arch]} | {g} | {c('micro_f1')} | {c('macro_f1')} | "
+                         f"{c('exact_set_accuracy')} | {c('precision_at_1')} | {m['n_windows_per_seed']} |")
     return "\n".join(lines)
 
 
@@ -350,6 +426,7 @@ def render_results(res, banner) -> str:
 # ── one-time test opening ────────────────────────────────────────────────────────────────────────────────
 
 def opening_inputs(out) -> dict:
+    from ..encoders import sealed as SE
     """Hashes of everything the test report is built from. Each artifact was already checked against its record
     by the completeness checks, so these record hashes pin it: per cell the result record (actor, traces,
     diagnostics, sealed test file, run identity) and the counterfactual record; per (fold, seed) the reference
@@ -364,9 +441,22 @@ def opening_inputs(out) -> dict:
             rp = cells.ref_dir(f["fold"], s, out) / "references_test.json"
             refs[f"{f['fold']}/s{s}"] = paths.sha_file(rp) if rp.exists() else None
     files = {}
-    for fp in (out / "gate" / "GATE.json", out / "gate" / "fixed_joints.json", paths.ROOT / "FREEZE_RESPONSE.json"):
+    for fp in (out / "gate" / "GATE.json", out / "gate" / "fixed_joints.json", paths.ROOT / "FREEZE_RESPONSE.json",
+               out / "RUN_STACK.json"):
         files[fp.name] = paths.sha_file(fp) if fp.exists() else None
-    return {"cells": rows, "references": refs, "files": files}
+    encs = {}
+    for arch in registry.ARCHS:
+        for f in cells.folds():
+            for s in range(10):
+                sr = SE.record(arch, f["fold"], s, out / "encoders")
+                encs[f"{arch}/{f['fold']}/s{s}"] = sr["sha256"] if sr else None
+    return {"cells": rows, "references": refs, "files": files, "encoders": encs}
+
+
+def encoder_missing() -> list:
+    from ..encoders import sealed as SE
+    return [f"{a}/{f['fold']}/s{s}" for a in registry.ARCHS for f in cells.folds() for s in range(10)
+            if not (registry.complete(a, f["fold"], s) and SE.ok(a, f["fold"], s))]
 
 
 def open_test(out):
@@ -379,6 +469,10 @@ def open_test(out):
                or (v["counterfactual_test"] is not None and v["counterfactual_test"] < v["expected"])}
     if missing:
         raise SystemExit(f"refusing to open the test: incomplete {missing}")
+    enc_missing = encoder_missing()
+    if enc_missing:
+        raise SystemExit(f"refusing to open the test: {len(enc_missing)} encoder cells incomplete, "
+                         f"e.g. {enc_missing[:3]}")
     # The first attempt records the hashes of every sealed input (written once, never replaced). A retry after a
     # crash may only rebuild the report from IDENTICAL inputs; no evaluation or selection happens here, and the
     # freeze pins the code. Every attempt is logged before any work, so a crashed attempt stays on record.
@@ -398,11 +492,15 @@ def open_test(out):
                              "inputs_sha256": inputs_sha}) + "\n")
     res = build_results("test", cells.folds(), list(range(10)), out)
     res["completion"] = counts
+    res["encoder_test"] = encoder_test_results(out)
     tmp, final = out / "OPENED.tmp", out / "OPENED"
     if tmp.exists():
         shutil.rmtree(tmp)
     paths.write_json(tmp / "RESULTS.json", res)
-    paths.write_bytes(tmp / "TEST_REPORT.md", render_results(res, "TEST (opened once)").encode("utf-8"))
+    body = render_results(res, "TEST (opened once)")
+    if res["encoder_test"]:
+        body += "\n\n" + render_encoder_test(res["encoder_test"]) + "\n"
+    paths.write_bytes(tmp / "TEST_REPORT.md", body.encode("utf-8"))
     if paths.fingerprint(opening_inputs(out)) != inputs_sha:
         raise RuntimeError("sealed inputs changed while the test report was being built; nothing published")
     if final.exists():                       # left by an attempt that failed before its marker: rebuilt above

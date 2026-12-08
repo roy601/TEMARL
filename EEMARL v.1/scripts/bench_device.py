@@ -31,7 +31,8 @@ N_CELLS = 2880
 
 def _one(arm, device, tmp):
     import torch
-    torch.set_num_threads(1)
+    from eemarl.device import configure
+    configure(device)
     import helpers
     from eemarl import cells
     from eemarl.marl import trainer
@@ -59,16 +60,18 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--device", default="cuda", choices=["cpu", "cuda"])
     ap.add_argument("--workers", type=int, default=1)
-    ap.add_argument("--arm", default="allpos_MAPPO")
+    ap.add_argument("--arm", default="allpos_MAPPO",
+                    help="allpos_MAPPO, lstm_MAPPO, gru_MAPPO, NoHistory_MAPPO, ... (arm names as in eemarl/arms.py)")
     a = ap.parse_args()
     from eemarl import paths
     from eemarl.device import preflight
     info = preflight(a.device)
     print("device:", info, flush=True)
-    if a.arm.split("_")[0] != "NoHistory":                       # a small real encoder, trained once on CPU
+    from eemarl import arms
+    enc = arms.get(a.arm).encoder                              # KeyError/ValueError for an unknown arm
+    if enc is not None:                                        # a small real encoder of THIS arm, trained once
         import helpers
-        helpers.smoke_encoder({"allpos": "allpos", "LSTM": "lstm_allpos", "GRU": "gru_allpos"}
-                              .get(a.arm.split("_")[0], "allpos"))
+        helpers.smoke_encoder(enc)
     tmp = tempfile.mkdtemp(prefix="eemarl_bench_")
     t = time.perf_counter()
     with ProcessPoolExecutor(max_workers=a.workers, mp_context=get_context("spawn")) as ex:

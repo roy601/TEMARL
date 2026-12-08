@@ -49,7 +49,7 @@ class IntegrityAndGrouping(unittest.TestCase):
         from eemarl.comparisons import report
         with tempfile.TemporaryDirectory() as tmp:
             out=Path(tmp)
-            with patch.object(report.AN,'completion_counts',return_value={}), patch.object(report,'build_results',side_effect=RuntimeError('simulated report error')):
+            with patch.object(report.AN,'completion_counts',return_value={}), patch.object(report,'encoder_missing',return_value=[]), patch.object(report,'build_results',side_effect=RuntimeError('simulated report error')):
                 with self.assertRaises(RuntimeError): report.open_test(out)
             self.assertFalse((out/'OPENED/OPENED.json').exists())
 
@@ -114,6 +114,26 @@ class TraceIntegrity(unittest.TestCase):
 class TestOpening(unittest.TestCase):
     """Fix 2026-12-06: a crashed opening leaves a logged attempt and no published report; a later successful
     opening publishes report and marker together."""
+    def setUp(self):
+        from unittest.mock import patch
+        from eemarl.comparisons import report
+        self._p = [patch.object(report, 'encoder_missing', return_value=[]),
+                   patch.object(report, 'encoder_test_results', return_value={})]
+        for q in self._p: q.start()
+
+    def tearDown(self):
+        for q in self._p: q.stop()
+
+    def test_incomplete_encoders_refuse_opening(self):
+        import tempfile
+        from pathlib import Path
+        from unittest.mock import patch
+        from eemarl.comparisons import report
+        with tempfile.TemporaryDirectory() as tmp:
+            with patch.object(report.AN,'completion_counts',return_value={}),                  patch.object(report,'encoder_missing',return_value=['allpos/F/s0']):
+                with self.assertRaises(SystemExit): report.open_test(Path(tmp))
+            self.assertFalse((Path(tmp)/'OPENING_INPUTS.json').exists())
+
     def test_crash_after_results_publishes_nothing_and_is_logged(self):
         import tempfile
         from pathlib import Path
