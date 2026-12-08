@@ -34,7 +34,7 @@ def _ci(x: dict, nd=3) -> str:
 
 # ── smoke ────────────────────────────────────────────────────────────────────────────────────────────────
 
-def smoke(out, report_path):
+def smoke(out, report_path, device="cpu"):
     """Tiny end-to-end run on fold 0, seed 0, VALIDATION data only: gate (40 joints, 2 repeats), three real
     encoders with a 128-update cap, all 9 arms (4 PPO updates each), traced validation, every counterfactual
     condition and every reference policy on validation, metrics recomputed from traces, trace replay, the
@@ -50,21 +50,21 @@ def smoke(out, report_path):
     cfg, rules = cells.config()
     g = gate.gate_fold(fold, cfg, rules, list(itertools.product(range(6), repeat=4))[:40], repeats=2)
     for arch in registry.ARCHS:
-        registry.adopt(arch, fold, 0, "cpu", train_missing=True, out_root=out / "encoders",
+        registry.adopt(arch, fold, 0, device, train_missing=True, out_root=out / "encoders",
                        train_root=out / "encoders_trained", max_updates=128)
     hp = dict(trainer.HP, **TINY_HP)
     steps = TINY_HP["n_envs"] * TINY_HP["rollout_len"] * 4
     rep = {"what": "SMOKE RUN: fold 0, seed 0, validation data only, tiny budgets. Not results.",
-           "fold": fold["fold"], "gate_fold0_fixed_joints": g["fixed_joints"], "software": paths.software(),
+           "device": str(device), "fold": fold["fold"], "gate_fold0_fixed_joints": g["fixed_joints"], "software": paths.software(),
            "gate_fold0_coordination_events": {r: {m: g["refs"][r][m] for m in ("lure_chains", "dead_ends",
                                                                                "denied_requests")}
                                               for r in ("random", "clairvoyant", "clairvoyant_local")},
            "arms": {}}
     identities = set()
     for arm in arms.MAIN + arms.DIAGNOSTIC:
-        rec = cells.run_cell(arm.name, fold, 0, "cpu", out=out, env_steps=steps, repeats=2, hp=hp,
+        rec = cells.run_cell(arm.name, fold, 0, device, out=out, env_steps=steps, repeats=2, hp=hp,
                              enc_root=out / "encoders", test=False)
-        cells.run_counterfactuals(arm.name, fold, 0, "val", g["fixed_joints"]["E1"], "cpu", out=out,
+        cells.run_counterfactuals(arm.name, fold, 0, "val", g["fixed_joints"]["E1"], device, out=out,
                                   enc_root=out / "encoders", repeats=2)
         d = cells.cell_dir(arm.name, fold["fold"], 0, out)
         tr = TR.load(d / "traces" / "val_dynamic.npz")
@@ -105,13 +105,13 @@ def smoke(out, report_path):
     # interrupted and resumed cell through the real cell runner: must equal the uninterrupted cell bit for bit
     arm, out2 = "allpos_MAPPO", out / "resume_check"
     try:
-        cells.run_cell(arm, fold, 0, "cpu", out=out2, env_steps=steps, repeats=2, hp=hp, enc_root=out / "encoders",
+        cells.run_cell(arm, fold, 0, device, out=out2, env_steps=steps, repeats=2, hp=hp, enc_root=out / "encoders",
                        test=False, stop_after_update=2)
         raise RuntimeError("the interruption did not happen")
     except trainer.Interrupted:
         pass
     saved = (cells.cell_dir(arm, fold["fold"], 0, out2) / "resume" / "state.pkl").exists()
-    rec2 = cells.run_cell(arm, fold, 0, "cpu", out=out2, env_steps=steps, repeats=2, hp=hp,
+    rec2 = cells.run_cell(arm, fold, 0, device, out=out2, env_steps=steps, repeats=2, hp=hp,
                           enc_root=out / "encoders", test=False)
     straight = paths.read_json(cells.cell_dir(arm, fold["fold"], 0, out) / "result.json")
     same = (rec2["hashes"]["actor_pt"] == straight["hashes"]["actor_pt"]

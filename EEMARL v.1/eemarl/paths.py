@@ -20,15 +20,8 @@ PKG = Path(__file__).resolve().parent
 ROOT = PKG.parent                                   # "EEMARL v.1"
 
 
-def _find_repo(start: Path) -> Path:
-    for p in (start, *start.parents):
-        if (p / "camlds_real_full_arch").is_dir() and (p / "camlds_encoder").is_dir():
-            return p
-    raise RuntimeError("repository root not found above " + str(start))
-
-
-REPO = _find_repo(ROOT)
-RESULTS = ROOT / "results_response"
+REPO = ROOT # standalone: never search parent folders
+RESULTS = ROOT / "results_standalone"
 POLICY_PY = REPO / "Temarl_Test_v1_L1" / "thesis_system" / "temarl_v2" / "policy.py"
 ENCODER_OUT = REPO / "camlds_encoder" / "out"
 STAGE1 = REPO / "camlds_encoder" / "out_test" / "STAGE1_RESULTS.json"

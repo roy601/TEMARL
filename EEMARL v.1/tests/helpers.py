@@ -58,9 +58,8 @@ def smoke_encoder(arch="allpos"):
     from eemarl.encoders import registry
     f = fold0()
     rp = registry.record_path(arch, f["fold"], 0, SMOKE / "encoders")
-    if not rp.exists():
-        registry.adopt(arch, f, 0, "cpu", train_missing=True, out_root=SMOKE / "encoders",
-                       train_root=SMOKE / "encoders_trained", max_updates=128)
+    registry.adopt(arch, f, 0, "cpu", train_missing=True, out_root=SMOKE / "encoders",
+                   train_root=SMOKE / "encoders_trained", max_updates=128)
     return registry.load(arch, f, 0, "cpu", out_root=SMOKE / "encoders")
 
 

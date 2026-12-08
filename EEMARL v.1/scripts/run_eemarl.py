@@ -28,6 +28,8 @@ from concurrent.futures import ProcessPoolExecutor, as_completed
 from multiprocessing import get_context
 from pathlib import Path
 
+os.environ.setdefault("CUBLAS_WORKSPACE_CONFIG", ":4096:8")
+
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from eemarl import paths  # noqa: E402
@@ -152,7 +154,7 @@ def stage_encoders(a):
     from eemarl import cells
     from eemarl.encoders import registry
     jobs = [(arch, f["fold"], s) for arch in registry.ARCHS for f in cells.folds() for s in a.seeds
-            if not registry.record_path(arch, f["fold"], s).exists()]
+            if not registry.complete(arch, f["fold"], s)]
     bad = []
     with ProcessPoolExecutor(max_workers=a.workers, mp_context=get_context("spawn")) as ex:
         for fu in as_completed([ex.submit(_enc_job, *j, a.device, a.train_missing) for j in jobs]):
@@ -160,7 +162,7 @@ def stage_encoders(a):
             if err:
                 bad.append({"arch": arch, "fold": fid, "seed": s, "error": err})
     total = len(registry.ARCHS) * len(cells.folds()) * len(a.seeds)
-    have = sum(registry.record_path(arch, f["fold"], s).exists()
+    have = sum(registry.complete(arch, f["fold"], s)
                for arch in registry.ARCHS for f in cells.folds() for s in a.seeds)
     paths.write_json(OUT / "encoders" / "ENCODER_STAGE.json", {"expected": total, "recorded": have,
                                                                 "failures": bad[:50], "n_failures": len(bad)})
@@ -254,7 +256,7 @@ def stage_smoke(a):
     import torch
     torch.set_num_threads(1)
     from eemarl.comparisons import report
-    report.smoke(OUT / "smoke", OUT / "SMOKE_REPORT.json")
+    report.smoke(OUT / "smoke", OUT / "SMOKE_REPORT.json", device=a.device)
 
 
 def _without_run_time(o):
@@ -274,7 +276,7 @@ def stage_repeat_check(a):
     from eemarl.comparisons import report
     reps = []
     for _ in range(2):
-        report.smoke(OUT / "smoke", OUT / "SMOKE_REPORT.json")
+        report.smoke(OUT / "smoke", OUT / "SMOKE_REPORT.json", device=a.device)
         reps.append(paths.read_json(OUT / "SMOKE_REPORT.json"))
     same = _without_run_time(reps[0]) == _without_run_time(reps[1])
     paths.write_json(OUT / "REPEATABILITY.json", {
@@ -290,15 +292,28 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("stage", choices=["audit", "test", "smoke", "repeat-check", "gate", "freeze", "encoders", "rl",
                                       "counterfactual", "references", "report", "open-test", "all"])
-    ap.add_argument("--workers", type=int, default=max(1, (os.cpu_count() or 2) // 2))
+    ap.add_argument("--workers", type=int, default=None)
     ap.add_argument("--threads", type=int, default=1)
-    ap.add_argument("--device", default="cpu", choices=["cpu", "cuda"])
+    ap.add_argument("--device", default="cuda", choices=["cpu", "cuda"])
     ap.add_argument("--arms", nargs="+")
     ap.add_argument("--folds", nargs="+")
     ap.add_argument("--seeds", nargs="+", type=int, default=list(range(10)))
     ap.add_argument("--train-missing", action="store_true")
     ap.add_argument("--approved-on")
     a = ap.parse_args()
+    from eemarl.device import NEURAL_STAGES, preflight
+    if a.workers is None:
+        a.workers = 1 if a.device == "cuda" and a.stage in NEURAL_STAGES else max(1, (os.cpu_count() or 2) // 2)
+    if a.workers < 1:
+        ap.error("--workers must be positive")
+    if a.stage in NEURAL_STAGES:
+        try:
+            info = preflight(a.device)
+        except RuntimeError as exc:
+            raise SystemExit(str(exc))
+        print("Compute device:", info, flush=True)
+        paths.write_json(OUT / "DEVICE_CHECK.json", info)
+
     stages = {"audit": stage_audit, "test": stage_test, "smoke": stage_smoke, "repeat-check": stage_repeat_check,
               "gate": stage_gate,
               "freeze": stage_freeze, "encoders": stage_encoders, "rl": stage_rl,
