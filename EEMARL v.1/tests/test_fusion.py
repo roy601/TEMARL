@@ -22,13 +22,18 @@ def _inputs(n=64, seed=0):
     return local, h
 
 
+def _one(x):
+    """Recent-error factor 1 (neutral): these tests exercise the gate, not the recent-error factor."""
+    return torch.ones(len(x))
+
+
 class MandatoryFusionTests(unittest.TestCase):
     def test_1_changing_h_changes_history_arm(self):
         torch.manual_seed(0)
         actor = gmu.GatedActor(True)
         actor.configure_reliability(H.smoke_encoder("allpos")[0])
         s, h = _inputs()
-        self.assertFalse(torch.allclose(actor(s, h), actor(s, h + 1.0)))
+        self.assertFalse(torch.allclose(actor(s, h, recent=_one(s)), actor(s, h + 1.0, recent=_one(s))))
 
     def test_2_changing_s_changes_output(self):
         torch.manual_seed(0)
@@ -43,14 +48,17 @@ class MandatoryFusionTests(unittest.TestCase):
         f = H.fold0()
         va = H.specs(H.P.runs(f, "val"), H.R.VAL_SEED, 1)
         tab = bank.table(va[0])
+        from eemarl.fusion.reliability import RecentError
+        rcol = RecentError.from_actor(actor).column(tab, va[0].commands, va[0].horizon)
         env = __import__("eemarl.envs.env", fromlist=["EEMARLEnv"]).EEMARLEnv(H.cfg(), 64).reset(va[0])
         diffs = []
         with torch.no_grad():
             while not env.done:
                 L = torch.as_tensor(env.local_obs())
                 h = torch.as_tensor(np.repeat(tab[env.t][None], E.N_AGENTS, 0))
-                diffs.append(float((actor(L, h) - actor(L, torch.zeros_like(h))).abs().max()))
-                env.step(actor(L, h).argmax(-1).numpy())
+                r = torch.full((E.N_AGENTS,), float(rcol[env.t]))
+                diffs.append(float((actor(L, h, recent=r) - actor(L, torch.zeros_like(h), recent=r)).abs().max()))
+                env.step(actor(L, h, recent=r).argmax(-1).numpy())
         self.assertGreater(max(diffs[1:]), 1e-6)       # step 0 has h = 0 by construction
 
     def test_4_nohistory_invariant_to_h(self):
@@ -70,7 +78,8 @@ class MandatoryFusionTests(unittest.TestCase):
         before = [p.detach().clone() for p in gmu.gate_parameters(actor)]
         s, h = _inputs()
         opt = torch.optim.Adam(actor.parameters(), lr=1e-2)
-        loss = torch.nn.functional.cross_entropy(actor(s, h), torch.randint(0, E.N_ACTIONS, (len(s),)))
+        loss = torch.nn.functional.cross_entropy(actor(s, h, recent=_one(s)),
+                                                 torch.randint(0, E.N_ACTIONS, (len(s),)))
         loss.backward()
         self.assertTrue(all(p.grad is not None and float(p.grad.abs().sum()) > 0
                             for p in gmu.gate_parameters(actor)))
@@ -125,7 +134,8 @@ class MandatoryFusionTests(unittest.TestCase):
         s, h = _inputs()
         new.eval()
         actor.eval()
-        self.assertTrue(torch.equal(actor(s, h, True)[1], new(s, h, True)[1]))
+        self.assertTrue(torch.equal(actor(s, h, True, recent=_one(s))[1], new(s, h, True, recent=_one(s))[1]))
+        self.assertEqual(float(actor.reliability_prior), float(new.reliability_prior))   # buffers reload too
 
 
 class FusionIdentity(unittest.TestCase):

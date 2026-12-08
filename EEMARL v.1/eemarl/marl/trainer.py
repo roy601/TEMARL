@@ -39,7 +39,7 @@ from .evaluate import evaluate, summarise
 
 M = paths.load_camlds().marl                       # frozen mappo_cmd
 HP = dict(M.HP)                                    # D1.0 values; a cell may only receive a copy
-RESUME_VERSION = 4                                 # 4: executable code included in run identity
+RESUME_VERSION = 5                                 # 5: recent-error factor carried by VecEnv
 
 
 class Interrupted(RuntimeError):
@@ -69,11 +69,14 @@ class EpisodeSource:
 class VecEnv:
     """mappo_cmd.VecEnv with the EEMARL environment."""
 
-    def __init__(self, n, cfg, rules, episodes: EpisodeSource, max_steps):
+    def __init__(self, n, cfg, rules, episodes: EpisodeSource, max_steps, recent_fn=None):
         self.envs = [EEMARLEnv(cfg, max_steps, rules) for _ in range(n)]
         for e in self.envs:
             e.future_sealed = True
         self.episodes = episodes
+        self.recent_fn = recent_fn                     # reliability.RecentError, or None (no history actor)
+        self.rc = [None] * n
+        self.rcur = np.ones(n, np.float32)
         self.h = [None] * n
         self.local = np.zeros((n, E.N_AGENTS, E.LOCAL_DIM), np.float32)
         self.glob = np.zeros((n, E.GLOBAL_DIM), np.float32)
@@ -85,6 +88,7 @@ class VecEnv:
         sp, tb = self.episodes.next()
         self.envs[i].reset(sp)
         self.h[i] = tb
+        self.rc[i] = self.recent_fn.column(tb, sp.commands, sp.horizon) if self.recent_fn is not None else None
         self._obs(i)
 
     def _obs(self, i):
@@ -92,6 +96,8 @@ class VecEnv:
         e.local_obs(out=self.local[i])
         e.global_state(out=self.glob[i])
         self.hcur[i] = decision_history(self.h[i], e.t)
+        if self.rc[i] is not None:
+            self.rcur[i] = self.rc[i][min(e.t, len(self.rc[i]) - 1)]
 
     def step(self, actions):
         n = len(self.envs)
@@ -206,6 +212,8 @@ def train(arm, encoder, cfg, train_runs, val_specs, seed: int, env_steps: int, w
     actor = build_actor(arm.fusion).to(device)
     if hasattr(actor, "configure_reliability"):
         actor.configure_reliability(encoder)
+    from ..fusion.reliability import RecentError
+    recent_fn = RecentError.from_actor(actor) if getattr(actor, "needs_recent", False) else None
     critic = M.Critic(M.critic_dim(arm.centralised)).to(device)
     init_actor, init_critic = _flat(actor), _flat(critic)
     init_gate = torch.cat([p.detach().reshape(-1).cpu() for p in gate_parameters(actor)]) \
@@ -237,11 +245,12 @@ def train(arm, encoder, cfg, train_runs, val_specs, seed: int, env_steps: int, w
         state = saved["state"]
         _set_rng_state(saved["rng"])
     else:
-        vec = VecEnv(NE, cfg, rules, EpisodeSource(pool, bank), max_steps)
+        vec = VecEnv(NE, cfg, rules, EpisodeSource(pool, bank), max_steps, recent_fn)
 
     for upd in range(state["upd"] + 1, n_updates + 1):
         buf_l = np.zeros((T, NE, A, E.LOCAL_DIM), np.float32)
         buf_h = np.zeros((T, NE, M.H_DIM), np.float32)
+        buf_rc = np.ones((T, NE), np.float32)
         buf_c = np.zeros((T, NE * A, cdim), np.float32)
         buf_a = np.zeros((T, NE, A), np.int64)
         buf_lp = np.zeros((T, NE, A), np.float32)
@@ -257,11 +266,12 @@ def train(arm, encoder, cfg, train_runs, val_specs, seed: int, env_steps: int, w
         critic.eval()
         with torch.no_grad():
             for t in range(T):
-                buf_l[t], buf_h[t] = vec.local, vec.hcur
+                buf_l[t], buf_h[t], buf_rc[t] = vec.local, vec.hcur, vec.rcur
                 buf_c[t] = M.critic_input(arm.centralised, vec.local, vec.hcur, vec.glob)
                 Lt = torch.as_tensor(buf_l[t].reshape(NE * A, E.LOCAL_DIM), device=device)
                 Ht = torch.as_tensor(np.repeat(buf_h[t], A, 0), device=device)
-                logits, g = actor(Lt, Ht, return_gate=True)
+                Rt = torch.as_tensor(np.repeat(buf_rc[t], A, 0), device=device)
+                logits, g = actor(Lt, Ht, return_gate=True, recent=Rt)
                 dist = torch.distributions.Categorical(logits=logits)
                 act = dist.sample()
                 if g is not None:
@@ -291,6 +301,7 @@ def train(arm, encoder, cfg, train_runs, val_specs, seed: int, env_steps: int, w
         N = T * NE * A
         Lb = torch.as_tensor(buf_l.reshape(N, E.LOCAL_DIM), device=device)
         Hb = torch.as_tensor(np.repeat(buf_h.reshape(T * NE, M.H_DIM), A, 0), device=device)
+        RCb = torch.as_tensor(np.repeat(buf_rc.reshape(T * NE), A, 0), device=device)
         Cb = torch.as_tensor(buf_c.reshape(N, -1), device=device)
         Ab = torch.as_tensor(buf_a.reshape(N), device=device)
         LPb = torch.as_tensor(buf_lp.reshape(N), device=device)
@@ -306,7 +317,7 @@ def train(arm, encoder, cfg, train_runs, val_specs, seed: int, env_steps: int, w
         for _ in range(hp["ppo_epochs"]):
             perm = torch.randperm(N, device=device)
             for ix in minibatches(perm, hp["n_minibatch"]):
-                dist = torch.distributions.Categorical(logits=actor(Lb[ix], Hb[ix]))
+                dist = torch.distributions.Categorical(logits=actor(Lb[ix], Hb[ix], recent=RCb[ix]))
                 new_lp = dist.log_prob(Ab[ix])
                 ent = dist.entropy()
                 loss_pi = M.clipped_policy_loss(new_lp, LPb[ix], advb[ix], ent, hp["clip"], hp["entropy_coef"])

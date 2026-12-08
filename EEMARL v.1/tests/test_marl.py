@@ -35,7 +35,7 @@ class MAPPOTests(unittest.TestCase):
         with self.assertRaises(RuntimeError):                     # a global state does not fit the actor
             actor(torch.zeros(2, E.GLOBAL_DIM), torch.zeros(2, gmu.H_DIM))
         src = inspect.getsource(trainer.train) + inspect.getsource(EV.evaluate)
-        for call in ("actor(Lt, Ht", "actor(Lb[ix], Hb[ix])", "actor(L[:, ag], Ht"):
+        for call in ("actor(Lt, Ht", "actor(Lb[ix], Hb[ix], recent=RCb[ix])", "actor(L[:, ag], Ht"):
             self.assertIn(call, src)
         self.assertNotIn("critic", inspect.getsource(EV))           # the critic never acts at execution
 

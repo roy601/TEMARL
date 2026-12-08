@@ -7,7 +7,9 @@ SOURCE_MANIFEST.json (identical in all 8 copies in the repository). Formula, as 
 
     a = ReLU(LayerNorm(W_s s + b_s))          current local observation (state branch)
     b = ReLU(LayerNorm(W_h h + b_h))          history embedding (history branch)
-    g = sigmoid(W_g [a, b, e, sighted] + b_g) e = 1 - validation-estimated reliability, sighted = "attacker in my zone" flag
+    g = sigmoid(W_g [a, b, e, sighted] + b_g) e = 1 - reliability, sighted = "attacker in my zone" flag
+    reliability = confidence factor(h) x recent-error factor (fusion/reliability.py; recent errors are scored
+                  on commands already observed only)
     g_effective = 1 - reliability * (1 - g)
     z = g_effective * a + (1 - g_effective) * b
 
@@ -76,6 +78,7 @@ class GatedActor(nn.Module):
         self.register_buffer("reliability_bias", torch.zeros(self.reliability_weight.shape[0]))
         self.register_buffer("reliability_scores", torch.zeros(5))
         self.register_buffer("reliability_ready", torch.tensor(False))
+        self.register_buffer("reliability_prior", torch.tensor(0.0))
         self.head = nn.Sequential(
             _ortho(nn.Linear(BRANCH_DIM, HEAD_HIDDEN), np.sqrt(2)), nn.ReLU(),
             _ortho(nn.Linear(HEAD_HIDDEN, E.N_ACTIONS), 0.01))
@@ -87,9 +90,16 @@ class GatedActor(nn.Module):
             self.reliability_weight.copy_(encoder.head.weight.detach())
             self.reliability_bias.copy_(encoder.head.bias.detach())
             self.reliability_scores.copy_(encoder.reliability_scores.detach())
+            self.reliability_prior.fill_(float(encoder.reliability_prior))
             self.reliability_ready.fill_(True)
 
-    def forward(self, local, h, return_gate: bool = False):
+    @property
+    def needs_recent(self) -> bool:
+        return bool(self.use_history and self.reliability_ready)
+
+    def forward(self, local, h, return_gate: bool = False, recent=None):
+        """`recent`: recent-error factor per row (RecentError.column), required once reliability is configured:
+        a history actor never runs without it (no silent default)."""
         if not self.use_history:
             h = torch.zeros_like(h)
             f, g, _ = self.trunk(torch.cat([local, h], -1))
@@ -102,6 +112,10 @@ class GatedActor(nn.Module):
             reliability = self.reliability_scores[bins].unsqueeze(-1)
             valid = torch.isfinite(h).all(-1, keepdim=True) & (clean.abs().sum(-1, keepdim=True)>0)
             reliability = reliability * valid * self.reliability_ready
+            if self.needs_recent:
+                if recent is None:
+                    raise RuntimeError("history actor called without its recent-error factor")
+                reliability = reliability * torch.as_tensor(recent, device=h.device, dtype=h.dtype).reshape(-1, 1)
             fused, learned, _ = self.trunk(torch.cat([local, clean], -1), entropy=1-reliability)
             a = self.trunk.branch_state(local)
             g = 1 - reliability*(1-learned)
@@ -128,7 +142,9 @@ class ConcatActor(nn.Module):
             _ortho(nn.Linear(width, width), np.sqrt(2)), nn.ReLU(),
             _ortho(nn.Linear(width, E.N_ACTIONS), 0.01))
 
-    def forward(self, local, h, return_gate: bool = False):
+    needs_recent = False
+
+    def forward(self, local, h, return_gate: bool = False, recent=None):
         logits = self.net(torch.cat([local, h], -1))
         return (logits, None) if return_gate else logits
 

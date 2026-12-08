@@ -131,7 +131,7 @@ class TestFirstCommandTiming(unittest.TestCase):
             def __init__(self):
                 super().__init__()
                 self.seen = []
-            def forward(self, local, history, return_gate=False):
+            def forward(self, local, history, return_gate=False, recent=None):
                 self.seen.append(history.cpu().numpy().copy())
                 q = torch.zeros((len(local), E.N_ACTIONS), device=local.device)
                 q[:, 1] = 1
@@ -198,7 +198,7 @@ class TestPastOnly(unittest.TestCase):
 
     def test_actor_receives_only_tensors(self):
         src = inspect.getsource(EV.evaluate)
-        self.assertIn("actor(L[:, ag], Ht, return_gate=True)", src)
+        self.assertIn("actor(L[:, ag], Ht, return_gate=True, recent=Rt)", src)
 
 
 class TestFoldsAndSelection(unittest.TestCase):

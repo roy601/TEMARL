@@ -14,6 +14,7 @@ python scripts/run_eemarl.py test
 python scripts/bench_device.py --device cpu --workers 20      # timing only; choose CPU or CUDA from these
 python scripts/bench_device.py --device cuda --workers 1
 python scripts/bench_device.py --device cuda --workers 8
+python scripts/bench_device.py --device cuda --workers 20
 python scripts/run_eemarl.py repeat-check --device <chosen>
 python scripts/run_eemarl.py gate --workers 20
 python scripts/run_eemarl.py freeze --approved-on YYYY-MM-DD    # user's decision
@@ -49,7 +50,7 @@ RL, reference evaluation, counterfactuals and test reporting retain their existi
 
 ## Verification on 2026-12-08
 
-A fresh copy in an unrelated temporary directory, excluding all result folders and model weights, passed the manifest audit, all 114 tests and the nine-arm CPU smoke run (later on 2026-12-08, after the reliability fallback and run-safety changes: 131 tests, CPU repeat-check PASS with deterministic mode). Smoke includes small local encoder training, RL training, validation trace replay and an interrupted/resumed RL cell. The bundled steps.jsonl and vocab.json were byte-for-byte equal to the original camlds_real/out files. This is an integration check, not full-budget or GPU validation.
+A fresh copy in an unrelated temporary directory, excluding all result folders and model weights, passed the manifest audit, all 114 tests and the nine-arm CPU smoke run (later on 2026-12-08, after the reliability fallback and run-safety changes: 131 tests, CPU repeat-check PASS with deterministic mode; after the recent-error-aware fallback: 144 tests, CPU repeat-check PASS). Smoke includes small local encoder training, RL training, validation trace replay and an interrupted/resumed RL cell. The bundled steps.jsonl and vocab.json were byte-for-byte equal to the original camlds_real/out files. This is an integration check, not full-budget or GPU validation.
 
 ## GPU training on the lab PC
 

@@ -42,13 +42,16 @@ def evaluate(actor, specs: Sequence, tables: Optional[Sequence[np.ndarray]], cfg
              rules=PRIMARY, device="cpu", h_mode: str = "normal", donor_tables: Optional[Sequence] = None,
              intervention=None, policy=None, labels: Optional[Sequence[dict]] = None,
              header: Optional[dict] = None, trace: bool = False, batch: int = BATCH,
-             allow_future: bool = False):
+             allow_future: bool = False, probe: Optional[dict] = None):
     """Returns (episode rows in spec order, trace arrays or None).
 
     actor   trained actor (greedy argmax per agent); or None with `policy(env) -> joint action`.
     h_mode  "normal": row t of the run's history table (commands [0, t)); "zero": h = 0;
             "shuffled": row min(t, last) of a borrowed history table (donor_tables[k], another run's).
     intervention  object with begin(k, env) and __call__(k, env, proposed joint action) -> joint action.
+    probe   optional dict, filled in place (history actors with donor_tables, normal mode only): at every decision
+            the actor is ALSO evaluated on the identical state with (a) the borrowed history and its own
+            recent-error factor and (b) zero history. The episode itself is unaffected (own decisions only).
     """
     if (actor is None) == (policy is None):
         raise ValueError("give exactly one of actor or policy")
@@ -58,14 +61,38 @@ def evaluate(actor, specs: Sequence, tables: Optional[Sequence[np.ndarray]], cfg
         raise ValueError(h_mode)
     if actor is not None:
         actor.eval()
+    recent_fn = None
+    if actor is not None and getattr(actor, "needs_recent", False):
+        from ..fusion.reliability import RecentError
+        recent_fn = RecentError.from_actor(actor)
+    rcache = {}
+
+    def r_row(k, t, mode):
+        """Recent-error factor at decision t: own table (normal) or the borrowed table scored against THIS run's
+        observed commands (shuffled); 1 where it is irrelevant (h = 0 makes the actor state only anyway)."""
+        if recent_fn is None or mode == "zero" or tables is None:
+            return np.float32(1.0)
+        key = (k, mode)
+        if key not in rcache:
+            tab = donor_tables[k] if mode == "shuffled" else tables[k]
+            rcache[key] = recent_fn.column(tab, specs[k].commands, specs[k].horizon)
+        col = rcache[key]
+        return col[min(t, len(col) - 1)]
+
+    do_probe = probe is not None and recent_fn is not None and donor_tables is not None and h_mode == "normal"
+    if do_probe:
+        for name in ("decisions", "own_weight", "borrowed_weight", "zero_weight", "changed_borrowed",
+                     "changed_zero"):
+            probe.setdefault(name, 0.0)
     n, A = len(specs), E.N_AGENTS
     rows: List[Optional[dict]] = [None] * n
     tb = TR.TraceBuilder(header or {}, E.AGENT_ZONE) if trace else None
 
-    def h_row(k, t):
-        if t == 0 or h_mode == "zero" or tables is None:
+    def h_row(k, t, mode=None):
+        mode = mode or h_mode
+        if t == 0 or mode == "zero" or tables is None:
             return np.zeros(H_DIM, np.float32)
-        if h_mode == "shuffled":
+        if mode == "shuffled":
             tab = donor_tables[k]
             return decision_history(tab, min(t, len(tab) - 1))
         return decision_history(tables[k], t)
@@ -94,13 +121,33 @@ def evaluate(actor, specs: Sequence, tables: Optional[Sequence[np.ndarray]], cfg
                 Hm = np.stack([h_row(idx[j], envs[j].t) for j in live]).astype(np.float32)
                 L = torch.as_tensor(local[live], device=device)
                 Ht = torch.as_tensor(Hm, device=device)
+                Rt = torch.as_tensor(np.array([r_row(idx[j], envs[j].t, h_mode) for j in live], np.float32),
+                                     device=device)
                 acts = np.zeros((len(live), A), np.int64)
                 gst = np.full((len(live), 4, A), np.nan, np.float32)
                 for ag in range(A):
-                    logits, g = actor(L[:, ag], Ht, return_gate=True)
+                    logits, g = actor(L[:, ag], Ht, return_gate=True, recent=Rt)
                     acts[:, ag] = logits.argmax(-1).cpu().numpy()
                     if g is not None:
                         gst[:, :, ag] = _gate_stats(g)
+                if do_probe:
+                    Hb = torch.as_tensor(np.stack([h_row(idx[j], envs[j].t, "shuffled") for j in live])
+                                         .astype(np.float32), device=device)
+                    Rb = torch.as_tensor(np.array([r_row(idx[j], envs[j].t, "shuffled") for j in live],
+                                                  np.float32), device=device)
+                    Hz = torch.zeros_like(Ht)
+                    Rz = torch.ones_like(Rt)
+                    for ag in range(A):
+                        lo, go = actor(L[:, ag], Ht, return_gate=True, recent=Rt)
+                        lb, gb = actor(L[:, ag], Hb, return_gate=True, recent=Rb)
+                        lz, gz = actor(L[:, ag], Hz, return_gate=True, recent=Rz)
+                        ao, ab, az = lo.argmax(-1), lb.argmax(-1), lz.argmax(-1)
+                        probe["decisions"] += len(live)
+                        probe["own_weight"] += float((1 - go.float()).mean(1).sum())
+                        probe["borrowed_weight"] += float((1 - gb.float()).mean(1).sum())
+                        probe["zero_weight"] += float((1 - gz.float()).mean(1).sum())
+                        probe["changed_borrowed"] += float((ao != ab).sum())
+                        probe["changed_zero"] += float((ao != az).sum())
             for q, j in enumerate(live):
                 env, k = envs[j], idx[j]
                 a = acts[q] if actor is not None else validated_actions(policy(env))

@@ -114,7 +114,8 @@ class EncoderSealAndReliability(unittest.TestCase):
     def test_sensitivity_record_has_every_wrong_history(self):
         from eemarl.fusion import reliability as REL
         sens = self.rec["reliability_validation"]
-        for kind in ("in_sample", "cross_fitted") + REL.CORRUPTIONS:
+        self.assertIn("cross_fitted", sens)                               # None when runs are too short
+        for kind in ("in_sample",) + REL.CORRUPTIONS:
             self.assertIn("mean_reliability", sens[kind])
             self.assertTrue(0.0 <= sens[kind]["mean_reliability"] <= 1.0)
         self.assertEqual(sum(sens["bin_counts"]), sens["n_windows"])
@@ -145,7 +146,7 @@ class ReliabilityReview2(unittest.TestCase):
     """External review of bc1c7795a (2026-12-08): small bins, other-run donors, cross-fitting, actor level,
     end-to-end encoder test scoring, stale records."""
 
-    def test_small_bins_are_shrunk_and_empty_bins_get_the_pooled_mean(self):
+    def test_small_bins_are_shrunk_and_empty_bins_fall_back_to_state(self):
         from eemarl.fusion import reliability as REL
         bins = torch.tensor([4] + [0] * 20)
         q = torch.tensor([1.0] + [0.5] * 20, dtype=torch.float64)
@@ -155,7 +156,7 @@ class ReliabilityReview2(unittest.TestCase):
         self.assertLess(float(sc[4]), 0.6)                                 # one window can no longer give 1.0
         self.assertAlmostEqual(float(sc[0]), (10.0 + REL.SHRINK_K * mean) / (20 + REL.SHRINK_K), places=12)
         for b in (1, 2, 3):
-            self.assertAlmostEqual(float(sc[b]), mean, places=12)          # empty bin = pooled mean
+            self.assertEqual(float(sc[b]), 0.0)                            # unsupported (empty) bin: state only
         self.assertEqual([int(c) for c in n], [20, 0, 0, 0, 1])
         self.assertTrue(torch.isnan(se[4]) and float(se[0]) == 0.0)        # uncertainty: one window has none
 
@@ -170,6 +171,9 @@ class ReliabilityReview2(unittest.TestCase):
         from eemarl.fusion import reliability as REL
         h = REL._halves(["a"] * 5 + ["b"] * 4)
         self.assertEqual(list(h), [True, True, False, False, False, True, True, False, False])
+        g = list(REL._halves(["a"] * 27, 16))                    # centred gap: 5 | 16 left out | 6
+        self.assertEqual(g, [True] * 5 + [None] * 16 + [False] * 6)
+        self.assertEqual(list(REL._halves(["a"] * 17, 16)), [None] * 16 + [False])   # too short: no first part
 
     def test_encoder_record_has_cross_fitted_and_donor_conditions(self):
         sens = H.smoke_encoder("allpos")[1]["reliability_validation"]
@@ -218,8 +222,104 @@ class ReliabilityReview2(unittest.TestCase):
             cells.run_counterfactuals("allpos_MAPPO", f, 0, "val", (0, 0, 0, 0), "cpu", out=out,
                                       enc_root=H.SMOKE / "encoders", repeats=1)
             st = report.fallback_stats(cells.cell_dir("allpos_MAPPO", f["fold"], 0, out))
+            probe = H.paths.read_json(cells.cell_dir("allpos_MAPPO", f["fold"], 0, out) / "counterfactual_val.json")["history_probe"]
+        self.assertEqual(probe["mean_history_weight_zero"], 0.0)          # same state, zero history: state only
+        self.assertGreater(probe["decisions"], 0)
+        self.assertTrue(0.0 <= st["borrowed_history"]["matched_coverage"] <= 1.0)
         self.assertEqual(st["state_only"]["mean_history_weight"], 0.0)
         self.assertGreater(st["borrowed_history"]["matched_steps"], 0)
         self.assertTrue(0.0 <= st["own_history"]["mean_history_weight"] <= 1.0)
         for k in ("borrowed_history", "state_only"):
             self.assertTrue(0.0 <= st[k]["decision_changed_share"] <= 1.0)
+
+
+class RecentErrorFactor(unittest.TestCase):
+    """Recent-error-aware fallback (2026-12-08): only already-observed commands, defined episode start, the same
+    factor in training, evaluation and after checkpoint reload."""
+
+    @classmethod
+    def setUpClass(cls):
+        from eemarl.fusion import gmu
+        from eemarl.fusion.reliability import RecentError
+        cls.enc = H.smoke_encoder("allpos")[0]
+        cls.actor = gmu.GatedActor(True)
+        cls.actor.configure_reliability(cls.enc)
+        cls.rf = RecentError.from_actor(cls.actor)
+        f = H.fold0()
+        cls.spec = H.specs(H.P.runs(f, "val"), H.R.VAL_SEED, 1)[0]
+        import eemarl.marl.trainer as TRN
+        cls.bank = TRN.M.HistoryBank(cls.enc, H.R.data.W, "cpu")
+        cls.table = cls.bank.table(cls.spec)
+
+    def test_uses_only_observed_commands(self):
+        col = self.rf.column(self.table, self.spec.commands, self.spec.horizon)
+        for t in range(2, min(8, self.spec.horizon)):
+            cmds = list(self.spec.commands)
+            cmds[t:] = [(0,)] * (len(cmds) - t)                       # change command t and everything after
+            tab = np.array(self.table, copy=True)
+            tab[t:] = 0.123                                          # and history rows t, t+1, ...
+            col2 = self.rf.column(tab, cmds, self.spec.horizon)
+            self.assertTrue(np.array_equal(col[:t + 1], col2[:t + 1]), t)
+
+    def test_episode_start_rule(self):
+        from eemarl.fusion import reliability as REL
+        col = self.rf.column(self.table, self.spec.commands, self.spec.horizon)
+        self.assertAlmostEqual(float(col[0]), self.rf.prior, places=6)   # nothing observed
+        self.assertAlmostEqual(float(col[1]), self.rf.prior, places=6)   # one command, nothing scorable yet
+        self.assertTrue(((col >= 0) & (col <= 1)).all())
+        self.assertEqual(REL.RECENT_M, 3)
+
+    def test_checkpoint_reload_gives_the_same_factor(self):
+        from eemarl.fusion import gmu
+        from eemarl.fusion.reliability import RecentError
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "a.pt"
+            torch.save(self.actor.state_dict(), p)
+            new = gmu.GatedActor(True)
+            new.load_state_dict(torch.load(p, map_location="cpu"))
+        r2 = RecentError.from_actor(new)
+        self.assertTrue(np.array_equal(self.rf.W, r2.W) and np.array_equal(self.rf.b, r2.b))
+        self.assertEqual(self.rf.prior, r2.prior)
+        self.assertTrue(new.needs_recent)
+
+    def test_training_and_evaluation_feed_the_same_factor(self):
+        from eemarl.marl import evaluate as EV
+        from eemarl.marl import trainer as TRN
+        from eemarl.envs.rules import PRIMARY
+
+        class OneSpec:
+            def __init__(s, sp, tb): s.sp, s.tb = sp, tb
+            def next(s): return s.sp, s.tb
+        vec = TRN.VecEnv(1, H.cfg(), PRIMARY, OneSpec(self.spec, self.table), 64, self.rf)
+        col = self.rf.column(self.table, self.spec.commands, self.spec.horizon)
+        seen_train = []
+        while True:
+            seen_train.append((vec.envs[0].t, float(vec.rcur[0])))
+            _, d, _ = vec.step(np.zeros((1, 4), np.int64))
+            if d[0]:
+                break
+        for t, r in seen_train:
+            self.assertEqual(r, float(col[t]))
+        seen_eval = []
+        orig = type(self.actor).forward
+
+        def spy(m, local, h, return_gate=False, recent=None):
+            seen_eval.append(float(recent[0]))
+            return orig(m, local, h, return_gate=return_gate, recent=recent)
+        type(self.actor).forward = spy
+        try:
+            EV.evaluate(self.actor, [self.spec], [self.table], H.cfg())
+        finally:
+            type(self.actor).forward = orig
+        n = len(seen_eval) // 4
+        evals = [seen_eval[4 * i] for i in range(n)]
+        self.assertEqual(evals, [float(col[t]) for t in range(n)])
+
+    def test_borrowed_history_is_scored_against_this_runs_commands(self):
+        f = H.fold0()
+        donor = H.specs(H.P.runs(f, "train"), 0, 1)[0]
+        dtab = self.bank.table(donor)
+        own = self.rf.column(self.table, self.spec.commands, self.spec.horizon)
+        bor = self.rf.column(dtab, self.spec.commands, self.spec.horizon)
+        self.assertEqual(len(own), len(bor))
+        self.assertTrue(((bor >= 0) & (bor <= 1)).all())

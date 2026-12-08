@@ -6,7 +6,7 @@ No earlier result is reused: the 2026-12-07 freeze was withdrawn and every stage
 Order on the production PC (PC 2, CMR), from the `EEMARL v.1` folder:
 
 1. **Choose the device by measurement.** `python scripts/bench_device.py --device cpu --workers 20`, then
-   `--device cuda --workers 1` and `--device cuda --workers 8`. Pick the fastest; never mix devices.
+   `--device cuda --workers 1`, `--workers 8` and `--workers 20`. Pick the fastest; never mix devices.
 2. **Code checks.** `audit`, `test`, then `repeat-check --device <chosen>` (smoke twice, must be identical).
    On CUDA this is also the first real test of deterministic GPU training; a deterministic-algorithm error or a
    FAIL stops the study on that device.
@@ -17,8 +17,8 @@ Order on the production PC (PC 2, CMR), from the `EEMARL v.1` folder:
 6. **RL.** `rl --device <chosen>`: 2,560 main + 320 diagnostic cells. Then `counterfactual`, `references`,
    `report`; review; then `open-test` once (user's decision).
 
-Declared limits, not blockers: the reliability fallback is calibrated in-sample on validation and is not a
-detector of every wrong history (Table 1b); budget-off and lure-off are evaluation interventions, not retrained
+Declared limits, not blockers: the recent-error-aware fallback is calibrated in-sample on validation, reacts to
+past errors only and cannot foresee the next one (Tables 1b, 1c); budget-off and lure-off are evaluation interventions, not retrained
 arms; response classes are abstract; CAM-LDS records no attacker reaction to responses. Published-method
 baselines (COMPARATORS.md) are outside this run. Kuwano prediction comparison is not integrated.
 

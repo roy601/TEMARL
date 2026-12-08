@@ -246,6 +246,7 @@ def run_counterfactuals(arm_name, fold, seed, split, fixed_joint, device="cpu", 
         conds["history_zero"] = {"h_mode": "zero"}
         conds["history_shuffled"] = {"h_mode": "shuffled"}
     summaries, hashes = {}, {}
+    probe = {} if (split == "val" and getattr(actor, "needs_recent", False)) else None
     from .envs.gate import B
     for name, kw in conds.items():
         r_ = kw.get("rules", rules)
@@ -256,7 +257,8 @@ def run_counterfactuals(arm_name, fold, seed, split, fixed_joint, device="cpu", 
         else:
             rows, tr = EV.evaluate(actor, specs, tables, cfg, MAX_STEPS, r_, device,
                                    h_mode=kw.get("h_mode", "normal"), donor_tables=donor_tables,
-                                   intervention=kw.get("intervention"), labels=labels, header=hdr, trace=True)
+                                   intervention=kw.get("intervention"), labels=labels, header=hdr, trace=True,
+                                   probe=probe if name == "dynamic" else None)
         summaries[name] = EV.summarise(rows)
         if name == "dynamic":
             # must reproduce the cell's own trace byte for byte (npz entries carry a fixed 1980 date); the
@@ -286,9 +288,19 @@ def run_counterfactuals(arm_name, fold, seed, split, fixed_joint, device="cpu", 
         if (summaries["dynamic"]["E1"], summaries["dynamic"]["P1"]) != (rec["best_validation"]["E1"],
                                                                       rec["best_validation"]["P1"]):
             raise RuntimeError(f"{dest}: the dynamic condition does not reproduce the validation E1/P1")
+        hp_ = None
+        if probe and probe.get("decisions"):
+            n = probe["decisions"]
+            hp_ = {"decisions": int(n), "mean_history_weight_own": probe["own_weight"] / n,
+                   "mean_history_weight_borrowed": probe["borrowed_weight"] / n,
+                   "mean_history_weight_zero": probe["zero_weight"] / n,
+                   "decision_changed_share_borrowed": probe["changed_borrowed"] / n,
+                   "decision_changed_share_zero": probe["changed_zero"] / n,
+                   "meaning": "same saved state, only the history input (and its recent-error factor) changed; "
+                              "open-loop probe along the normal-history validation episodes"}
         paths.write_json(dest / f"counterfactual_{split}.json",
                          {"summaries": summaries, "trace_sha256": hashes, "estimands": CF.ESTIMANDS,
-                          "fixed_joint": fixed_joint})
+                          "fixed_joint": fixed_joint, "history_probe": hp_})
     return {"conditions": list(conds), "reproduces_sealed": check}
 
 

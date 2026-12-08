@@ -168,30 +168,38 @@ def reliability_table() -> str:
     """Reliability fallback at the ENCODER level (validation only, descriptive)."""
     from ..fusion.reliability import CORRUPTIONS
     lines = ["## Table 1b. History reliability at the encoder level (validation, descriptive)", "",
-             "Per encoder cell, on its validation windows, mean over cells. In-sample: bins fitted on the same windows "
-             "(mean reliability equals mean F1 by construction, not evidence). Cross-fitted: bins fitted on one "
-             "contiguous half of each validation run, applied to the other (out of sample for the bins only; 29 of "
-             "32 folds have ONE validation run, so this is not independent attacks). Wrong histories keep the "
-             "targets; other_run_history uses training-run windows. Fell = share of windows whose reliability "
-             "fell; over-confidence = reliability minus actual set F1. Not a pass/fail rule.", "",
-             "| Encoder | History | Mean reliability | Mean set F1 | Over-confidence | Reliability fell (share) |",
-             "|---|---|---|---|---|---|"]
+             "Per encoder cell, on its validation windows, mean over cells. Confidence = the bin factor alone; "
+             "cap = confidence x recent-error factor (what the actor uses; recent errors from the previous windows "
+             "of the same run). In-sample: bins fitted on the same windows, optimistic by construction (not "
+             "calibration evidence). Cross-fitted: bins fitted on one half of each validation run and applied to "
+             "the other, with a gap of one history window at the boundary; available only for runs long enough, "
+             "and never independent attacks (29 of 32 folds have ONE validation run). Wrong histories keep the "
+             "targets; other_run_history uses training-run windows. Fell = share of windows whose value fell "
+             "below its recorded-history value; over-confidence = value minus actual set F1. Not a pass/fail "
+             "rule.", "",
+             "| Encoder | History | Confidence | Cap | Mean set F1 | Over-confidence (cap) | Cap fell (share) |",
+             "|---|---|---|---|---|---|---|"]
     for arch in registry.ARCHS:
         recs = [r["reliability_validation"] for r in _encoder_records(arch)[0] if "reliability_validation" in r]
         if not recs:
-            lines.append(f"| {registry.ENCODER_CLASS[arch]} | all | pending | pending | pending | pending |")
+            lines.append(f"| {registry.ENCODER_CLASS[arch]} | all | pending | pending | pending | pending | pending |")
             continue
         for kind in ("in_sample", "cross_fitted") + CORRUPTIONS:
             rows = [r[kind] for r in recs if r.get(kind)]
             if not rows:
-                lines.append(f"| {registry.ENCODER_CLASS[arch]} | {kind} | n/a | n/a | n/a | n/a |")
+                lines.append(f"| {registry.ENCODER_CLASS[arch]} | {kind} (0 of {len(recs)} cells) | n/a | n/a | "
+                             f"n/a | n/a | n/a |")
                 continue
             m = lambda k: _fmt(float(np.mean([x[k] for x in rows]))) if all(k in x for x in rows) else "-"
-            lines.append(f"| {registry.ENCODER_CLASS[arch]} | {kind} ({len(rows)} cells) | {m('mean_reliability')} | "
-                         f"{m('mean_set_f1')} | {m('over_confidence')} | {m('share_reliability_fell')} |")
+            lines.append(f"| {registry.ENCODER_CLASS[arch]} | {kind} ({len(rows)} of {len(recs)} cells) | "
+                         f"{m('mean_reliability')} | {m('mean_combined')} | {m('mean_set_f1')} | "
+                         f"{m('over_confidence_combined')} | {m('share_combined_fell')} |")
         small = sum(1 for r in recs for c in r["bin_counts"] if 0 < c < 10)
-        lines.append(f"| {registry.ENCODER_CLASS[arch]} | bins with 1-9 windows (all cells; shrunk, K = "
-                     f"{recs[0].get('shrink_k')}) | {small} | | | |")
+        empty = sum(1 for r in recs for c in r["bin_counts"] if c == 0)
+        lines.append(f"| {registry.ENCODER_CLASS[arch]} | bins: {small} with 1-9 windows (shrunk, K = "
+                     f"{recs[0].get('shrink_k')}), {empty} empty (score 0, state only) | | | | | |")
+    lines += ["", "Raw-bin standard errors are stored per encoder record (`bin_se_raw`); they describe the raw bin "
+                  "mean, not the uncertainty of the shrunk score."]
     return "\n".join(lines)
 
 
@@ -216,35 +224,48 @@ def fallback_stats(cell, split="val") -> dict:
         i1 = np.array([b for _, b in same], int)
         changed = (base["proposed"][i0] != tr["proposed"][i1]) if len(same) else np.zeros((0, 4), bool)
         out[label] = {"mean_history_weight": float(np.nanmean(1 - tr["gate_mean"])),
-                      "matched_steps": int(len(same)),
+                      "matched_steps": int(len(same)), "steps": int(len(tr["t"])),
+                      "matched_coverage": float(len(same) / max(len(tr["t"]), 1)),
                       "decision_changed_share": float(changed.mean()) if changed.size else None}
     return out
 
 
 def history_fallback_table(out) -> str:
     lines = ["## Table 1c. History reliability fallback at the actor level (validation, descriptive)", "",
-             "Complete history cells, mean over cells. Effective history weight = 1 - effective gate. Decision changed = "
-             "share of agent decisions that differ from the normal-history decision at identical local observations "
-             "(the history input alone changed). Borrowed history = another (training) run's history; state-only = "
-             "zero history, where the fallback must give history weight 0.", "",
-             "| Arm | Cells | History weight: own | borrowed | state-only | Decision changed: borrowed | state-only |",
-             "|---|---|---|---|---|---|---|"]
+             "Complete history cells, mean over cells. Probe (primary): along the normal-history validation "
+             "episodes, the same saved state is evaluated with own history, a borrowed (training-run) history with "
+             "its own recent-error factor, and zero history; history weight = 1 - effective gate, decision changed "
+             "= share of decisions that differ from the own-history decision. Closed loop (secondary): the saved "
+             "counterfactual traces compared only at steps with identical observations; coverage = matched steps / "
+             "intervention steps, so a low coverage means few comparable steps. Zero history must give weight 0.", "",
+             "| Arm | Cells | Probe decisions | Probe weight: own | borrowed | zero | Probe changed: borrowed | zero | "
+             "Closed-loop changed: borrowed (coverage, matched of total steps) |",
+             "|---|---|---|---|---|---|---|---|---|"]
     for a in arms.MAIN + arms.DIAGNOSTIC:
         if a.encoder is None or a.fusion != "gmu":
             continue
-        st = []
+        pr, st = [], []
         for f in cells.folds():
             for sd in range(10):
                 dest = cells.cell_dir(a.name, f["fold"], sd, out)
-                if cells.cell_complete(a.name, f["fold"], sd, out) and (dest / "counterfactual_val.json").exists():
+                cv = dest / "counterfactual_val.json"
+                if cells.cell_complete(a.name, f["fold"], sd, out) and cv.exists():
+                    hp_ = paths.read_json(cv).get("history_probe")
+                    if hp_:
+                        pr.append(hp_)
                     st.append(fallback_stats(dest))
-        if not st:
-            lines.append(f"| {a.name} | 0 | pending | pending | pending | pending | pending |")
+        if not pr and not st:
+            lines.append(f"| {a.name} | 0 | pending | pending | pending | pending | pending | pending | pending |")
             continue
-        g = lambda c, k: _fmt(float(np.mean([x[c][k] for x in st if x.get(c) and x[c].get(k) is not None])))
-        lines.append(f"| {a.name} | {len(st)} | {g('own_history', 'mean_history_weight')} | "
-                     f"{g('borrowed_history', 'mean_history_weight')} | {g('state_only', 'mean_history_weight')} | "
-                     f"{g('borrowed_history', 'decision_changed_share')} | {g('state_only', 'decision_changed_share')} |")
+        q = lambda k: _fmt(float(np.mean([x[k] for x in pr]))) if pr else "n/a"
+        bh = [x["borrowed_history"] for x in st if x.get("borrowed_history")]
+        cl = (f"{_fmt(float(np.mean([x['decision_changed_share'] for x in bh if x['decision_changed_share'] is not None])))}"
+              f" ({_fmt(float(np.mean([x['matched_coverage'] for x in bh])))}, "
+              f"{sum(int(x['matched_steps']) for x in bh)} of {sum(int(x['steps']) for x in bh)})") if bh else "n/a"
+        nd = str(int(sum(float(x.get("decisions", 0)) for x in pr))) if pr else "n/a"
+        lines.append(f"| {a.name} | {max(len(pr), len(st))} | {nd} | {q('mean_history_weight_own')} | "
+                     f"{q('mean_history_weight_borrowed')} | {q('mean_history_weight_zero')} | "
+                     f"{q('decision_changed_share_borrowed')} | {q('decision_changed_share_zero')} | {cl} |")
     return "\n".join(lines)
 
 

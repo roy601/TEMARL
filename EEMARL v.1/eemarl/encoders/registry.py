@@ -87,7 +87,8 @@ def adopt(arch, fold, seed, device="cpu", train_missing=False, out_root=None, tr
     committed_f1 = None
     from ..fusion import reliability as REL
     REL.calibrate(model, d["val"], device)                 # validation only
-    sens = REL.sensitivity(model, d["val"], device, seed=seed, owners=d["val_owners"], donors=d["train"][:2])
+    sens = REL.sensitivity(model, d["val"], device, seed=seed, owners=d["val_owners"], donors=d["train"][:2],
+                           gap=int(data.W))
     rec = {
         "arch": arch, "encoder_class": ENCODER_CLASS[arch], "fold": fid, "family": fold["family"], "seed": seed,
         "source": source, "checkpoint": Path(ck).relative_to(paths.REPO).as_posix(),
