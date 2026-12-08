@@ -38,7 +38,10 @@ from eemarl.metrics import trace as TR                 # noqa: E402
 RESULTS = HERE / "results"
 ENV_STEPS = cells.ENV_STEPS                            # 2,000,000 requested -> 1,998,848 achieved
 REPEATS, MAX_STEPS = cells.REPEATS, cells.MAX_STEPS
-COMMON_FILES = ("common/core.py", "run_comparison.py")
+# Files every cell's result depends on. The runner (run_comparison.py) is NOT included: it only lists methods and
+# calls run_cell with the defaults defined here, so registering a new method must not change (and so unfreeze or
+# un-complete) the cells of methods already frozen.
+COMMON_FILES = ("common/core.py",)
 
 
 # ----------------------------------------------------------------------------------------------- budget
