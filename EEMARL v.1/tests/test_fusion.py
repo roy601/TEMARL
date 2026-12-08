@@ -26,6 +26,7 @@ class MandatoryFusionTests(unittest.TestCase):
     def test_1_changing_h_changes_history_arm(self):
         torch.manual_seed(0)
         actor = gmu.GatedActor(True)
+        actor.configure_reliability(H.smoke_encoder("allpos")[0])
         s, h = _inputs()
         self.assertFalse(torch.allclose(actor(s, h), actor(s, h + 1.0)))
 
@@ -65,6 +66,7 @@ class MandatoryFusionTests(unittest.TestCase):
     def test_5_gate_gets_gradients_and_changes(self):
         torch.manual_seed(0)
         actor = gmu.GatedActor(True)
+        actor.configure_reliability(H.smoke_encoder("allpos")[0])
         before = [p.detach().clone() for p in gmu.gate_parameters(actor)]
         s, h = _inputs()
         opt = torch.optim.Adam(actor.parameters(), lr=1e-2)
@@ -131,6 +133,7 @@ class FusionIdentity(unittest.TestCase):
         """z = g * a + (1 - g) * b with a = state branch, b = history branch (g weights the state)."""
         torch.manual_seed(1)
         actor = gmu.GatedActor(True)
+        actor.configure_reliability(H.smoke_encoder("allpos")[0])
         s, h = _inputs(8)
         tr = actor.trunk
         a, b = tr.branch_state(s), tr.branch_intent(h)

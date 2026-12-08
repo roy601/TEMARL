@@ -125,6 +125,8 @@ def load(arch, fold, seed, device="cpu", out_root=None):
     model.eval()
     for p in model.parameters():
         p.requires_grad_(False)
+    from ..fusion.reliability import calibrate
+    calibrate(model, data.fold_data(fold)["val"], device)
     return model, rec
 
 

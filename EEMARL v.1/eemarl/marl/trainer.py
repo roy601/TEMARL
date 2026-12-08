@@ -204,6 +204,8 @@ def train(arm, encoder, cfg, train_runs, val_specs, seed: int, env_steps: int, w
     bank = M.HistoryBank(encoder, window, device, h_zero=(encoder is None))
     pool = E.ReplayPool(train_runs, seed=900_000 + seed, meta=E.scenario_metadata(cfg.goals))
     actor = build_actor(arm.fusion).to(device)
+    if hasattr(actor, "configure_reliability"):
+        actor.configure_reliability(encoder)
     critic = M.Critic(M.critic_dim(arm.centralised)).to(device)
     init_actor, init_critic = _flat(actor), _flat(critic)
     init_gate = torch.cat([p.detach().reshape(-1).cpu() for p in gate_parameters(actor)]) \

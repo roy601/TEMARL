@@ -7,11 +7,12 @@ SOURCE_MANIFEST.json (identical in all 8 copies in the repository). Formula, as 
 
     a = ReLU(LayerNorm(W_s s + b_s))          current local observation (state branch)
     b = ReLU(LayerNorm(W_h h + b_h))          history embedding (history branch)
-    g = sigmoid(W_g [a, b, e, sighted] + b_g) e = 0.5 (constant), sighted = "attacker in my zone" flag
-    z = g * a + (1 - g) * b
+    g = sigmoid(W_g [a, b, e, sighted] + b_g) e = 1 - validation-estimated reliability, sighted = "attacker in my zone" flag
+    g_effective = 1 - reliability * (1 - g)
+    z = g_effective * a + (1 - g_effective) * b
 
 So g weights the CURRENT STATE and (1 - g) weights HISTORY. Gate bias b_g = 2.0 (g starts near 0.88).
-The gate reads only the two branch outputs, a constant and the agent's own sighted flag: never the next
+The gate reads the branch outputs, validation-estimated uncertainty and the sighted flag: never the next
 command, next zone, goal progress or exposure state (none of them is in the local observation).
 """
 from __future__ import annotations
@@ -62,7 +63,7 @@ def _ortho(m, gain):
 
 class GatedActor(nn.Module):
     """The last verified gated actor (TRR_WORKS/thesis_version_2310_markov_useful/mappo.py, confidence input
-    off). `use_history=False` is NoHistory: the same state branch, gate and head, with h replaced by zeros
+    extended with validation-calibrated history fallback). `use_history=False` is NoHistory: the same state branch, gate and head, with h replaced by zeros
     INSIDE the module, so any supplied h is ignored."""
 
     def __init__(self, use_history: bool = True):
@@ -71,14 +72,40 @@ class GatedActor(nn.Module):
         self.fusion = "gmu" if use_history else "gmu_no_history"
         self.trunk = GatedFusionTrunk(state_dim=E.LOCAL_DIM, h_dim=H_DIM, gate_bias=GATE_BIAS,
                                       sighted_idx=E.O_SIGHTED)
+        self.register_buffer("reliability_weight", torch.zeros(E.NT if hasattr(E, "NT") else 81, H_DIM))
+        self.register_buffer("reliability_bias", torch.zeros(self.reliability_weight.shape[0]))
+        self.register_buffer("reliability_scores", torch.zeros(5))
+        self.register_buffer("reliability_ready", torch.tensor(False))
         self.head = nn.Sequential(
             _ortho(nn.Linear(BRANCH_DIM, HEAD_HIDDEN), np.sqrt(2)), nn.ReLU(),
             _ortho(nn.Linear(HEAD_HIDDEN, E.N_ACTIONS), 0.01))
 
+    def configure_reliability(self, encoder):
+        if self.use_history and encoder is not None:
+            if not hasattr(encoder, "reliability_scores"):
+                raise RuntimeError("validation reliability calibration is missing")
+            self.reliability_weight.copy_(encoder.head.weight.detach())
+            self.reliability_bias.copy_(encoder.head.bias.detach())
+            self.reliability_scores.copy_(encoder.reliability_scores.detach())
+            self.reliability_ready.fill_(True)
+
     def forward(self, local, h, return_gate: bool = False):
         if not self.use_history:
             h = torch.zeros_like(h)
-        f, g, _ = self.trunk(torch.cat([local, h], -1))
+            f, g, _ = self.trunk(torch.cat([local, h], -1))
+        else:
+            from .reliability import confidence
+            finite = torch.isfinite(h).all(-1, keepdim=True)
+            clean = torch.where(finite, h, torch.zeros_like(h))
+            p = torch.nn.functional.linear(clean, self.reliability_weight, self.reliability_bias).sigmoid()
+            bins = (confidence(p)*5).long().clamp(max=4)
+            reliability = self.reliability_scores[bins].unsqueeze(-1)
+            valid = torch.isfinite(h).all(-1, keepdim=True) & (clean.abs().sum(-1, keepdim=True)>0)
+            reliability = reliability * valid * self.reliability_ready
+            fused, learned, _ = self.trunk(torch.cat([local, clean], -1), entropy=1-reliability)
+            a = self.trunk.branch_state(local)
+            g = 1 - reliability*(1-learned)
+            f = reliability*fused + (1-reliability)*a
         logits = self.head(f)
         return (logits, g) if return_gate else logits
 
