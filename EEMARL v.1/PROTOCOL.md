@@ -1,6 +1,8 @@
 # Response protocol draft — 2.0-response
 Implemented in existing EEMARL v.1 folder. Not frozen; older tests/results have been seen. This is a new environment revision, not a fresh untouched-dataset experiment. No old placement results are comparators for it.
 
+**Freeze withdrawn (2026-12-08, user decision).** The 2026-12-07 freeze (commit 5a72805cb, FREEZE_RESPONSE.json) was withdrawn after commit 933081573 changed five frozen files (standalone packaging, local encoder training instead of protocol 1.2 adoption, CUDA as default device, results moved to results_standalone/). No test output was opened under that freeze. The 640 NoHistory_MAPPO/NoHistory_IPPO cells in results_response/ (CPU, PC 2, commit 73120b79a) were produced under the withdrawn freeze; they are kept as a historical record and are not counted in any later run (different code identity and output folder). Before a new freeze: tests, smoke, repeat-check and the full gate again, on the production machine and device.
+
 Scope: CAM-LDS only. CasinoLimit needs its own environment and protocol; it is not part of this study and not a precondition of this freeze.
 
 CAM-LDS 32 frozen folds (29 variant-held-out, three scenario-held-out); seeds 0-9; 20 evaluation repeats. Eight main arms plus one concat diagnostic: 2560 main and 320 diagnostic cells. Same frozen encoder checkpoint for each paired learner. Adopt protocol 1.2 encoders only after validation/hash verification; newly trained encoders require separately labelled prediction evaluation.
