@@ -30,7 +30,7 @@ def _random_policy(seed=0):
 class PaperSettings(unittest.TestCase):
     def test_paper_values(self):
         for k, v in {"lr": 0.005, "gamma": 0.9, "clip": 0.2, "hidden": 32, "R1": 1.0, "cost_high": 0.5,
-                     "cost_low": 0.1, "entropy_coef": 0.0, "max_high": 2}.items():
+                     "cost_low": 0.1, "entropy_coef": 0.0, "max_high": 2, "f_needs_h": True}.items():
             self.assertEqual(D.HP[k], v, k)
 
     def test_borrowed_values_are_eemarls(self):
@@ -41,18 +41,23 @@ class PaperSettings(unittest.TestCase):
     def test_actor_shape(self):
         enc = D.StateEncoder(2)
         self.assertEqual(enc.dim, 4 * E.LOCAL_DIM + 2)
-        actor = D.make_actor(enc.dim, 1152)
+        actor = D.make_actor(enc.dim, 897)
         lin = [m for m in actor if isinstance(m, torch.nn.Linear)]
-        self.assertEqual([(m.in_features, m.out_features) for m in lin], [(enc.dim, 32), (32, 1152)])
+        self.assertEqual([(m.in_features, m.out_features) for m in lin], [(enc.dim, 32), (32, 897)])
 
 
 class ActionsAndArbitration(unittest.TestCase):
     def test_joint_action_set(self):
         A = D.joint_actions()
-        self.assertEqual(A.shape, (1152, E.N_AGENTS))
-        self.assertEqual(len({tuple(a) for a in A}), 1152)
+        self.assertEqual(A.shape, (897, E.N_AGENTS))
+        self.assertEqual(len({tuple(a) for a in A}), 897)
         n_high = Counter(int(sum(x in D.HIGH for x in a)) for a in A)
-        self.assertEqual(dict(n_high), {0: 256, 1: 512, 2: 384})
+        self.assertEqual(dict(n_high), {0: 1, 1: 512, 2: 384})
+        self.assertEqual(A[0].tolist(), [0, 0, 0, 0])                 # the only vector without a high class
+        self.assertEqual(len(D.joint_actions(f_needs_h=False)), 1152)  # Eq. 10 alone
+        for a in A:                                                    # Eq. 12: no F without an H
+            if any(x in D.LOW for x in a):
+                self.assertTrue(any(x in D.HIGH for x in a))
         self.assertEqual(set(D.HIGH), {2, 5})
         self.assertEqual(set(D.LOW), {1, 3, 4})
 
@@ -172,7 +177,7 @@ class Training(unittest.TestCase):
     def test_parameters_move(self):
         torch.manual_seed(0)
         enc = D.StateEncoder(2)
-        init = torch.cat([p.reshape(-1) for p in D.make_actor(enc.dim, 1152).parameters()]).detach().numpy()
+        init = torch.cat([p.reshape(-1) for p in D.make_actor(enc.dim, len(D.joint_actions())).parameters()]).detach().numpy()
         res, _ = self._train()
         self.assertGreater(np.abs(res["params"]["actor_final_flat"] - init).max(), 1e-3)
 

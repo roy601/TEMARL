@@ -10,7 +10,7 @@ unaffected (tested).
 | Method | Folder | Status |
 |---|---|---|
 | Adapted Lin 2026 (closest: a fixed honeypot adapting its response) | `adapted_lin/` | implemented, tested; not frozen, not run |
-| Adapted DRD-PPO (Li 2025): one centralised PPO over the 1,152 joint response vectors | `adapted_drdppo/` | implemented, tested; not frozen, not run |
+| Adapted DRD-PPO (Li 2025): one centralised PPO over the 897 feasible joint response vectors (Eqs. 10, 12) | `adapted_drdppo/` | implemented, tested; not frozen, not run |
 | Adapted D3O-IIoT | | planned |
 | Adapted ASD-TGXAI | | planned |
 

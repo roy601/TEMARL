@@ -10,10 +10,10 @@ R1 = 1, minus the cost of the deployment in place (H-honeypot 0.5, F-honeypot 0.
 
 Adapted (REGISTER.md gives the reasons): the paper's network, CVSS attacker and honeypot types do not exist here.
 H-honeypot = EEMARL's two high response classes, F-honeypot = the three low classes (same costs). The action is
-one softmax over the 1,152 joint response vectors (one class per defended zone) with at most K = 2 high classes,
-so arbitration never denies a request. The state is the union of EEMARL's four local observations plus the
+one softmax over the 897 feasible joint response vectors (one class per defended zone): at most K = 2 high classes
+(Eq. 10) and no low class unless a high class is played (Eq. 12), so arbitration never denies a request. The state is the union of EEMARL's four local observations plus the
 executed high and low counts / K (Eq. 3's honeypot counts). Every attacker command is one attack: +1 if a
-response engaged it, otherwise -1. The paper's Eq. 12 (F only when an H exists) is not applied. Details the paper
+response engaged it, otherwise -1. Details the paper
 does not give are EEMARL's: ReLU, orthogonal initialisation, the critic network, GAE lambda 0.95, 10 epochs of one
 minibatch, 64 x 64 rollouts, gradient clipping 10, Adam eps 1e-5, advantage normalisation, budget and selection.
 """
@@ -34,11 +34,11 @@ from eemarl.envs.rules import ACTIONS, HIGH_TYPES, LOW_TYPES
 M = trainer.M                                            # EEMARL's frozen MAPPO helpers (read-only)
 
 NAME = "drdppo"
-VERSION = "2.0"                    # 2.0: EEMARL 2.0-response port (D1.0 placement version 1.0 not reused)
+VERSION = "2.1"                    # 2.1: paper Eq. 12 applied (user 2026-12-09); 2.0 never frozen or run
 HP = {
     # Li et al. 2025 (Table 2 and p. 10; R1 recovered from Figs. 5-6 in the D1.0 replication)
     "lr": 0.005, "gamma": 0.9, "clip": 0.2, "hidden": 32, "R1": 1.0, "cost_high": 0.5, "cost_low": 0.1,
-    "entropy_coef": 0.0, "max_high": 2,
+    "entropy_coef": 0.0, "max_high": 2, "f_needs_h": True,          # Eq. 10 (alpha = 2) and Eq. 12
     # EEMARL's settings where the paper is silent (trainer.HP / mappo_cmd)
     "activation": "relu", "gae_lambda": 0.95, "ppo_epochs": 10, "n_minibatch": 1, "n_envs": 64,
     "rollout_len": 64, "max_grad_norm": 10.0, "adam_eps": 1e-5, "advantage_norm": True,
@@ -54,11 +54,16 @@ HIGH = tuple(ACTIONS.index(n) for n in HIGH_TYPES)      # H-honeypot: high_envir
 LOW = tuple(ACTIONS.index(n) for n in LOW_TYPES)        # F-honeypot: low_network, lure_credential, lure_file
 
 
-def joint_actions(max_high: int = HP["max_high"]) -> np.ndarray:
-    """Every joint response vector (one class per defended zone) with at most `max_high` high classes, in a fixed
-    order: 1,152 for four zones, six classes and two highs."""
-    rows = [a for a in itertools.product(range(E.N_ACTIONS), repeat=E.N_AGENTS)
-            if sum(x in HIGH for x in a) <= max_high]
+def joint_actions(max_high: int = HP["max_high"], f_needs_h: bool = HP["f_needs_h"]) -> np.ndarray:
+    """Every feasible joint response vector (one class per defended zone), in a fixed order: at most `max_high`
+    high classes (Eq. 10) and, with `f_needs_h`, no low class unless some zone plays a high class (Eq. 12: F-honeypots
+    only when an H-honeypot exists). 897 vectors (1 + 512 + 384); 1,152 without Eq. 12."""
+    rows = []
+    for a in itertools.product(range(E.N_ACTIONS), repeat=E.N_AGENTS):
+        n_high = sum(x in HIGH for x in a)
+        if n_high > max_high or (f_needs_h and n_high == 0 and any(x in LOW for x in a)):
+            continue
+        rows.append(a)
     return np.asarray(rows, np.int64)
 
 
