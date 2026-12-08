@@ -45,3 +45,9 @@ distinct joint vectors in the validation traces, and no request was denied. This
 (entropy 0); nothing was tuned.
 
 **Timing (development PC, CPU, one core per cell):** about 10 min per full-budget cell; 320 cells.
+
+**Pilot of version 2.1 (with Eq. 12; same fold, seed 0, full budget, validation only, test not run, output
+discarded):** the policy learned and did not collapse. Entropy fell from 6.78 (uniform over 897 is 6.80) to 0.02.
+Mean training reward per command rose from −1.54 to −0.43. Validation E1 went from 6.00 at the first check to its
+best at 999,424 steps (selected). There were 5 distinct joint vectors in the validation traces, and no request
+was denied. About 7 min for the cell alone on the development PC.
