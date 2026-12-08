@@ -1,0 +1,42 @@
+{
+ "arm": {
+  "name": "NoHistory_IPPO",
+  "encoder": null,
+  "learner": "IPPO",
+  "fusion": "gmu_no_history",
+  "role": "main",
+  "label": "NoHistory + IPPO"
+ },
+ "fold": "1_pwnkit_sshkey",
+ "seed": 2,
+ "encoder_class": null,
+ "encoder_description": "none (h = 0)",
+ "encoder_parameters": 0,
+ "encoder_sequence_modules": [],
+ "encoder_checkpoint_sha256": null,
+ "learner_class": "parameter-sharing IPPO (local critic: own observation + h)",
+ "critic_input_dim": 161,
+ "critic_parameters": 37699,
+ "actor_class": "GatedActor",
+ "fusion_mode": "gmu_no_history",
+ "actor_parameters": 23622,
+ "actor_input": "local observation (97) + h (64)",
+ "training_budget_env_steps": 2000000,
+ "env_steps_achieved": 1998848,
+ "hp": {
+  "lr": 0.0005,
+  "ppo_epochs": 10,
+  "n_minibatch": 1,
+  "clip": 0.2,
+  "gamma": 0.99,
+  "gae_lambda": 0.95,
+  "entropy_coef": 0.01,
+  "max_grad_norm": 10.0,
+  "huber_delta": 10.0,
+  "n_envs": 64,
+  "rollout_len": 64,
+  "critic_hidden": 128,
+  "head_hidden": 64,
+  "n_evals": 10
+ }
+}
