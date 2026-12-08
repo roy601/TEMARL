@@ -8,13 +8,16 @@ y = r + gamma * max_a' Q[t', a'] with no bootstrap at a terminal state; the rewa
 |T| + 1 at the final tactic, index(t') + 1 for a deeper tactic, 1 to sustain); the session ends at disconnection;
 alpha 1e-4, gamma 0.90, eps0 0.8, eps_min 0.01, rho 0.95.
 
-Adapted (REGISTER.md gives the reasons): Lin's single adaptive honeypot = the permanent honeypot of the zone where
-the attacker was last seen (the declared entry zone before command 0); it chooses one of EEMARL's six response
-classes, every other zone plays `ordinary`. Enterprise ATT&CK tactics in kill-chain order (14) instead of ATT&CK
-for ICS; a command with several tactics takes its deepest one; a START state for the decision before command 0
-(nothing observed yet), learned from like any other state. Disconnection = the deception is exposed. A command no
-response engaged earns 0. Reaching the final tactic gives |T| + 1 without bootstrap but does not end the episode
-(the recorded attacker continues).
+Adapted (REGISTER.md gives the reasons): the state is the tactic of the most recently OBSERVED command (Lin maps
+the packet it has just received; EEMARL must respond before the next command arrives). Lin's single adaptive
+honeypot = the permanent honeypot of the zone where the attacker was last seen (the declared entry zone before
+command 0); it chooses one of EEMARL's six response classes, every other zone plays `ordinary`. Enterprise ATT&CK
+tactics in kill-chain order (14) instead of ATT&CK for ICS; a command with several tactics takes its deepest one; a
+START state for the decision before command 0 (nothing observed yet), learned from like any other state.
+Disconnection = the deception is exposed; its -5 is learned as a terminal update (the paper's text; the printed
+Algorithm 1 breaks before the update). A command no response engaged earns 0. The end of a recorded run is not a
+disconnection. Reaching the final tactic gives |T| + 1 without bootstrap but does not end the episode (the recorded
+attacker continues).
 """
 from __future__ import annotations
 

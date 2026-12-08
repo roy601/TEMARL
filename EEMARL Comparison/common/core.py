@@ -32,6 +32,7 @@ from eemarl import cells, paths                        # noqa: E402  (read-only 
 from eemarl.envs.env import E, EEMARLEnv               # noqa: E402
 from eemarl.marl import evaluate as EV                 # noqa: E402
 from eemarl.marl import trainer                        # noqa: E402
+from eemarl.metrics import compute as MC               # noqa: E402
 from eemarl.metrics import trace as TR                 # noqa: E402
 
 RESULTS = HERE / "results"
@@ -130,9 +131,12 @@ def run_identity(method, ctx: TrainContext, repeats: int) -> str:
 
 
 def _header(method, fold, seed, split, cfg, rules):
+    """EEMARL's trace header fields (cells._header), with the comparator's name and version."""
     return {"dataset": "CAM-LDS", "fold": fold["fold"], "family": fold["family"], "arm": f"adapted_{method.NAME}",
             "learner": method.NAME, "fusion": None, "seed": seed, "split": split, "condition": "dynamic",
-            "encoder_checkpoint_sha256": None, "rules": rules.name, "comparator_version": method.VERSION}
+            "encoder_checkpoint_sha256": None, "k_capacity": cfg.k_capacity, "env_config": cfg.to_dict(),
+            "rules": rules.to_dict(), "device": "cpu", "eemarl_version": cells.VERSION,
+            "comparator_version": method.VERSION}
 
 
 def run_cell(method, fold, seed, out=None, env_steps=ENV_STEPS, repeats=REPEATS, test=True) -> dict:
@@ -153,6 +157,11 @@ def run_cell(method, fold, seed, out=None, env_steps=ENV_STEPS, repeats=REPEATS,
     if (s_v["E1"], s_v["P1"]) != (res["best_validation"]["E1"], res["best_validation"]["P1"]):
         raise RuntimeError(f"{dest}: traced validation does not reproduce the selected policy")
     hashes = {"trace_val_dynamic": TR.save(tr_v, dest / "traces" / "val_dynamic.npz")}
+    saved = TR.load(dest / "traces" / "val_dynamic.npz")          # EEMARL's checks on the saved trace
+    replayed = TR.replay_check(saved, va, ctx.cfg, ctx.rules, MAX_STEPS)
+    e1_trace = float(np.mean([r["engaged"] for r in MC.episode_counts(saved)]))
+    if abs(e1_trace - s_v["E1"]) > 1e-12:
+        raise RuntimeError(f"{dest}: E1 from the saved trace differs from the validation E1")
 
     for name, arr in res["params"].items():
         buf = io.BytesIO()
@@ -160,9 +169,10 @@ def run_cell(method, fold, seed, out=None, env_steps=ENV_STEPS, repeats=REPEATS,
         paths.write_bytes(dest / f"{name}.npy", buf.getvalue())
         hashes[f"{name}_npy"] = paths.sha_bytes(buf.getvalue())
 
-    sealed_sha = None
+    sealed_sha = test_specs_sha = None
     if test:
         te, te_lab = cells.eval_specs(fold, "test", seed, repeats, ctx.cfg)
+        test_specs_sha = paths.fingerprint(te)
         rows_t, tr_t = EV.evaluate(None, te, None, ctx.cfg, MAX_STEPS, ctx.rules, policy=policy, labels=te_lab,
                                    header=_header(method, fold, seed, "test", ctx.cfg, ctx.rules), trace=True)
         blob = json.dumps(paths._clean({"summary": EV.summarise(rows_t), "rows": rows_t, "labels": te_lab}),
@@ -184,6 +194,8 @@ def run_cell(method, fold, seed, out=None, env_steps=ENV_STEPS, repeats=REPEATS,
            "validation_actions": {"action_freq": (np.bincount(act.reshape(-1), minlength=E.N_ACTIONS)
                                                   / max(act.size, 1)).tolist(),
                                   "distinct_joint_actions": len({tuple(a) for a in act})},
+           "val_specs_sha256": paths.fingerprint(va), "test_specs_sha256": test_specs_sha,
+           "val_trace_steps_replayed": int(replayed),
            "hashes": hashes, "sealed_test_sha256": sealed_sha, "wall_seconds": time.time() - t0,
            "software": paths.software()}
     paths.write_json(dest / "result.json", rec)
@@ -233,8 +245,8 @@ def freeze_method(method, approved_on: str) -> dict:
 def require_freeze(method):
     """Production cells run only on frozen comparator code and the frozen EEMARL code."""
     if not FREEZE.exists():
-        raise SystemExit("comparators are not frozen: run `run_comparison.py freeze --approved-on YYYY-MM-DD` "
-                         "(user's decision) first")
+        raise SystemExit(f"adapted {method.NAME} is not frozen: run `run_comparison.py freeze --method <key> "
+                         "--approved-on YYYY-MM-DD` (user's decision) first")
     fz = paths.read_json(FREEZE)
     if fz["eemarl_code_identity"] != eemarl_identity():
         raise SystemExit("EEMARL code differs from the code frozen with the comparators")

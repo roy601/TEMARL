@@ -80,6 +80,9 @@ class CellsAndFreeze(unittest.TestCase):
             self.assertTrue(core.cell_complete(lin, f, 0, out=Path(d), env_steps=self.STEPS, repeats=2))
             self.assertEqual(rec["eemarl_code_identity"], core.eemarl_identity())
             self.assertEqual(rec["env_steps_achieved"], self.STEPS)
+            self.assertGreater(rec["val_trace_steps_replayed"], 0)   # EEMARL's replay_check passed
+            te, _ = core.cells.eval_specs(f, "test", 0, 2, core.cells.config()[0])
+            self.assertEqual(rec["test_specs_sha256"], core.paths.fingerprint(te))
             self.assertFalse(core.cell_complete(lin, f, 0, out=Path(d), env_steps=2 * 4096, repeats=2))
             with patch.object(lin, "VERSION", "other"):
                 self.assertFalse(core.cell_complete(lin, f, 0, out=Path(d), env_steps=self.STEPS, repeats=2))
