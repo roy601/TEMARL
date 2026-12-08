@@ -289,7 +289,7 @@ class RecentErrorFactor(unittest.TestCase):
 
         class OneSpec:
             def __init__(s, sp, tb): s.sp, s.tb = sp, tb
-            def next(s): return s.sp, s.tb
+            def next(s): return s.sp, s.tb, False
         vec = TRN.VecEnv(1, H.cfg(), PRIMARY, OneSpec(self.spec, self.table), 64, self.rf)
         col = self.rf.column(self.table, self.spec.commands, self.spec.horizon)
         seen_train = []
@@ -323,3 +323,106 @@ class RecentErrorFactor(unittest.TestCase):
         bor = self.rf.column(dtab, self.spec.commands, self.spec.horizon)
         self.assertEqual(len(own), len(bor))
         self.assertTrue(((bor >= 0) & (bor <= 1)).all())
+
+
+class BorrowedHistoryTraining(unittest.TestCase):
+    """Borrowed-history training episodes (2026-12-08): another training run's table in a fixed share of the
+    training episodes, so the actor practises low-cap decisions; deterministic; never the episode's own run;
+    no draws for NoHistory; identical history and recent factor to the borrowed-history evaluation."""
+
+    class Pool:
+        def __init__(s, runs):
+            s.k, s.runs = 0, runs
+
+        def next(s):
+            s.k += 1
+            return type("Spec", (), {"run_id": f"r{s.k % s.runs}"})()
+
+    class Bank:
+        def tables(s, specs):
+            return [np.full((3, 64), int(sp.run_id[1:]), np.float32) for sp in specs]
+
+    def _draw(self, share, seed=5, n=2000, runs=7):
+        from eemarl.marl import trainer as TRN
+        src = TRN.EpisodeSource(self.Pool(runs), self.Bank(), 256, share, seed)
+        return src, [src.next() for _ in range(n)]
+
+    def test_share_and_donors_from_other_runs(self):
+        from eemarl.marl import trainer as TRN
+        self.assertEqual(TRN.BORROWED_SHARE, 0.2)
+        src, eps = self._draw(0.2)
+        frac = float(np.mean([b for _, _, b in eps]))
+        self.assertTrue(0.16 < frac < 0.24, frac)
+        for sp, tb, b in eps:
+            self.assertEqual(int(tb[0, 0]) != int(sp.run_id[1:]), b)      # borrowed <=> another run's table
+        self.assertEqual((src.started, src.borrowed), (len(eps), sum(b for _, _, b in eps)))
+
+    def test_deterministic_and_no_draws_without_share(self):
+        _, a = self._draw(0.2)
+        _, b = self._draw(0.2)
+        self.assertEqual([x[2] for x in a], [x[2] for x in b])
+        src, z = self._draw(0.0)
+        self.assertFalse(any(x[2] for x in z))
+        self.assertEqual(src.rng.bit_generator.state, np.random.default_rng(5).bit_generator.state)
+        with self.assertRaises(ValueError):
+            self._draw(1.0)
+
+    def test_single_run_chunk_keeps_own_history(self):
+        _, eps = self._draw(0.5, runs=1)
+        self.assertFalse(any(x[2] for x in eps))
+
+    def test_training_matches_borrowed_evaluation(self):
+        """A borrowed table shorter than the episode: training (VecEnv) and evaluation (h_mode="shuffled") feed
+        the same h row and the same recent-error factor at every decision."""
+        from eemarl.fusion import gmu
+        from eemarl.fusion.reliability import RecentError
+        from eemarl.marl import evaluate as EV
+        from eemarl.marl import trainer as TRN
+        from eemarl.envs.rules import PRIMARY
+        from eemarl.envs.env import decision_history
+        enc = H.smoke_encoder("allpos")[0]
+        actor = gmu.GatedActor(True)
+        actor.configure_reliability(enc)
+        rf = RecentError.from_actor(actor)
+        f = H.fold0()
+        spec = max(H.specs(H.P.runs(f, "val"), H.R.VAL_SEED, 1), key=lambda s: s.horizon)
+        bank = TRN.M.HistoryBank(enc, H.R.data.W, "cpu")
+        dtab = bank.table(H.specs(H.P.runs(f, "train"), 0, 1)[0])[:4]           # shorter than the episode
+        self.assertLess(len(dtab), spec.horizon)
+
+        class OneSpec:
+            def next(s): return spec, dtab, True
+        vec = TRN.VecEnv(1, H.cfg(), PRIMARY, OneSpec(), 64, rf)
+        train_seen = []
+        while True:
+            t = vec.envs[0].t
+            train_seen.append((vec.hcur[0].copy(), float(vec.rcur[0])))
+            np.testing.assert_array_equal(vec.hcur[0], decision_history(dtab, min(t, len(dtab) - 1)))
+            _, d, _ = vec.step(np.zeros((1, 4), np.int64))
+            if d[0]:
+                break
+        eval_seen = []
+        orig = type(actor).forward
+
+        def spy(m, local, h, return_gate=False, recent=None):
+            eval_seen.append((h[0].detach().cpu().numpy().copy(), float(recent[0])))
+            return orig(m, local, h, return_gate=return_gate, recent=recent)
+        type(actor).forward = spy
+        try:
+            EV.evaluate(actor, [spec], [bank.table(spec)], H.cfg(), h_mode="shuffled", donor_tables=[dtab])
+        finally:
+            type(actor).forward = orig
+        ev = eval_seen[::4]                                                 # one call per agent per decision
+        n = min(len(ev), len(train_seen))
+        self.assertGreater(n, len(dtab))
+        for (ht, rt), (he, re_) in zip(train_seen[:n], ev[:n]):
+            np.testing.assert_array_equal(ht, he)
+            self.assertEqual(rt, re_)
+
+    def test_cells_record_the_augmentation(self):
+        with_h = H.tiny_train("allpos_MAPPO")["history_augmentation"]
+        self.assertEqual(with_h["borrowed_share_declared"], 0.2)
+        self.assertGreater(with_h["borrowed_episodes"], 0)
+        self.assertLess(with_h["borrowed_episodes"], with_h["episodes_started"])
+        no_h = H.tiny_train("NoHistory_MAPPO")["history_augmentation"]
+        self.assertEqual((no_h["borrowed_share_declared"], no_h["borrowed_episodes"]), (0.0, 0))

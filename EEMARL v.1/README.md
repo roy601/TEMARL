@@ -50,7 +50,7 @@ RL, reference evaluation, counterfactuals and test reporting retain their existi
 
 ## Verification on 2026-12-08
 
-A fresh copy in an unrelated temporary directory, excluding all result folders and model weights, passed the manifest audit, all 114 tests and the nine-arm CPU smoke run (later on 2026-12-08, after the reliability fallback and run-safety changes: 131 tests, CPU repeat-check PASS with deterministic mode; after the recent-error-aware fallback: 144 tests, CPU repeat-check PASS). Smoke includes small local encoder training, RL training, validation trace replay and an interrupted/resumed RL cell. The bundled steps.jsonl and vocab.json were byte-for-byte equal to the original camlds_real/out files. This is an integration check, not full-budget or GPU validation.
+A fresh copy in an unrelated temporary directory, excluding all result folders and model weights, passed the manifest audit, all 114 tests and the nine-arm CPU smoke run (later on 2026-12-08, after the reliability fallback and run-safety changes: 131 tests, CPU repeat-check PASS with deterministic mode; after the recent-error-aware fallback and borrowed-history training: 149 tests, CPU repeat-check PASS). Smoke includes small local encoder training, RL training, validation trace replay and an interrupted/resumed RL cell. The bundled steps.jsonl and vocab.json were byte-for-byte equal to the original camlds_real/out files. This is an integration check, not full-budget or GPU validation.
 
 ## GPU training on the lab PC
 

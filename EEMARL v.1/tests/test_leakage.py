@@ -104,9 +104,12 @@ class TestFirstCommandTiming(unittest.TestCase):
         spec = self.spec
         table = np.ones((spec.horizon + 1, 64), np.float32)
         class Source:
+            def __init__(self, borrowed):
+                self.borrowed = borrowed
             def next(self):
-                return spec, table
-        v = trainer.VecEnv(1, H.cfg(), PRIMARY, Source(), 64)
+                return spec, table, self.borrowed
+        self.assertFalse(trainer.VecEnv(1, H.cfg(), PRIMARY, Source(True), 64).hcur.any())  # borrowed: also 0
+        v = trainer.VecEnv(1, H.cfg(), PRIMARY, Source(False), 64)
         self.assertFalse(v.hcur.any())
         np.testing.assert_array_equal(decision_history(table, 1), table[1])
         v.step(np.ones((1, E.N_AGENTS), np.int64))

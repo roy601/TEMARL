@@ -11,6 +11,15 @@ validation P1, then the earliest check), learning diagnostics at every update, p
 resumable state saved at every validation check (optimisers, value normaliser, every RNG, the in-flight
 episodes and the replay pool).
 
+Borrowed-history training (declared 2026-12-08 before any production result; BORROWED_SHARE fixed, not tuned):
+for every arm with an encoder, each training episode independently (own RNG, seed 700,000 + cell seed) gets,
+with probability BORROWED_SHARE, the history table of a DIFFERENT training run from the same chunk instead of
+its own. The recent-error factor is computed from that borrowed table against this episode's observed commands,
+exactly as in the borrowed-history evaluation. Reason: the encoder was trained on the training runs, so with own
+history the reliability cap is almost always high in training and the actor would rarely practise the low-cap
+(state-heavy) decisions that the fallback produces at test time. NoHistory is unchanged (no draws). Validation
+checks during training always use own history.
+
 MAPPO critic input: global state + h + agent one-hot (training only; the actor never sees it).
 IPPO critic input: the agent's own local observation + h. The actor (shared by the 4 agents, agent id in the
 local observation) is identical in both learners.
@@ -39,7 +48,8 @@ from .evaluate import evaluate, summarise
 
 M = paths.load_camlds().marl                       # frozen mappo_cmd
 HP = dict(M.HP)                                    # D1.0 values; a cell may only receive a copy
-RESUME_VERSION = 5                                 # 5: recent-error factor carried by VecEnv
+RESUME_VERSION = 6                                 # 6: borrowed-history training episodes
+BORROWED_SHARE = 0.2                               # share of training episodes with another run's history
 
 
 class Interrupted(RuntimeError):
@@ -47,18 +57,37 @@ class Interrupted(RuntimeError):
 
 
 class EpisodeSource:
-    """mappo_cmd.Episodes, picklable: the history bank (which holds the encoder) is re-attached on resume."""
+    """mappo_cmd.Episodes, picklable: the history bank (which holds the encoder) is re-attached on resume.
 
-    def __init__(self, pool, bank, chunk: int = 256):
+    `next()` -> (spec, history table, borrowed). With `borrow_share` > 0 each episode independently receives,
+    with that probability, the table of another episode of the same chunk whose run differs (its own table if
+    the chunk holds no other run). With `borrow_share` = 0 no random number is drawn."""
+
+    def __init__(self, pool, bank, chunk: int = 256, borrow_share: float = 0.0, seed: int = 0):
+        if not 0.0 <= float(borrow_share) < 1.0:
+            raise ValueError("borrow_share must be in [0, 1)")
         self.pool, self.bank, self.chunk = pool, bank, chunk
         self.q = deque()
+        self.borrow_share = float(borrow_share)
+        self.rng = np.random.default_rng(seed)
+        self.started = 0
+        self.borrowed = 0
 
     def next(self):
         if not self.q:
             specs = [self.pool.next() for _ in range(self.chunk)]
-            for sp, tb in zip(specs, self.bank.tables(specs)):
-                self.q.append((sp, tb))
-        return self.q.popleft()
+            tables = list(self.bank.tables(specs))
+            for k, sp in enumerate(specs):
+                tb, borrowed = tables[k], False
+                if self.borrow_share > 0 and self.rng.random() < self.borrow_share:
+                    donors = [j for j, o in enumerate(specs) if o.run_id != sp.run_id]
+                    if donors:
+                        tb, borrowed = tables[donors[int(self.rng.integers(len(donors)))]], True
+                self.q.append((sp, tb, borrowed))
+        sp, tb, borrowed = self.q.popleft()
+        self.started += 1
+        self.borrowed += int(borrowed)
+        return sp, tb, borrowed
 
     def __getstate__(self):
         d = dict(self.__dict__)
@@ -78,6 +107,7 @@ class VecEnv:
         self.rc = [None] * n
         self.rcur = np.ones(n, np.float32)
         self.h = [None] * n
+        self.borrowed = [False] * n
         self.local = np.zeros((n, E.N_AGENTS, E.LOCAL_DIM), np.float32)
         self.glob = np.zeros((n, E.GLOBAL_DIM), np.float32)
         self.hcur = np.zeros((n, M.H_DIM), np.float32)
@@ -85,9 +115,10 @@ class VecEnv:
             self._reset(i)
 
     def _reset(self, i):
-        sp, tb = self.episodes.next()
+        sp, tb, borrowed = self.episodes.next()
         self.envs[i].reset(sp)
         self.h[i] = tb
+        self.borrowed[i] = bool(borrowed)
         self.rc[i] = self.recent_fn.column(tb, sp.commands, sp.horizon) if self.recent_fn is not None else None
         self._obs(i)
 
@@ -95,7 +126,8 @@ class VecEnv:
         e = self.envs[i]
         e.local_obs(out=self.local[i])
         e.global_state(out=self.glob[i])
-        self.hcur[i] = decision_history(self.h[i], e.t)
+        tb = self.h[i]                                 # borrowed tables: last row once exhausted (as in evaluation)
+        self.hcur[i] = decision_history(tb, min(e.t, len(tb) - 1) if self.borrowed[i] else e.t)
         if self.rc[i] is not None:
             self.rcur[i] = self.rc[i][min(e.t, len(self.rc[i]) - 1)]
 
@@ -245,7 +277,8 @@ def train(arm, encoder, cfg, train_runs, val_specs, seed: int, env_steps: int, w
         state = saved["state"]
         _set_rng_state(saved["rng"])
     else:
-        vec = VecEnv(NE, cfg, rules, EpisodeSource(pool, bank), max_steps, recent_fn)
+        vec = VecEnv(NE, cfg, rules, EpisodeSource(pool, bank, borrow_share=BORROWED_SHARE if encoder is not None
+                                                   else 0.0, seed=700_000 + seed), max_steps, recent_fn)
 
     for upd in range(state["upd"] + 1, n_updates + 1):
         buf_l = np.zeros((T, NE, A, E.LOCAL_DIM), np.float32)
@@ -406,4 +439,7 @@ def train(arm, encoder, cfg, train_runs, val_specs, seed: int, env_steps: int, w
                 "critic_final_vs_init_l2": float((final_critic - init_critic).norm()),
                 "gate_selected_vs_init_l2": (float((gate_now - init_gate).norm())
                                              if gate_now is not None else None)},
-            "seconds": state["elapsed"] + time.time() - t0, "hp": hp, "identity_sha256": identity}
+            "seconds": state["elapsed"] + time.time() - t0, "hp": hp, "identity_sha256": identity,
+            "history_augmentation": {"borrowed_share_declared": vec.episodes.borrow_share,
+                                     "episodes_started": int(vec.episodes.started),
+                                     "borrowed_episodes": int(vec.episodes.borrowed)}}

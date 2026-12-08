@@ -177,6 +177,7 @@ def run_cell(arm_name, fold, seed, device="cpu", out=None, env_steps=ENV_STEPS, 
                                                        "validation")} if enc_rec else None,
            "curve": res["curve"], "best_update": res["best_update"], "best_validation": res["best_validation"],
            "parameter_change": res["parameter_change"],
+           "history_augmentation": res["history_augmentation"],
            "validation_actions": {"distinct_joint_actions": len(joint),
                                   "action_freq": (np.bincount(act.reshape(-1), minlength=E.N_ACTIONS)
                                                   / act.size).tolist(),
