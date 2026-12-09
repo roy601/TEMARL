@@ -11,10 +11,10 @@ unaffected (tested).
 |---|---|---|
 | Adapted Lin 2026 (closest: a fixed honeypot adapting its response) | `adapted_lin/` | implemented, tested; not frozen, not run |
 | Adapted DRD-PPO (Li 2025): one centralised PPO over the 897 feasible joint response vectors (Eqs. 10, 12) | `adapted_drdppo/` | implemented, tested; not frozen, not run |
-| Adapted D3O-IIoT | | planned |
+| Adapted D3O-IIoT (Wushishi 2026): single-agent Dueling DQN, five mechanisms with TTLs | `adapted_d3o/` | implemented, tested; not frozen, not run |
 | Adapted ASD-TGXAI | | planned |
 
-## Run (from this folder; CPU is enough for Lin and DRD-PPO)
+## Run (from this folder; CPU is enough for every method)
 
 ```
 python run_comparison.py test
@@ -26,6 +26,7 @@ python run_comparison.py validation --method lin              # validation only
 ```
 
 The same commands with `--method drdppo` (about 10-15 min per cell on one CPU core; 320 cells).
+With `--method d3o`: about 40 min per cell (one gradient step per environment step, as in the paper); 320 cells.
 
 Results: `results/<method>/cells/<fold>/s<seed>/` (result.json, traces, Q tables, sealed_test.json). Test files
 are sealed: nothing here summarises them. The paired comparison with EEMARL's three MAPPO encoder arms (Family 7, 24 contrasts) is run only at the joint
