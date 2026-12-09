@@ -41,3 +41,11 @@ updates, ε, mean TD loss, mean reward) in result.json.
 
 **Timing (development PC, CPU, one core per cell):** about 1.1 ms per environment step, i.e. about 40 min per
 full-budget cell (one gradient step per environment step, as in Algorithm 1); 320 cells.
+
+**Pilot before production (development PC; fold 1_autostart_localaccount, seeds 0-1; full budget; validation
+only, test episodes not run; output discarded):** the agent learned and did not collapse to no-op. Mean training
+reward per step rose from 0.29-0.30 at the first check to 0.33 by the end; ε was at its 0.08 floor from the first
+check. Validation E1 was 7.3 and 7.15 at the first check; the selected checks reached 7.55 (401,408 steps) and 8.15
+(1,200,128 steps). Training decisions used every mechanism, mostly IP shuffle and honeypot. About 1/3 of decisions
+were forced no-ops (last-seen zone undefended). No request was denied. Validation traces used 3 distinct joint
+actions. About 51 min per cell with two cells in parallel.
