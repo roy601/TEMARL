@@ -10,6 +10,10 @@
   python run_comparison.py family7-dry-run                    # Family 7 pipeline on VALIDATION traces
   python run_comparison.py open-test                          # Family 7 on the sealed test: ONCE, after
                                                               # EEMARL's own `run_eemarl.py open-test`
+  python run_comparison.py kuwano-dry-run                     # Kuwano vs EEMARL encoders (protocol 1.3):
+                                                              # validation-only pipeline check
+  python run_comparison.py kuwano-freeze --approved-on YYYY-MM-DD   # user's decision
+  python run_comparison.py kuwano-open-test                   # ONCE, after EEMARL's own open-test
 
 Test outputs are written sealed and are never summarised before `open-test`.
 """
@@ -166,10 +170,33 @@ def stage_open_test(a):
     print("Family 7 test opened ->", F7.open_test(_eemarl_out(a)))
 
 
+def stage_kuwano_dry_run(a):
+    """Protocol 1.3 on validation: alignment, sealed files, thresholds. Never reads a test target or logit."""
+    from prediction_kuwano import kuwano_eemarl as K
+    res = K.dry_run(_eemarl_out(a))
+    print(f"KUWANO DRY RUN (validation): {res['alignment']['conditions']} conditions x {res['alignment']['folds']} "
+          f"folds aligned, {res['sealed_encoder_outputs_checked']} sealed encoder outputs checked "
+          f"-> results/KUWANO_val/REPORT.md")
+
+
+def stage_kuwano_freeze(a):
+    from prediction_kuwano import kuwano_eemarl as K
+    if not a.approved_on:
+        raise SystemExit("kuwano-freeze needs --approved-on YYYY-MM-DD")
+    K.freeze(a.approved_on)
+    print(f"FROZEN Idea 01 protocol {K.PROTOCOL_VERSION} -> {K.FREEZE}")
+
+
+def stage_kuwano_open_test(a):
+    from prediction_kuwano import kuwano_eemarl as K
+    print("Kuwano comparison test opened ->", K.open_test(_eemarl_out(a)))
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("stage", choices=["test", "smoke", "freeze", "run", "status", "validation",
-                                      "family7-dry-run", "open-test"])
+                                      "family7-dry-run", "open-test", "kuwano-dry-run", "kuwano-freeze",
+                                      "kuwano-open-test"])
     ap.add_argument("--method", default="lin")
     ap.add_argument("--workers", type=int, default=max(1, (os.cpu_count() or 2) // 2))
     ap.add_argument("--folds", nargs="+")
@@ -181,7 +208,8 @@ def main():
         ap.error("--workers must be positive")
     {"test": stage_test, "smoke": stage_smoke, "freeze": stage_freeze, "run": stage_run,
      "status": stage_status, "validation": stage_validation, "family7-dry-run": stage_family7_dry_run,
-     "open-test": stage_open_test}[a.stage](a)
+     "open-test": stage_open_test, "kuwano-dry-run": stage_kuwano_dry_run, "kuwano-freeze": stage_kuwano_freeze,
+     "kuwano-open-test": stage_kuwano_open_test}[a.stage](a)
 
 
 if __name__ == "__main__":

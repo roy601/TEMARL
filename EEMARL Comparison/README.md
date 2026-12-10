@@ -12,7 +12,7 @@ unaffected (tested).
 | Adapted Lin 2026 (closest: a fixed honeypot adapting its response) | `adapted_lin/` | frozen 2026-12-09; 320 cells run; test sealed |
 | Adapted DRD-PPO (Li 2025): one centralised PPO over the 897 feasible joint response vectors (Eqs. 10, 12) | `adapted_drdppo/` | frozen 2026-12-09; 320 cells run; test sealed |
 | Adapted D3O-IIoT (Wushishi 2026): single-agent Dueling DQN, five mechanisms with TTLs | `adapted_d3o/` | frozen 2026-12-09; 320 cells run; test sealed |
-| Adapted ASD-TGXAI (Alshehri 2026): TGXAI-Net prediction as the state of tabular Q-learning; PSO + DE swarm over the 1,152 legal configurations | `adapted_asd/` | implemented, tested; not frozen, not run |
+| Adapted ASD-TGXAI (Alshehri 2026): TGXAI-Net prediction as the state of tabular Q-learning; PSO + DE swarm over the 1,152 legal configurations | `adapted_asd/` | frozen 2026-12-10; 320 cells run; test sealed |
 
 ## Run (from this folder; CPU is enough for every method)
 
@@ -48,6 +48,24 @@ python run_comparison.py open-test           # ONCE, after EEMARL's own `run_eem
 `open-test` refuses unless EEMARL's test was opened, all four methods are frozen and every cell (4 x 320
 baseline, 8 x 320 EEMARL) is complete; it records its inputs first and never scores twice. Output:
 `results/FAMILY7/OPENED/REPORT.md` and `RESULTS.json`.
+
+## Prediction: EEMARL encoders vs adapted Kuwano (Idea 01 protocol 1.3)
+
+`prediction_kuwano/`: a separate prediction table, not a response comparison. EEMARL's own encoders (allpos
+Transformer primary; GRU, LSTM) against Kuwano's predictions sealed on 2026-11-03 (never scored). Rules:
+`prediction_kuwano/PROTOCOL_1.3.md` (DRAFT until the user freezes it). Same 1,121 prediction points (every Kuwano
+point is EEMARL's test window of the same run and step; checked), protocol 1.0 thresholds, metrics and Section 7
+statistics (Holm family of five on the 29 variant folds; 3 scenario folds descriptive with ceilings).
+
+Run on the PC that holds EEMARL's results:
+
+```
+python run_comparison.py kuwano-dry-run                      # validation only (rewritable)
+python run_comparison.py kuwano-freeze --approved-on YYYY-MM-DD   # user's decision
+python run_comparison.py kuwano-open-test                    # ONCE, after EEMARL's own `run_eemarl.py open-test`
+```
+
+Output: `results/KUWANO_val/REPORT.md` (dry run); `results/KUWANO/OPENED/REPORT.md` and `RESULTS.json` (opening).
 
 Results: `results/<method>/cells/<fold>/s<seed>/` (result.json, traces, Q tables, sealed_test.json). Test files
 are sealed: nothing here summarises them. The paired comparison with EEMARL's three MAPPO encoder arms (Family 7, 24 contrasts) is run only at the joint
