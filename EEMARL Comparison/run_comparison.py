@@ -7,8 +7,11 @@
   python run_comparison.py run --method lin --workers 16      # production: 32 folds x 10 seeds (resumable)
   python run_comparison.py status --method lin
   python run_comparison.py validation --method lin            # validation-only summary (test stays sealed)
+  python run_comparison.py family7-dry-run                    # Family 7 pipeline on VALIDATION traces
+  python run_comparison.py open-test                          # Family 7 on the sealed test: ONCE, after
+                                                              # EEMARL's own `run_eemarl.py open-test`
 
-Test outputs are written sealed and are never summarised here.
+Test outputs are written sealed and are never summarised before `open-test`.
 """
 from __future__ import annotations
 
@@ -145,19 +148,40 @@ def stage_validation(a):
               f"{np.mean([x[3] for x in sel]):,.0f}")
 
 
+def _eemarl_out(a):
+    import family7 as F7
+    return Path(a.eemarl_out) if a.eemarl_out else F7.EEMARL_OUT
+
+
+def stage_family7_dry_run(a):
+    """Family 7 on validation traces (already known): checks the pipeline; never reads a test file."""
+    import family7 as F7
+    res = F7.dry_run(_eemarl_out(a), folds=_selected(a), seeds=a.seeds)
+    print(f"FAMILY 7 DRY RUN (validation): {len(res['family7'])} contrasts, {res['checks']['traces']} traces "
+          f"replayed -> results/FAMILY7_val/REPORT.md")
+
+
+def stage_open_test(a):
+    import family7 as F7
+    print("Family 7 test opened ->", F7.open_test(_eemarl_out(a)))
+
+
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("stage", choices=["test", "smoke", "freeze", "run", "status", "validation"])
+    ap.add_argument("stage", choices=["test", "smoke", "freeze", "run", "status", "validation",
+                                      "family7-dry-run", "open-test"])
     ap.add_argument("--method", default="lin")
     ap.add_argument("--workers", type=int, default=max(1, (os.cpu_count() or 2) // 2))
     ap.add_argument("--folds", nargs="+")
     ap.add_argument("--seeds", nargs="+", type=int, default=list(range(10)))
     ap.add_argument("--approved-on")
+    ap.add_argument("--eemarl-out", help="EEMARL's results folder (default: EEMARL v.1/results_standalone)")
     a = ap.parse_args()
     if a.workers < 1:
         ap.error("--workers must be positive")
     {"test": stage_test, "smoke": stage_smoke, "freeze": stage_freeze, "run": stage_run,
-     "status": stage_status, "validation": stage_validation}[a.stage](a)
+     "status": stage_status, "validation": stage_validation, "family7-dry-run": stage_family7_dry_run,
+     "open-test": stage_open_test}[a.stage](a)
 
 
 if __name__ == "__main__":

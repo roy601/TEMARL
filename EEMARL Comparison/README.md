@@ -30,6 +30,25 @@ With `--method d3o`: about 40 min per cell (one gradient step per environment st
 With `--method asd`: about 16 min per cell (TGXAI-Net pre-training, then one swarm generation per environment
 step); 320 cells.
 
+## Family 7 (joint test opening)
+
+`family7.py`: EEMARL allpos / lstm / gru MAPPO minus each adapted baseline on E1 and P1 (24 contrasts, one Holm
+family), with EEMARL's own statistics (paired bootstrap CI, Wilcoxon, Holm; 29 primary runs; seeds and repeats
+pooled per run). Descriptive only: the IPPO arms and NoHistory_MAPPO vs each baseline, the unseen-scenario folds,
+depth / exposure / cost, per-seed and per-scenario robustness. Every trace is hash-checked and replayed against
+the episodes recomputed now, and must have the same episodes as EEMARL's allpos_MAPPO cell.
+
+Run on the PC that holds EEMARL's results (`EEMARL v.1/results_standalone`), after EEMARL's run is complete:
+
+```
+python run_comparison.py family7-dry-run     # validation traces only: checks the pipeline (rewritable)
+python run_comparison.py open-test           # ONCE, after EEMARL's own `run_eemarl.py open-test`
+```
+
+`open-test` refuses unless EEMARL's test was opened, all four methods are frozen and every cell (4 x 320
+baseline, 8 x 320 EEMARL) is complete; it records its inputs first and never scores twice. Output:
+`results/FAMILY7/OPENED/REPORT.md` and `RESULTS.json`.
+
 Results: `results/<method>/cells/<fold>/s<seed>/` (result.json, traces, Q tables, sealed_test.json). Test files
 are sealed: nothing here summarises them. The paired comparison with EEMARL's three MAPPO encoder arms (Family 7, 24 contrasts) is run only at the joint
 test opening, after EEMARL's own run on CMR is complete.
