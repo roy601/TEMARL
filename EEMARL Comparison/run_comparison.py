@@ -25,7 +25,8 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
-METHODS = {"lin": "adapted_lin.lin", "drdppo": "adapted_drdppo.drdppo", "d3o": "adapted_d3o.d3o"}
+METHODS = {"lin": "adapted_lin.lin", "drdppo": "adapted_drdppo.drdppo", "d3o": "adapted_d3o.d3o",
+           "asd": "adapted_asd.asd"}
 
 
 def _method(key):
