@@ -1,0 +1,332 @@
+{
+ "method": "adapted_d3o_iiot",
+ "version": "2.0",
+ "fold": "3_ssh_apt",
+ "family": "variant_held_out",
+ "seed": 7,
+ "test_runs": [
+  "3_ssh_apt"
+ ],
+ "hp": {
+  "lr": 0.0001,
+  "batch_size": 64,
+  "replay_capacity": 150000,
+  "target_tau": 0.001,
+  "epsilon_start": 1.0,
+  "epsilon_min": 0.08,
+  "epsilon_decay": 0.995,
+  "grad_clip": 1.0,
+  "tmax_engagement": 25.0,
+  "w_mitigation": 0.7,
+  "w_engagement": 0.2,
+  "w_false_positive": 0.06,
+  "w_cost": 0.04,
+  "action_cost": [
+   0.05,
+   0.03,
+   0.02,
+   0.08,
+   0.001
+  ],
+  "ttl": [
+   25,
+   18,
+   22,
+   "permanent",
+   0
+  ],
+  "action_map": [
+   "low_network",
+   "high_environment",
+   "lure_file",
+   "lure_credential",
+   "ordinary"
+  ],
+  "discount": 0.99,
+  "adam_eps": 1e-05
+ },
+ "env_steps": 2000000,
+ "env_steps_achieved": 1998848,
+ "checks": [
+  200704,
+  401408,
+  598016,
+  798720,
+  999424,
+  1200128,
+  1400832,
+  1597440,
+  1798144,
+  1998848
+ ],
+ "run_identity_sha256": "a245c5f6f68af29cfd19c1bbf8841b24406429555a0bb1601843f1c3cc8e2a94",
+ "eemarl_code_identity": "ca18520fdcc34bb9bb54ddbfad6c9603e6f8f4dab21c6cc86f5bf3c9c47e3fb0",
+ "comparator_code_identity": "ef5fb78b30413ebf82c09b5903ac5b6b55697808793a5a02c1af14d805f0d1d2",
+ "eval_repeats": 20,
+ "val_seed": 100007,
+ "test_seed": 200007,
+ "env_config": {
+  "beta": 0.2,
+  "p_goal": 0.7,
+  "p_stay": 0.8,
+  "k_capacity": 2,
+  "goal_steps": 1,
+  "aggregation": "max",
+  "movement": "recorded",
+  "goals": "d1",
+  "efficacy": 1.0,
+  "reward": "proposal",
+  "depth_bonus": 1.0,
+  "exposure_penalty": 5.0
+ },
+ "rules": {
+  "name": "response_v2",
+  "capacity": "hard",
+  "lure_redirect": true,
+  "dead_end_exposure": 0.4,
+  "chain_bonus": 1.0,
+  "cost_high": 0.5,
+  "cost_low": 0.1,
+  "ordinary_efficacy": 0.05
+ },
+ "curve": [
+  {
+   "env_steps": 200704,
+   "episodes": 10791,
+   "val_E1": 4.4,
+   "val_P1": 0.05,
+   "val_exposed": 0.8,
+   "val_cost": 9.665
+  },
+  {
+   "env_steps": 401408,
+   "episodes": 21534,
+   "val_E1": 3.65,
+   "val_P1": 0.0,
+   "val_exposed": 0.9,
+   "val_cost": 5.66
+  },
+  {
+   "env_steps": 598016,
+   "episodes": 31913,
+   "val_E1": 3.65,
+   "val_P1": 0.0,
+   "val_exposed": 0.95,
+   "val_cost": 9.09
+  },
+  {
+   "env_steps": 798720,
+   "episodes": 42522,
+   "val_E1": 4.75,
+   "val_P1": 0.05,
+   "val_exposed": 0.9,
+   "val_cost": 9.09
+  },
+  {
+   "env_steps": 999424,
+   "episodes": 53113,
+   "val_E1": 4.25,
+   "val_P1": 0.1,
+   "val_exposed": 0.9,
+   "val_cost": 9.164999999999997
+  },
+  {
+   "env_steps": 1200128,
+   "episodes": 63760,
+   "val_E1": 4.85,
+   "val_P1": 0.05,
+   "val_exposed": 0.9,
+   "val_cost": 8.489999999999998
+  },
+  {
+   "env_steps": 1400832,
+   "episodes": 74367,
+   "val_E1": 3.5,
+   "val_P1": 0.0,
+   "val_exposed": 1.0,
+   "val_cost": 9.224999999999998
+  },
+  {
+   "env_steps": 1597440,
+   "episodes": 84836,
+   "val_E1": 5.45,
+   "val_P1": 0.15,
+   "val_exposed": 0.8,
+   "val_cost": 9.690000000000001
+  },
+  {
+   "env_steps": 1798144,
+   "episodes": 95465,
+   "val_E1": 3.45,
+   "val_P1": 0.0,
+   "val_exposed": 0.95,
+   "val_cost": 6.540000000000001
+  },
+  {
+   "env_steps": 1998848,
+   "episodes": 106099,
+   "val_E1": 3.85,
+   "val_P1": 0.0,
+   "val_exposed": 0.9,
+   "val_cost": 5.8999999999999995
+  }
+ ],
+ "best_step": 1597440,
+ "best_validation": {
+  "E1": 5.45,
+  "P1": 0.15,
+  "depth": 4.05,
+  "exposed": 0.8,
+  "cost": 9.690000000000001,
+  "reward": -4.4399999999999995,
+  "episodes": 20
+ },
+ "training_episodes": 106099,
+ "extra": {
+  "env_steps_taken": 1998848,
+  "updates": 1998785,
+  "epsilon_final": 0.08,
+  "denied_requests": 0,
+  "forced_noop_decisions": 212198,
+  "training_decisions": {
+   "honeypot": 116842,
+   "ip_shuffle": 733804,
+   "fake_telemetry": 387803,
+   "isolation": 332921,
+   "no_op": 427478
+  },
+  "check_log_columns": [
+   "env_steps",
+   "episodes",
+   "updates",
+   "epsilon",
+   "mean_td_loss",
+   "mean_reward_so_far"
+  ],
+  "check_log": [
+   [
+    200704,
+    10791,
+    200641,
+    0.08,
+    0.16877321471944848,
+    0.14596344048944332
+   ],
+   [
+    401408,
+    21534,
+    401345,
+    0.08,
+    0.22140870306644242,
+    0.1463889745099941
+   ],
+   [
+    598016,
+    31913,
+    597953,
+    0.08,
+    0.241876767740564,
+    0.14960260722130128
+   ],
+   [
+    798720,
+    42522,
+    798657,
+    0.08,
+    0.25399616616616594,
+    0.151080809945821
+   ],
+   [
+    999424,
+    53113,
+    999361,
+    0.08,
+    0.2726508278074756,
+    0.15233301553663264
+   ],
+   [
+    1200128,
+    63760,
+    1200065,
+    0.08,
+    0.2462581801529565,
+    0.1524712005047551
+   ],
+   [
+    1400832,
+    74367,
+    1400769,
+    0.08,
+    0.3483414170001865,
+    0.1530396347878268
+   ],
+   [
+    1597440,
+    84836,
+    1597377,
+    0.08,
+    0.32648970936016514,
+    0.15283265815230723
+   ],
+   [
+    1798144,
+    95465,
+    1798081,
+    0.08,
+    0.3850140492558035,
+    0.15354911455272013
+   ],
+   [
+    1998848,
+    106099,
+    1998785,
+    0.08,
+    0.40187472171883387,
+    0.15377735299406067
+   ]
+  ]
+ },
+ "validation_actions": {
+  "action_freq": [
+   0.6581508515815085,
+   0.04866180048661801,
+   0.20924574209245742,
+   0.011557177615571776,
+   0.07238442822384428,
+   0.0
+  ],
+  "distinct_joint_actions": 9
+ },
+ "val_specs_sha256": "6f473c63521c59c150d19004331df01c3aea3088f51c8e1b95e17d36124edcd1",
+ "test_specs_sha256": "56272f83ee4fac41e1b4258fde629c766e284db120d7a2a98751a9fe3ea9d8c8",
+ "val_trace_steps_replayed": 411,
+ "hashes": {
+  "trace_val_dynamic": "a674b0937416ffcb82184635760bdce64e6556973e4534230db377553534c773",
+  "q_selected__shared_0_weight_npy": "5369068b303af8aeb58c680ebc95495404439c7f2e1bc1cad6a2a66379f53627",
+  "q_selected__shared_0_bias_npy": "196b19b132f5e3e0464e093d03cf25fa11352f0c0ca1f9042e0cd485fbd9f6f1",
+  "q_selected__shared_2_weight_npy": "a901bde69b9667fbe4bb18ff42cde59c6bebe1a40eaae206e28bbed272c773b4",
+  "q_selected__shared_2_bias_npy": "44d7256cb1046a5695e0d1311ee48cddb7a5ed4462ae05ea0549227daaa55350",
+  "q_selected__value_0_weight_npy": "cae17fc68608f7fed72b9c67a389a75594d062309e5d94d266b67c9b1befee13",
+  "q_selected__value_0_bias_npy": "c2bfacaba6eb4bd995ac981c388765655963ff04881446ffd42181c1bbe08924",
+  "q_selected__value_2_weight_npy": "b37a5317e89f84b27ee61fb93658451b813968dbc32a0b679f6ab4516a4e3958",
+  "q_selected__value_2_bias_npy": "91e7db3d89b2c1d70c44c7d68d0baf74b49c2a154256c27392a9593837dfae6d",
+  "q_selected__advantage_0_weight_npy": "077b566b13fb17c54445fcf07dd91a4e694d69305913c08ab0f1e913571080e6",
+  "q_selected__advantage_0_bias_npy": "c58c857207c1b42a50219e8b63c201f7c3ce3299bdbb48084eea70a943327022",
+  "q_selected__advantage_2_weight_npy": "7b539d3316b6a2f1b74ec1b506078197b6b9dbc43694a84b3cbbb1b0aa7ac1be",
+  "q_selected__advantage_2_bias_npy": "21dfa1864979e96be1f20a7a96cd08c7370b162e4a5f588410ba4fc8f98cfcb2",
+  "q_final_flat_npy": "1ab794819a89b1228f6d28d87dce07152d1a562659409bbc6df2c45450449b82",
+  "trace_test_dynamic": "320b2fda786cb0dafb757cbac142cabf1f63face58a5d230b6e1da86e19341dd"
+ },
+ "sealed_test_sha256": "63800bb4776f4c54bce4d3306ddda45205b65e185d3d434f87ddc14e7c5392d5",
+ "wall_seconds": 4548.840436458588,
+ "software": {
+  "python": "3.12.3",
+  "numpy": "2.5.2",
+  "torch": "2.4.1+cu124",
+  "platform": "Windows-11-10.0.26300-SP0",
+  "machine": "AMD64",
+  "processor": "Intel64 Family 6 Model 183 Stepping 1, GenuineIntel",
+  "cpu_count": 28,
+  "torch_threads": 1
+ }
+}
