@@ -1,8 +1,8 @@
-# Idea 01 protocol 1.3: EEMARL's encoders vs the adapted Kuwano baseline
+# Idea 01 protocol 1.3: EEMARL's encoders vs adapted Kuwano and adapted Yu 2022
 
 **Status: DRAFT, declared 2026-12-10.** No test number of either side of this comparison has been computed.
 Only the user freezes it (`python run_comparison.py kuwano-freeze --approved-on YYYY-MM-DD`). The freeze records the
-SHA-256 of this file, `kuwano_eemarl.py` and `tests/test_kuwano_eemarl.py`. After the freeze, any change needs a new
+SHA-256 of this file, `kuwano_eemarl.py`, `prediction_yu/yu.py` and `tests/test_kuwano_eemarl.py`. After the freeze, any change needs a new
 version.
 
 **Amends:** Idea 01 protocols 1.0 (frozen 2026-11-03), 1.1 and 1.2 (`idea01_kuwano/`). Anything not listed under
@@ -85,6 +85,36 @@ folds.
 - The statistics code is EEMARL's own (`eemarl.comparisons.analysis`, which uses D1.0's `evaluate_d1`). It has the
   same resamples and seed, and Wilcoxon two-sided with zero_method "wilcox".
 
+## 3a. Adapted Yu 2022 (added 2026-12-10, before any Yu cell was run)
+
+**What it is.**
+- Adapted Yu et al. 2022 is the attention seq2seq of *Security and Communication Networks* 2022 (doi
+  10.1155/2022/6012232), rebuilt for this task. Components are in `prediction_yu/REGISTER.md`.
+- It is trained here on CAM-LDS: 3 units (LSTM, GRU, RNN) x 32 folds x seeds 0-9 = 960 cells. It uses EEMARL's
+  training and validation windows and EEMARL's training rule wherever the paper is silent.
+- Its code is frozen by the user (`yu-freeze`) before `yu-run`.
+
+**Its threshold.**
+- The predicted set is the arg-max technique (the paper's decoding) plus every technique at or above a threshold.
+- The threshold is chosen per cell on validation micro-F1 from (0.02, 0.05, 0.1, 0.2, 0.3, 0.5), ties to the
+  smallest. The grid differs from ours because a softmax spreads probability over the 81 labels.
+
+**Sealing.** Test probabilities come from the test inputs only. They are written sealed with their SHA-256, and are
+read only at this protocol's opening.
+
+**Family Y (separate from the Kuwano family).**
+- Three contrasts: EEMARL Transformer, GRU and LSTM, each minus adapted Yu LSTM-seq2seq (the paper's best unit).
+- Per-fold micro-F1 is the mean over 10 seeds on both sides, over the 29 variant folds.
+- Statistics are the same as above, with Holm over the three. Per-scenario means are shown beside each contrast.
+
+**Descriptive only:**
+- Yu GRU and RNN;
+- Yu units vs K-A-val;
+- the other metrics;
+- the scenario-held-out folds.
+
+**Opening.** The opening refuses unless adapted Yu is frozen and all 960 cells are complete and unchanged.
+
 ## 4. What is already known (disclosure)
 
 - **Old encoders.** Protocol 1.2 Stage 1 opened the old encoders' test numbers on 2026-11-10. EEMARL's encoders have
@@ -96,6 +126,8 @@ folds.
 ## 5. Order of work
 
 1. This draft, its code and its tests are committed.
+1a. Adapted Yu: the user freezes it (`yu-freeze --approved-on YYYY-MM-DD`) and runs `yu-run` on any PC, then the
+    results are committed and pulled on the PC holding EEMARL's results.
 2. On the PC holding EEMARL's results, run `python run_comparison.py kuwano-dry-run`. This is validation only. It
    checks:
    - the pinned inputs;

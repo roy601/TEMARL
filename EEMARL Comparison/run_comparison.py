@@ -10,7 +10,10 @@
   python run_comparison.py family7-dry-run                    # Family 7 pipeline on VALIDATION traces
   python run_comparison.py open-test                          # Family 7 on the sealed test: ONCE, after
                                                               # EEMARL's own `run_eemarl.py open-test`
-  python run_comparison.py kuwano-dry-run                     # Kuwano vs EEMARL encoders (protocol 1.3):
+  python run_comparison.py yu-freeze --approved-on YYYY-MM-DD # adapted Yu 2022: user's decision, before yu-run
+  python run_comparison.py yu-run --workers 12                # 3 units x 32 folds x 10 seeds (CPU, resumable)
+  python run_comparison.py yu-status
+  python run_comparison.py kuwano-dry-run                     # Kuwano + Yu vs EEMARL encoders (protocol 1.3):
                                                               # validation-only pipeline check
   python run_comparison.py kuwano-freeze --approved-on YYYY-MM-DD   # user's decision
   python run_comparison.py kuwano-open-test                   # ONCE, after EEMARL's own open-test
@@ -170,6 +173,60 @@ def stage_open_test(a):
     print("Family 7 test opened ->", F7.open_test(_eemarl_out(a)))
 
 
+def _yu_job(unit, fold_id, seed):
+    import torch
+    torch.set_num_threads(1)
+    from common.core import cells
+    from prediction_yu import yu
+    t0 = time.time()
+    yu.run_cell(unit, cells.fold_by_id(fold_id), seed)
+    return time.time() - t0
+
+
+def stage_yu_freeze(a):
+    from prediction_yu import yu
+    if not a.approved_on:
+        raise SystemExit("yu-freeze needs --approved-on YYYY-MM-DD")
+    yu.freeze(a.approved_on)
+    print(f"FROZEN adapted Yu {yu.VERSION} -> {yu.FREEZE}")
+
+
+def _yu_jobs(a):
+    from prediction_yu import yu
+    fs = _selected(a)
+    return [(u, f["fold"], s) for u in yu.UNITS for f in fs for s in a.seeds if not yu.cell_complete(u, f, s)], fs
+
+
+def stage_yu_run(a):
+    from prediction_yu import yu
+    yu.require_freeze()
+    jobs, fs = _yu_jobs(a)
+    print(f"adapted Yu: {len(jobs)} cells to run", flush=True)
+    bad, done = [], 0
+    with ProcessPoolExecutor(max_workers=a.workers, mp_context=get_context("spawn")) as ex:
+        futs = {ex.submit(_yu_job, *j): j for j in jobs}
+        for fu in as_completed(futs):
+            done += 1
+            u, fid, s = futs[fu]
+            try:
+                print(f"  [{done}/{len(jobs)}] {u} {fid} s{s}: {fu.result():.0f} s", flush=True)
+            except Exception as exc:                               # keep going; report at the end
+                bad.append((u, fid, s, repr(exc)[:300]))
+                print(f"  [{done}/{len(jobs)}] {u} {fid} s{s}: FAILED {exc!r}"[:400], flush=True)
+    left, _ = _yu_jobs(a)
+    total = len(yu.UNITS) * len(fs) * len(a.seeds)
+    print(f"adapted Yu: {total - len(left)}/{total} complete, {len(bad)} failures")
+    if left:
+        raise SystemExit("incomplete: rerun the same command (finished cells are kept)")
+
+
+def stage_yu_status(a):
+    from prediction_yu import yu
+    left, fs = _yu_jobs(a)
+    total = len(yu.UNITS) * len(fs) * len(a.seeds)
+    print(f"adapted Yu: {total - len(left)}/{total} complete")
+
+
 def stage_kuwano_dry_run(a):
     """Protocol 1.3 on validation: alignment, sealed files, thresholds. Never reads a test target or logit."""
     from prediction_kuwano import kuwano_eemarl as K
@@ -196,7 +253,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("stage", choices=["test", "smoke", "freeze", "run", "status", "validation",
                                       "family7-dry-run", "open-test", "kuwano-dry-run", "kuwano-freeze",
-                                      "kuwano-open-test"])
+                                      "kuwano-open-test", "yu-freeze", "yu-run", "yu-status"])
     ap.add_argument("--method", default="lin")
     ap.add_argument("--workers", type=int, default=max(1, (os.cpu_count() or 2) // 2))
     ap.add_argument("--folds", nargs="+")
@@ -209,7 +266,8 @@ def main():
     {"test": stage_test, "smoke": stage_smoke, "freeze": stage_freeze, "run": stage_run,
      "status": stage_status, "validation": stage_validation, "family7-dry-run": stage_family7_dry_run,
      "open-test": stage_open_test, "kuwano-dry-run": stage_kuwano_dry_run, "kuwano-freeze": stage_kuwano_freeze,
-     "kuwano-open-test": stage_kuwano_open_test}[a.stage](a)
+     "kuwano-open-test": stage_kuwano_open_test, "yu-freeze": stage_yu_freeze, "yu-run": stage_yu_run,
+     "yu-status": stage_yu_status}[a.stage](a)
 
 
 if __name__ == "__main__":

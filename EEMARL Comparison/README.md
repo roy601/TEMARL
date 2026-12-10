@@ -65,6 +65,16 @@ python run_comparison.py kuwano-freeze --approved-on YYYY-MM-DD   # user's decis
 python run_comparison.py kuwano-open-test                    # ONCE, after EEMARL's own `run_eemarl.py open-test`
 ```
 
+Adapted Yu 2022 (`prediction_yu/`, register inside): attention seq2seq rebuilt for the same task and trained here
+(3 units x 32 folds x 10 seeds = 960 cells, ~1 min each on one CPU core); scored in the same opening as Family Y
+(EEMARL's three encoders minus Yu LSTM-seq2seq, Holm over three). Runs on any PC:
+
+```
+python run_comparison.py yu-freeze --approved-on YYYY-MM-DD   # user's decision, before the run
+python run_comparison.py yu-run --workers 12
+python run_comparison.py yu-status
+```
+
 Output: `results/KUWANO_val/REPORT.md` (dry run); `results/KUWANO/OPENED/REPORT.md` and `RESULTS.json` (opening).
 
 Results: `results/<method>/cells/<fold>/s<seed>/` (result.json, traces, Q tables, sealed_test.json). Test files

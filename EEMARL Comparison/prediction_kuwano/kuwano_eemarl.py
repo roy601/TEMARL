@@ -15,6 +15,9 @@ Analysis: protocol 1.0 Section 7, with EEMARL's implementation of the same stati
 seed 20261103; two-sided Wilcoxon; Holm). Holm family of five on the 29 variant-held-out folds; the 3
 scenario-held-out folds are descriptive with their ceilings.
 
+Adapted Yu 2022 (prediction_yu/yu.py, trained here on CAM-LDS; test probabilities sealed): Family Y, EEMARL's three
+encoders minus adapted Yu LSTM-seq2seq, the same statistics, its own Holm family of three; Yu GRU / RNN descriptive.
+
 `dry_run` checks the pipeline on validation only (alignment, sealed files, thresholds); it never reads a test
 target or a test logit. `open_test` runs ONCE, only after EEMARL's own test was opened, with this protocol frozen.
 """
@@ -54,7 +57,7 @@ PINNED = {
     "EEMARL v.1/camlds_real/out/steps.jsonl": "2d0886115d8082ef9dba5d2d001cd65f241ef5a84e4c0bf16d173e71fa0bff42",
     "EEMARL v.1/Temarl_Test_v1_L1/metrics_cmd.py": "a2aa8aa7bb1e4225981ed9e25c4530c27fc8958528bb2d2b68e7d80dead1ccfa",
 }
-FROZEN_FILES = ("prediction_kuwano/PROTOCOL_1.3.md", "prediction_kuwano/kuwano_eemarl.py",
+FROZEN_FILES = ("prediction_kuwano/PROTOCOL_1.3.md", "prediction_kuwano/kuwano_eemarl.py", "prediction_yu/yu.py",
                 "tests/test_kuwano_eemarl.py")
 
 
@@ -78,6 +81,9 @@ CONDITIONS = (f"K-A-val@{W}", f"K-A-pub@{W}", f"K-B-val@{W}", "K-A-val@None", "K
 PRIMARY_COMPARATOR = f"{S10.PRIMARY_COMPARATOR}@{W}"
 HOLM = (("allpos", f"K-A-val@{W}"), ("allpos", f"K-A-pub@{W}"), ("allpos", f"K-B-val@{W}"),
         ("gru_allpos", f"K-A-val@{W}"), ("lstm_allpos", f"K-A-val@{W}"))
+YU_UNITS = ("LSTM", "GRU", "RNN")                     # adapted Yu 2022 (prediction_yu/yu.py)
+YU_PRIMARY = "yu_LSTM"
+HOLM_YU = tuple((a, YU_PRIMARY) for a in ARCHS)          # Family Y: a separate Holm family of three
 METRICS = ("micro_f1", "exact_set_accuracy", "macro_f1", "precision_at_1", "recall_at_3", "recall_at_5")
 FAMILY = {"variant_held_out": "variant", "scenario_held_out": "scenario"}
 N_VARIANT_FOLDS = S10.EXPECTED["variant_folds"]          # 29
@@ -209,6 +215,45 @@ class EncoderSource:
         return SE.logits(arch, fold["fold"], seed, self._root())
 
 
+class YuSource:
+    """Adapted Yu 2022 cells (trained on any PC, results committed): frozen code, complete cells, sealed test
+    probabilities (read only in open_test)."""
+
+    def __init__(self, out=None, freeze_path=None):
+        from prediction_yu import yu as YUM
+        self.m, self.out, self.freeze_path = YUM, out, freeze_path or YUM.FREEZE
+
+    def require_freeze(self):
+        return self.m.require_freeze(self.freeze_path)
+
+    def record(self, unit, fold, seed):
+        if not self.m.cell_complete(unit, fold, seed, self.out):
+            return None
+        return self.m.record(unit, fold["fold"], seed, self.out)
+
+    def probs(self, unit, fold, seed):
+        """OPEN-TEST ONLY."""
+        return self.m.sealed_probs(unit, fold, seed, self.out)
+
+
+def check_yu(source, folds) -> tuple:
+    """({cell: sealed sha}, {unit: {fold: [threshold per seed]}}, {unit: {fold: [validation micro-F1]}}, missing).
+    Validation records only; no test file is read."""
+    sha, thr, val, missing = {}, {u: {} for u in YU_UNITS}, {u: {} for u in YU_UNITS}, []
+    for u in YU_UNITS:
+        for f in folds:
+            thr[u][f["fold"]], val[u][f["fold"]] = [], []
+            for s in SEEDS:
+                r = source.record(u, f, s)
+                if r is None:
+                    missing.append(f"{u}/{f['fold']}/s{s}")
+                    continue
+                sha[f"{u}/{f['fold']}/s{s}"] = r["sealed_test_sha256"]
+                thr[u][f["fold"]].append(float(r["threshold"]))
+                val[u][f["fold"]].append(float(r["validation"]["micro_f1"]))
+    return sha, thr, val, missing
+
+
 def check_sealed(source, folds) -> dict:
     """All 960 sealed encoder outputs exist, are unchanged and have one logit row per Kuwano point."""
     missing, rec = [], {}
@@ -299,9 +344,9 @@ def test_targets(fold):
     return np.asarray(D.windows(fold["_steps"], fold["test_runs"], D.W)[2], np.float64)
 
 
-def score(folds, thresholds, kuwano, logits_of, targets_of, label_id) -> dict:
+def score(folds, thresholds, kuwano, logits_of, targets_of, label_id, yu_probs_of=None, yu_thresholds=None) -> dict:
     """Per-fold metrics. Encoders: per seed at the validation-selected threshold and at EEMARL's 0.3; Kuwano: one
-    deterministic row per condition."""
+    deterministic row per condition; adapted Yu (if given): per seed at its validation-selected threshold."""
     enc = {a: {} for a in ARCHS}
     enc03 = {a: {} for a in ARCHS}
     kw = {c: {} for c in CONDITIONS}
@@ -326,7 +371,20 @@ def score(folds, thresholds, kuwano, logits_of, targets_of, label_id) -> dict:
                 p = Mx._sigmoid(lg)
                 enc[a][fid].append(metrics_from(p, p, y, thresholds[a][fid][i]))
                 enc03[a][fid].append(metrics_from(p, p, y, EEMARL_THRESHOLD))
-    return {"encoders": enc, "encoders_at_0.3": enc03, "kuwano": kw, "ceilings": ceil, "family_of": fam_of}
+    out = {"encoders": enc, "encoders_at_0.3": enc03, "kuwano": kw, "ceilings": ceil, "family_of": fam_of}
+    if yu_probs_of is not None:
+        from prediction_yu import yu as YUM
+        out["yu"] = {u: {} for u in YU_UNITS}
+        for f in folds:
+            y = targets_of(f)
+            for u in YU_UNITS:
+                out["yu"][u][f["fold"]] = []
+                for i, s in enumerate(SEEDS):
+                    p = np.asarray(yu_probs_of(u, f, s), np.float64)
+                    if p.shape != y.shape:
+                        raise RuntimeError(f"Yu {u}/{f['fold']}/s{s}: probabilities {p.shape} vs targets {y.shape}")
+                    out["yu"][u][f["fold"]].append(YUM.metrics(p, y, yu_thresholds[u][f["fold"]][i]))
+    return out
 
 
 # ------------------------------------------------------------------------------------------------- analysis
@@ -343,6 +401,8 @@ def _values(sc, fam) -> dict:
         v[f"{a}@0.3"] = {m: {f: _mean_over_seeds(sc["encoders_at_0.3"][a][f], m) for f in fids} for m in METRICS}
     for c in CONDITIONS:
         v[c] = {m: {f: round(sc["kuwano"][c][f][m], 12) for f in fids} for m in METRICS}
+    for u in (YU_UNITS if "yu" in sc else ()):
+        v[f"yu_{u}"] = {m: {f: _mean_over_seeds(sc["yu"][u][f], m) for f in fids} for m in METRICS}
     return v
 
 
@@ -361,10 +421,10 @@ DESCRIPTIVE = tuple([("allpos", PRIMARY_COMPARATOR, m) for m in METRICS if m != 
                        ("lstm_allpos", f"K-A-pub@{W}", "micro_f1"), ("lstm_allpos", f"K-B-val@{W}", "micro_f1")])
 
 
-def holm_family(v) -> list:
+def holm_family(v, pairs=HOLM, other="Kuwano") -> list:
     """Protocol 1.0 Section 7 on per-fold micro-F1: mean difference, 95 % bootstrap CI over folds, two-sided
-    Wilcoxon, Holm over the five contrasts; 'outperforms' only if the CI excludes 0 and the Holm p < 0.05."""
-    out = AN.family(v, [(a, b, "micro_f1") for a, b in HOLM])
+    Wilcoxon, Holm within the family; 'outperforms' only if the CI excludes 0 and the Holm p < 0.05."""
+    out = AN.family(v, [(a, b, "micro_f1") for a, b in pairs])
     for c in out:
         d = _diff(v[c["a"]]["micro_f1"], v[c["b"]]["micro_f1"])
         by = collections.defaultdict(list)
@@ -376,7 +436,7 @@ def holm_family(v) -> list:
         c["direction_holds_in_every_scenario"] = bool(sign != 0 and all(np.sign(x["mean_diff"]) == sign
                                                                          for x in c["per_scenario"].values()))
         c["outcome"] = ("no difference shown" if c["verdict"] != "difference shown"
-                        else ("EEMARL encoder outperforms" if c["mean_diff"] > 0 else "Kuwano outperforms"))
+                        else ("EEMARL encoder outperforms" if c["mean_diff"] > 0 else f"{other} outperforms"))
     return out
 
 
@@ -399,8 +459,9 @@ def analyse(sc, require_folds=N_VARIANT_FOLDS) -> dict:
             continue
         vf = _values(sc, fam)
         levels[fam] = {name: {m: float(np.mean(list(by[m].values()))) for m in METRICS} for name, by in vf.items()}
-        for a in ARCHS:
-            per_seed = [np.mean([sc["encoders"][a][f][i]["micro_f1"] for f in fids]) for i in range(len(SEEDS))]
+        seeded = [(a, sc["encoders"][a]) for a in ARCHS] + [(f"yu_{u}", sc["yu"][u]) for u in YU_UNITS if "yu" in sc]
+        for a, by in seeded:
+            per_seed = [np.mean([by[f][i]["micro_f1"] for f in fids]) for i in range(len(SEEDS))]
             levels[fam][a]["micro_f1_seed_range"] = [float(min(per_seed)), float(max(per_seed))]
         inst = sum(sc["ceilings"][f]["label_instances"] for f in fids)
         levels[fam]["_ceilings"] = {k: float(sum(sc["ceilings"][f][k] * sc["ceilings"][f]["label_instances"]
@@ -419,10 +480,23 @@ def analyse(sc, require_folds=N_VARIANT_FOLDS) -> dict:
         row = {a: {"mean": float(np.mean([r["micro_f1"] for r in sc["encoders"][a][f]])),
                    "sd": float(np.std([r["micro_f1"] for r in sc["encoders"][a][f]], ddof=1))} for a in ARCHS}
         row.update({c: sc["kuwano"][c][f]["micro_f1"] for c in CONDITIONS})
+        if "yu" in sc:
+            row.update({f"yu_{u}": {"mean": float(np.mean([r["micro_f1"] for r in sc["yu"][u][f]])),
+                                    "sd": float(np.std([r["micro_f1"] for r in sc["yu"][u][f]], ddof=1))}
+                        for u in YU_UNITS})
         row["ceilings"] = sc["ceilings"][f]
         scen[f] = row
-    return {"holm_family": holm_family(v), "descriptive": desc, "levels": levels, "seed_variance": variance,
-            "scenario_family": scen, "ceilings": sc["ceilings"]}
+    res = {"holm_family": holm_family(v), "descriptive": desc, "levels": levels, "seed_variance": variance,
+           "scenario_family": scen, "ceilings": sc["ceilings"]}
+    if "yu" in sc:
+        res["holm_family_yu"] = holm_family(v, HOLM_YU, "adapted Yu")
+        for a, b, m in [("allpos", YU_PRIMARY, m) for m in METRICS if m != "micro_f1"] + \
+                [(f"yu_{u}", PRIMARY_COMPARATOR, "micro_f1") for u in YU_UNITS]:
+            d = _diff(v[a][m], v[b][m])
+            lv, x = AN.level(d), np.array(list(d.values()))
+            desc.append({"a": a, "b": b, "metric": m, "mean_diff": lv["mean"], "ci95": lv["ci95"], "n_folds": len(d),
+                         "a_better": int((x > 0).sum()), "b_better": int((x < 0).sum()), "ties": int((x == 0).sum())})
+    return res
 
 
 # ------------------------------------------------------------------------------------------------- report
@@ -439,29 +513,38 @@ def _p(x):
 
 
 def _name(x):
+    if x.startswith("yu_"):
+        return f"adapted Yu {x[3:]}-seq2seq"
     base, _, tag = x.partition("@")
     return ARCH_NAME[base] + (f" @{tag}" if tag else "") if base in ARCH_NAME else x
 
 
+def _holm_rows(fam) -> list:
+    L = ["| Contrast (A − B) | Mean diff | 95 % CI | Wilcoxon p | Holm p | Folds A>B / B>A / tie | S1 | S3 | S6 "
+         "| Same sign in every scenario | Outcome |", "|---|---|---|---|---|---|---|---|---|---|---|"]
+    for c in fam:
+        ps = c["per_scenario"]
+        L.append(f"| {_name(c['a'])} − {_name(c['b'])} | {_d(c['mean_diff'])} | [{_d(c['ci95'][0])}, "
+                 f"{_d(c['ci95'][1])}] | {_p(c['p'])} | {_p(c['p_holm'])} | {c['a_better']} / {c['b_better']} / "
+                 f"{c['ties']} | " + " | ".join(_d(ps.get(s, {}).get("mean_diff")) for s in ("1", "3", "6"))
+                 + f" | {'yes' if c['direction_holds_in_every_scenario'] else 'no'} | {c['outcome']} |")
+    return L
+
+
 def render(res, banner) -> str:
-    L = [f"# Idea 01 protocol {PROTOCOL_VERSION}: EEMARL encoders vs adapted Kuwano ({banner})", "",
+    L = [f"# Idea 01 protocol {PROTOCOL_VERSION}: EEMARL encoders vs adapted Kuwano and adapted Yu ({banner})", "",
          "Unit: the fold. 29 variant-held-out folds (18 are S1 variants, not independent; per-scenario means are "
          "shown). Encoders: per-fold micro-F1 = mean over seeds 0-9, each at its validation-selected threshold "
          "(0.1-0.5, ties to the smallest). Kuwano: the sealed 2026-11-03 predictions, deterministic. Statistics: 95 % "
          "bootstrap CI over folds (10,000 resamples, seed 20261103), two-sided Wilcoxon, Holm over five.", "",
-         "## Holm family: micro-F1, variant held out", "",
-         "| Contrast (A − B) | Mean diff | 95 % CI | Wilcoxon p | Holm p | Folds A>B / B>A / tie | S1 | S3 | S6 "
-         "| Same sign in every scenario | Outcome |", "|---|---|---|---|---|---|---|---|---|---|---|"]
-    for c in res["holm_family"]:
-        ps = c["per_scenario"]
-        L.append(f"| {_name(c['a'])} − {c['b']} | {_d(c['mean_diff'])} | [{_d(c['ci95'][0])}, {_d(c['ci95'][1])}] | "
-                 f"{_p(c['p'])} | {_p(c['p_holm'])} | {c['a_better']} / {c['b_better']} / {c['ties']} | "
-                 + " | ".join(_d(ps.get(s, {}).get("mean_diff")) for s in ("1", "3", "6"))
-                 + f" | {'yes' if c['direction_holds_in_every_scenario'] else 'no'} | {c['outcome']} |")
+         "## Holm family: micro-F1, variant held out", ""] + _holm_rows(res["holm_family"])
+    if "holm_family_yu" in res:
+        L += ["", "## Family Y: EEMARL encoders minus adapted Yu LSTM-seq2seq (micro-F1, variant held out; Holm over "
+              "three; Yu per fold = mean over its seeds 0-9)", ""] + _holm_rows(res["holm_family_yu"])
     L += ["", "## Descriptive contrasts (no test)", "",
           "| A − B | Metric | Mean diff | 95 % CI | Folds A>B / B>A / tie |", "|---|---|---|---|---|"]
     for c in res["descriptive"]:
-        L.append(f"| {_name(c['a'])} − {c['b']} | {c['metric']} | {_d(c['mean_diff'])} | "
+        L.append(f"| {_name(c['a'])} − {_name(c['b'])} | {c['metric']} | {_d(c['mean_diff'])} | "
                  f"[{_d(c['ci95'][0])}, {_d(c['ci95'][1])}] | {c['a_better']} / {c['b_better']} / {c['ties']} |")
     for fam, by in res["levels"].items():
         ce = by["_ceilings"]
@@ -483,11 +566,12 @@ def render(res, banner) -> str:
         L.append(f"| {f} | {x['family']} | {_f(x['mean'])} | {_f(x['sd'])} | {_f(x['k_a_val'])} | "
                  f"{x['share_of_seeds_above_k_a_val']:.0%} |")
     if res["scenario_family"]:
+        seeded = list(ARCHS) + [f"yu_{u}" for u in YU_UNITS if f"yu_{u}" in next(iter(res["scenario_family"].values()))]
         L += ["", "## Scenario-held-out folds (descriptive only, n = 3)", "",
-              "| Fold | Transformer | GRU | LSTM | " + " | ".join(CONDITIONS) + " | Unseen-label rate | "
-              "Unsupported share |", "|---" * (6 + len(CONDITIONS)) + "|"]
+              "| Fold | " + " | ".join(_name(a) for a in seeded) + " | " + " | ".join(CONDITIONS)
+              + " | Unseen-label rate | Unsupported share |", "|---" * (3 + len(seeded) + len(CONDITIONS)) + "|"]
         for f, r in res["scenario_family"].items():
-            L.append(f"| {f} | " + " | ".join(f"{_f(r[a]['mean'])} ± {_f(r[a]['sd'])}" for a in ARCHS) + " | "
+            L.append(f"| {f} | " + " | ".join(f"{_f(r[a]['mean'])} ± {_f(r[a]['sd'])}" for a in seeded) + " | "
                      + " | ".join(_f(r[c]) for c in CONDITIONS)
                      + f" | {_f(r['ceilings']['unseen_label_rate'])} | {_f(r['ceilings']['unsupported_label_share'])} |")
     L += ["", "## Thresholds selected on validation", "", "| Encoder | " + " | ".join(str(g) for g in GRID)
@@ -499,7 +583,7 @@ def render(res, banner) -> str:
 
 
 # ------------------------------------------------------------------------------------------------- dry run
-def dry_run(eemarl_out=EEMARL_OUT, out=None, source=None, folds=None) -> dict:
+def dry_run(eemarl_out=EEMARL_OUT, out=None, source=None, folds=None, yu_source=None) -> dict:
     """VALIDATION ONLY: pinned inputs, point alignment, the sealed encoder files (existence and hashes, never
     read), thresholds, and a validation-side pipeline check. No test target and no test logit is read."""
     check_pinned()
@@ -517,7 +601,14 @@ def dry_run(eemarl_out=EEMARL_OUT, out=None, source=None, folds=None) -> dict:
           for a in ARCHS}
     vv.update({c: {"micro_f1": {f: float(kv[c][f]["validation_micro_f1"]) for f in vv["allpos"]["micro_f1"]}}
                for c in {b for _, b in HOLM}})
+    _, _, yu_val, yu_missing = check_yu(yu_source or YuSource(), folds)
+    if not yu_missing:
+        vv.update({f"yu_{u}": {"micro_f1": {f: float(np.mean(x)) for f, x in yu_val[u].items() if fam_of[f] == "variant"}}
+                   for u in YU_UNITS})
     res = {"split": "validation", "alignment": align, "sealed_encoder_outputs_checked": len(sealed),
+           "yu_cells_complete": len(YU_UNITS) * len(folds) * len(SEEDS) - len(yu_missing),
+           "holm_pipeline_check_yu": holm_family(vv, HOLM_YU, "adapted Yu")
+           if not yu_missing and len(vv["allpos"]["micro_f1"]) > 1 else [],
            "thresholds": threshold_summary(thr),
            "validation_micro_f1": {name: float(np.mean(list(x["micro_f1"].values()))) for name, x in vv.items()},
            "holm_pipeline_check": holm_family(vv) if len(vv["allpos"]["micro_f1"]) > 1 else []}
@@ -528,12 +619,13 @@ def dry_run(eemarl_out=EEMARL_OUT, out=None, source=None, folds=None) -> dict:
          "test logit was read.", "",
          f"- Alignment: {align['conditions']} Kuwano conditions x {align['folds']} folds match EEMARL's test windows "
          f"(points per condition: {align['points_per_condition']}).",
-         f"- Sealed encoder outputs present and unchanged: {len(sealed)}.", "",
+         f"- Sealed encoder outputs present and unchanged: {len(sealed)}.",
+         f"- Adapted Yu cells complete: {res['yu_cells_complete']} of {len(YU_UNITS) * len(folds) * len(SEEDS)}.", "",
          "| Model | Validation micro-F1 (variant folds, mean) |", "|---|---|"]
     L += [f"| {_name(k)} | {_f(x)} |" for k, x in res["validation_micro_f1"].items()]
     L += ["", "| Pipeline contrast | Mean diff | 95 % CI | Holm p |", "|---|---|---|---|"]
-    L += [f"| {_name(c['a'])} − {c['b']} | {_d(c['mean_diff'])} | [{_d(c['ci95'][0])}, {_d(c['ci95'][1])}] | "
-          f"{_p(c['p_holm'])} |" for c in res["holm_pipeline_check"]]
+    L += [f"| {_name(c['a'])} − {_name(c['b'])} | {_d(c['mean_diff'])} | [{_d(c['ci95'][0])}, {_d(c['ci95'][1])}] | "
+          f"{_p(c['p_holm'])} |" for c in res["holm_pipeline_check"] + res["holm_pipeline_check_yu"]]
     L += ["", "| Encoder | " + " | ".join(str(g) for g in GRID) + " | At a grid edge |", "|---" * (len(GRID) + 2) + "|"]
     L += [f"| {_name(a)} | " + " | ".join(str(t["counts"][str(g)]) for g in GRID) + f" | {t['at_grid_edge']} of "
           f"{t['cells']} |" for a, t in res["thresholds"].items()]
@@ -569,7 +661,7 @@ def require_freeze(path=FREEZE) -> dict:
 
 # ------------------------------------------------------------------------------------------------- opening
 def open_test(eemarl_out=EEMARL_OUT, out=None, source=None, folds=None, freeze_path=FREEZE,
-              kuwano_loader=kuwano_predictions, targets_of=test_targets) -> Path:
+              kuwano_loader=kuwano_predictions, targets_of=test_targets, yu_source=None) -> Path:
     """Score the sealed test ONCE, after EEMARL's own opening. Every attempt is logged before any work; a retry
     after a crash may only rebuild the report from identical inputs."""
     root = (out or core.RESULTS) / "KUWANO"
@@ -586,11 +678,17 @@ def open_test(eemarl_out=EEMARL_OUT, out=None, source=None, folds=None, freeze_p
     align = check_alignment(folds, kuwano_points())
     sealed = check_sealed(source, folds)
     thr, _, _ = select_thresholds(source, folds)         # validation only, before any test file is read
+    yu_source = yu_source or YuSource()
+    yu_freeze = yu_source.require_freeze()
+    yu_sha, yu_thr, _, yu_missing = check_yu(yu_source, folds)
+    if yu_missing:
+        raise SystemExit(f"refusing: {len(yu_missing)} adapted Yu cells missing or changed, e.g. {yu_missing[:3]}")
 
     def inputs():
         return {"freeze_sha256": paths.sha_file(freeze_path), "protocol_sha256": paths.sha_lf(PROTOCOL),
                 "code_sha256": paths.sha_lf(Path(__file__)), "pinned": check_pinned(),
-                "eemarl_opened_sha256": paths.sha_file(opened), "sealed_encoder_outputs": sealed, "thresholds": thr}
+                "eemarl_opened_sha256": paths.sha_file(opened), "sealed_encoder_outputs": sealed, "thresholds": thr,
+                "yu_freeze": yu_freeze, "yu_sealed_outputs": yu_sha, "yu_thresholds": yu_thr}
 
     sha = paths.fingerprint(inputs())
     first = root / "OPENING_INPUTS.json"
@@ -603,7 +701,7 @@ def open_test(eemarl_out=EEMARL_OUT, out=None, source=None, folds=None, freeze_p
     root.mkdir(parents=True, exist_ok=True)
     with open(root / "OPENING_ATTEMPTS.jsonl", "a", encoding="utf-8") as fh:
         fh.write(json.dumps({"started": time.strftime("%Y-%m-%d %H:%M:%S"), "inputs_sha256": sha}) + "\n")
-    sc = score(folds, thr, kuwano_loader(), source.test_logits, targets_of, labels())
+    sc = score(folds, thr, kuwano_loader(), source.test_logits, targets_of, labels(), yu_source.probs, yu_thr)
     res = analyse(sc)
     res.update({"split": "test", "alignment": align, "thresholds": threshold_summary(thr), "inputs_sha256": sha,
                 "per_fold": sc})

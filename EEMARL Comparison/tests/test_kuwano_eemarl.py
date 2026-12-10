@@ -47,6 +47,26 @@ class FakeSource:
         return self.test(a, f, s)
 
 
+class FakeYu:
+    """Adapted Yu stand-in: validation records and Dirichlet test probabilities; counts test reads."""
+
+    def __init__(self, n_points, frozen=True):
+        self.n_points, self.frozen, self.test_reads = n_points, frozen, 0
+
+    def require_freeze(self):
+        if not self.frozen:
+            raise SystemExit("refusing: adapted Yu is not frozen")
+        return {"fake": True}
+
+    def record(self, u, f, s):
+        return {"sealed_test_sha256": f"yu-{u}-{f['fold']}-{s}", "threshold": 0.1,
+                "validation": {"micro_f1": 0.5 + 0.01 * s}}
+
+    def probs(self, u, f, s):
+        self.test_reads += 1
+        return _rng("yu", u, f["fold"], s).dirichlet(np.ones(NT), size=self.n_points[f["fold"]])
+
+
 def synthetic_kuwano(kpts, seed=0):
     rng, out = np.random.default_rng(seed), {}
     for key, pts in kpts.items():
@@ -136,13 +156,17 @@ class EndToEnd(Fixture):
         K.test_targets = K.kuwano_predictions = lambda *a, **k: (_ for _ in ()).throw(AssertionError("test read"))
         try:
             with tempfile.TemporaryDirectory() as d:
-                res = K.dry_run(out=Path(d), source=src, folds=self.folds)
+                fy = FakeYu(self.n_points)
+                res = K.dry_run(out=Path(d), source=src, folds=self.folds, yu_source=fy)
                 self.assertTrue((Path(d) / "KUWANO_val" / "REPORT.md").exists())
         finally:
             K.test_targets, K.kuwano_predictions = orig
         self.assertEqual(src.test_reads, 0)
         self.assertEqual(res["sealed_encoder_outputs_checked"], 960)
         self.assertEqual(len(res["holm_pipeline_check"]), 5)
+        self.assertEqual(len(res["holm_pipeline_check_yu"]), 3)
+        self.assertEqual(res["yu_cells_complete"], 960)
+        self.assertEqual(fy.test_reads, 0)
 
     def test_opening_guards_and_runs_once(self):
         ys = synthetic_targets(self.n_points)
@@ -151,7 +175,8 @@ class EndToEnd(Fixture):
         with tempfile.TemporaryDirectory() as d:
             d = Path(d)
             eem = d / "eemarl"
-            kw = dict(out=d, eemarl_out=eem, source=src, folds=self.folds,
+            fy = FakeYu(self.n_points, frozen=False)
+            kw = dict(out=d, eemarl_out=eem, source=src, folds=self.folds, yu_source=fy,
                       kuwano_loader=lambda: synthetic_kuwano(self.kpts), targets_of=lambda f: ys[f["fold"]])
             with self.assertRaisesRegex(SystemExit, "not frozen"):
                 K.open_test(freeze_path=d / "missing.json", **kw)
@@ -164,10 +189,18 @@ class EndToEnd(Fixture):
             self.assertEqual(src.test_reads, 0)
             (eem / "OPENED").mkdir(parents=True)
             (eem / "OPENED" / "OPENED.json").write_text("{}", encoding="utf-8")
+            with self.assertRaisesRegex(SystemExit, "Yu is not frozen"):
+                K.open_test(freeze_path=fz, **kw)
+            self.assertEqual(src.test_reads + fy.test_reads, 0)
+            fy.frozen = True
             report = K.open_test(freeze_path=fz, **kw)
             self.assertTrue(report.exists())
             self.assertEqual(src.test_reads, 960)
-            self.assertIn("Holm family", report.read_text(encoding="utf-8"))
+            self.assertEqual(fy.test_reads, 960)
+            text = report.read_text(encoding="utf-8")
+            self.assertIn("Holm family", text)
+            self.assertIn("Family Y", text)
+            self.assertIn("adapted Yu LSTM-seq2seq", text)
             with self.assertRaisesRegex(SystemExit, "already opened"):
                 K.open_test(freeze_path=fz, **kw)
 
