@@ -49,3 +49,34 @@ check. Validation E1 was 7.3 and 7.15 at the first check; the selected checks re
 (1,200,128 steps). Training decisions used every mechanism, mostly IP shuffle and honeypot. About 1/3 of decisions
 were forced no-ops (last-seen zone undefended). No request was denied. Validation traces used 3 distinct joint
 actions. About 51 min per cell with two cells in parallel.
+
+## Version 2.1 (2026-12-12): one correction; version 2.0 kept unchanged
+
+**What was wrong in 2.0 (found in review, confirmed in our code):** where the attacker was last seen in a zone
+with no honeypot (zone 0), D3O can only take no-op (about 1/3 of training decisions). The TD target still took
+the target network's max over all five decisions at that next state (`d3o.py`, `td_update`). Only no-op is ever
+taken in such a state, so the other four Q-values there are never trained and only push the target up. The
+paper's Eq. 14 is a max over the decisions the agent can take; in the paper every decision can always be taken,
+so the paper never meets this case. The restriction is ours (the zone without a honeypot), so the error is ours.
+
+**Size in 2.0 (measured 2026-12-12 on the saved selected networks, seed 0 of all 32 folds, 2 validation
+episodes each; training/validation files only, no test file read):** in 176 of 292 no-honeypot states (60.3 %),
+a decision that cannot be taken had the highest Q-value; the max over all five exceeded Q(no-op) by 0.25 on
+average, against |Q(no-op)| of about 5.3 (about 5 % inflation of the bootstrap at those states). 16 of the 32
+models showed it in more than half of those states.
+
+**The fix (`d3o_v2_1.py`):** each transition also stores the next state's executable decisions (the same
+past-only rule as the decision itself: `available`), and the TD target takes the max over those only (standard
+invalid-action masking). Nothing else changes: network, state, reward, controller, TTLs, action mapping
+(isolation -> `lure_credential` stays the declared proxy; EEMARL has no isolation class), hyper-parameters,
+exploration, selection and the deployment policy are version 2.0's own objects (tested). When every decision is
+executable, 2.1's update equals 2.0's exactly (tested); replay sampling draws are identical (tested).
+
+**Bookkeeping:** new method name `d3o_iiot_v2_1`, results in `results/d3o_iiot_v2_1/`; `run_comparison.py
+--method d3o21`. Version 2.0's frozen code identity and its 320 cells are untouched (tested) and are reported as
+superseded, never deleted. Version 2.1 needs its own freeze (user's decision) before its 320 cells. Family 7
+replaces 2.0 with 2.1 once 2.1 is frozen and complete; until then `family7.py` refuses to open the test with 2.0
+(`SUPERSEDED`, tested). The decision to fix was made from the code and the reviewer's report, before any D3O test
+result exists (2.0's test is sealed).
+
+**Saved per cell (2.1 adds):** `masked_next_states`, the number of transitions whose next state allowed no-op only.

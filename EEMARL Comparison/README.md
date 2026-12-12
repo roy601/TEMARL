@@ -11,7 +11,8 @@ unaffected (tested).
 |---|---|---|
 | Adapted Lin 2026 (closest: a fixed honeypot adapting its response) | `adapted_lin/` | frozen 2026-12-09; 320 cells run; test sealed |
 | Adapted DRD-PPO (Li 2025): one centralised PPO over the 897 feasible joint response vectors (Eqs. 10, 12) | `adapted_drdppo/` | frozen 2026-12-09; 320 cells run; test sealed |
-| Adapted D3O-IIoT (Wushishi 2026): single-agent Dueling DQN, five mechanisms with TTLs | `adapted_d3o/` | frozen 2026-12-09; 320 cells run; test sealed |
+| Adapted D3O-IIoT (Wushishi 2026): single-agent Dueling DQN, five mechanisms with TTLs | `adapted_d3o/` | version 2.0 frozen 2026-12-09; 320 cells run; test sealed; **superseded by 2.1** |
+| Adapted D3O-IIoT 2.1: version 2.0 with the next-state max over executable decisions only (register: "Version 2.1") | `adapted_d3o/d3o_v2_1.py` | built 2026-12-12; not frozen; not run |
 | Adapted ASD-TGXAI (Alshehri 2026): TGXAI-Net prediction as the state of tabular Q-learning; PSO + DE swarm over the 1,152 legal configurations | `adapted_asd/` | frozen 2026-12-10; 320 cells run; test sealed |
 
 ## Run (from this folder; CPU is enough for every method)
@@ -27,6 +28,7 @@ python run_comparison.py validation --method lin              # validation only
 
 The same commands with `--method drdppo` (about 10-15 min per cell on one CPU core; 320 cells).
 With `--method d3o`: about 40 min per cell (one gradient step per environment step, as in the paper); 320 cells.
+With `--method d3o21` (D3O 2.1, replaces 2.0 in Family 7): same cost as `d3o`; freeze it first (user's decision).
 With `--method asd`: about 16 min per cell (TGXAI-Net pre-training, then one swarm generation per environment
 step); 320 cells.
 
