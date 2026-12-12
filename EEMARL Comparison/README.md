@@ -24,6 +24,8 @@ python run_comparison.py freeze --method lin --approved-on YYYY-MM-DD   # user's
 python run_comparison.py run --method lin --workers 16       # 320 cells, ~1 min each; resumable
 python run_comparison.py status --method lin
 python run_comparison.py validation --method lin              # validation only
+python run_comparison.py verify --method lin                  # every recorded file hash of every cell
+python run_comparison.py verify --method yu --require-checkpoints   # Yu, on the training PC (model.pt)
 ```
 
 The same commands with `--method drdppo` (about 10-15 min per cell on one CPU core; 320 cells).

@@ -7,6 +7,8 @@
   python run_comparison.py run --method lin --workers 16      # production: 32 folds x 10 seeds (resumable)
   python run_comparison.py status --method lin
   python run_comparison.py validation --method lin            # validation-only summary (test stays sealed)
+  python run_comparison.py verify --method lin                # every recorded artifact hash of every cell
+  python run_comparison.py verify --method yu [--require-checkpoints]   # adapted Yu (model.pt where present)
   python run_comparison.py family7-dry-run                    # Family 7 pipeline on VALIDATION traces
   python run_comparison.py open-test                          # Family 7 on the sealed test: ONCE, after
                                                               # EEMARL's own `run_eemarl.py open-test`
@@ -155,6 +157,26 @@ def stage_validation(a):
               f"{np.mean([x[3] for x in sel]):,.0f}")
 
 
+def stage_verify(a):
+    """Every file each cell record lists, against its recorded hash (file hashes only; nothing sealed is read)."""
+    import verify_cells as V
+    fs = _selected(a)
+    if a.method == "yu":
+        r = V.check_yu(fs, a.seeds, require_checkpoints=a.require_checkpoints)
+        ck = r["checkpoints"]
+        extra = (f"; model.pt equal {ck['equal']}, absent {ck['absent']}, changed {ck['changed']}"
+                 + ("" if a.require_checkpoints else " (absent allowed: local only)"))
+    else:
+        r = V.check_method(_method(a.method), fs, a.seeds)
+        extra = f"; {r['files_checked']} files hashed"
+    for cell, probs in list(r["bad"].items())[:20]:
+        print(f"  BAD {cell}: {'; '.join(probs)}")
+    ok = r["cells"] - len(r["bad"])
+    print(f"VERIFY {'PASS' if not r['bad'] else 'FAIL'}: adapted {r['method']}: {ok}/{r['cells']} cells intact{extra}")
+    if r["bad"]:
+        raise SystemExit(1)
+
+
 def _eemarl_out(a):
     import family7 as F7
     return Path(a.eemarl_out) if a.eemarl_out else F7.EEMARL_OUT
@@ -252,19 +274,21 @@ def stage_kuwano_open_test(a):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("stage", choices=["test", "smoke", "freeze", "run", "status", "validation",
-                                      "family7-dry-run", "open-test", "kuwano-dry-run", "kuwano-freeze",
+                                      "verify", "family7-dry-run", "open-test", "kuwano-dry-run", "kuwano-freeze",
                                       "kuwano-open-test", "yu-freeze", "yu-run", "yu-status"])
     ap.add_argument("--method", default="lin")
     ap.add_argument("--workers", type=int, default=max(1, (os.cpu_count() or 2) // 2))
     ap.add_argument("--folds", nargs="+")
     ap.add_argument("--seeds", nargs="+", type=int, default=list(range(10)))
     ap.add_argument("--approved-on")
+    ap.add_argument("--require-checkpoints", action="store_true",
+                    help="verify --method yu: a missing model.pt is a failure (use on the training PC)")
     ap.add_argument("--eemarl-out", help="EEMARL's results folder (default: EEMARL v.1/results_standalone)")
     a = ap.parse_args()
     if a.workers < 1:
         ap.error("--workers must be positive")
     {"test": stage_test, "smoke": stage_smoke, "freeze": stage_freeze, "run": stage_run,
-     "status": stage_status, "validation": stage_validation, "family7-dry-run": stage_family7_dry_run,
+     "status": stage_status, "validation": stage_validation, "verify": stage_verify, "family7-dry-run": stage_family7_dry_run,
      "open-test": stage_open_test, "kuwano-dry-run": stage_kuwano_dry_run, "kuwano-freeze": stage_kuwano_freeze,
      "kuwano-open-test": stage_kuwano_open_test, "yu-freeze": stage_yu_freeze, "yu-run": stage_yu_run,
      "yu-status": stage_yu_status}[a.stage](a)
