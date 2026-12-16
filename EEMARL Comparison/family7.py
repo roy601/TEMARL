@@ -38,6 +38,9 @@ CONFIRMATORY = ("allpos_MAPPO", "lstm_MAPPO", "gru_MAPPO")
 DESCRIPTIVE = ("allpos_IPPO", "lstm_IPPO", "gru_IPPO", "NoHistory_IPPO", "NoHistory_MAPPO")
 REFERENCE_ARM = "allpos_MAPPO"                     # the episode list every other cell must match
 METHOD_MODULES = ("adapted_lin.lin", "adapted_drdppo.drdppo", "adapted_d3o.d3o", "adapted_asd.asd")
+# A superseded version may serve the validation dry run until its successor's cells exist, never the test opening:
+# replace it in METHOD_MODULES with its successor (after that successor is frozen and complete) before open-test.
+SUPERSEDED = {"adapted_d3o.d3o": "adapted_d3o.d3o_v2_1"}   # D3O 2.0 -> 2.1 (next-state max fix, 2026-12-12)
 OUTCOMES = ("E1", "P1")
 EXTRA_METRICS = ("response_hit_rate", "episode_hit_rate", "distinct_techniques", "lure_chains",
                  "longest_engagement", "exposure_rate", "response_cost", "normalised_response_cost",
@@ -231,6 +234,9 @@ def _require_ready(eemarl_out, out, ms):
     if not opened.exists():
         raise SystemExit("refusing: EEMARL's own test is not opened yet (run `run_eemarl.py open-test` first, "
                          "once, deliberately)")
+    old = [f"{m.__name__} -> {SUPERSEDED[m.__name__]}" for m in ms if m.__name__ in SUPERSEDED]
+    if old:
+        raise SystemExit(f"refusing: superseded method version(s) in METHOD_MODULES: {old}")
     fs = cells.folds()
     missing = [f"{m.NAME}/{f['fold']}/s{s}" for m in ms for f in fs for s in range(10)
                if not core.cell_complete(m, f, s, out)]

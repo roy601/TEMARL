@@ -35,3 +35,29 @@ chosen most often accumulates value fastest and stays greedy. This is the paper'
 setting is tuned to change it.
 
 **Timing (development PC, CPU):** about 54 s per full-budget cell; 320 cells.
+
+## Why ending training at exposure does not change E1 or P1 (added 2026-12-12, after review; no code change)
+
+Lin's training ends the session at exposure (the paper's disconnection), while EEMARL's evaluation episode runs to
+its end. This difference cannot change E1 or P1, for three reasons checked in EEMARL's environment code
+(`EEMARL v.1/eemarl/envs/env.py`):
+
+1. **No engagement after exposure.** Exposure sets `burned = True` (l. 169), and a command can be engaged only
+   while `not self.burned` (l. 146). So E1 cannot grow after exposure, whatever any defender does.
+2. **The attacker's path no longer depends on the defender.** The next zone comes from a pending lure redirect,
+   else the recorded run or the environment's own random draw (l. 128-134). A redirect is set only by an engaged
+   lure (l. 152-160, 192), and the pending redirect is cleared every step (l. 135). After exposure nothing is
+   engaged, so goal progress (l. 186-188) follows the run alone: P1 cannot change either.
+3. **Lin's own return is the same.** After exposure every command is unengaged, and Lin's reward for an
+   unengaged command is 0 (`lin.py`, `lin_reward`). Stopping at exposure (−5, no bootstrap) or continuing with
+   zeros gives the same return. Continuing would in fact hurt the paper's method: Lin's state is the last
+   command's tactic only, it cannot see that the session is exposed, so the zeros would be learned into the same
+   states it uses before exposure.
+
+**What does differ:** at test time Lin keeps acting after exposure, so its response cost after exposure is
+counted in the descriptive cost measures (as for every method). This is reported, not corrected: EEMARL's
+evaluation is the same for all methods.
+
+**Claim limit (unchanged):** adapted Lin is a single-honeypot method (the paper's design): one zone responds, so a
+successful lure has no partner zone and is always a dead end. Beating it does not by itself show better learning;
+it shows the multi-zone system does better than the paper's single-honeypot design in this environment.
