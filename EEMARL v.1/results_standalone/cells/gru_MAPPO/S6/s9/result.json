@@ -1,0 +1,371 @@
+{
+ "eemarl_version": "2.0-response",
+ "arm": "gru_MAPPO",
+ "learner": "MAPPO",
+ "fusion": "gmu",
+ "fold": "S6",
+ "family": "scenario_held_out",
+ "seed": 9,
+ "test_runs": [
+  "6_macro_binary",
+  "6_macro_cron",
+  "6_plugin",
+  "6_screensharing_binary",
+  "6_screensharing_cron"
+ ],
+ "env_steps": 2000000,
+ "env_steps_achieved": 1998848,
+ "n_updates": 488,
+ "run_identity_sha256": "5591cff4adf3424731ef06c6adcb409cb068e62f2157c6f9f029bd3ae9d787d4",
+ "eval_repeats": 20,
+ "val_seed": 100009,
+ "test_seed": 200009,
+ "env_config": {
+  "beta": 0.2,
+  "p_goal": 0.7,
+  "p_stay": 0.8,
+  "k_capacity": 2,
+  "goal_steps": 1,
+  "aggregation": "max",
+  "movement": "recorded",
+  "goals": "d1",
+  "efficacy": 1.0,
+  "reward": "proposal",
+  "depth_bonus": 1.0,
+  "exposure_penalty": 5.0
+ },
+ "rules": {
+  "name": "response_v2",
+  "capacity": "hard",
+  "lure_redirect": true,
+  "dead_end_exposure": 0.4,
+  "chain_bonus": 1.0,
+  "cost_high": 0.5,
+  "cost_low": 0.1,
+  "ordinary_efficacy": 0.05
+ },
+ "hp": {
+  "lr": 0.0005,
+  "ppo_epochs": 10,
+  "n_minibatch": 1,
+  "clip": 0.2,
+  "gamma": 0.99,
+  "gae_lambda": 0.95,
+  "entropy_coef": 0.01,
+  "max_grad_norm": 10.0,
+  "huber_delta": 10.0,
+  "n_envs": 64,
+  "rollout_len": 64,
+  "critic_hidden": 128,
+  "head_hidden": 64,
+  "n_evals": 10
+ },
+ "device": "cuda",
+ "encoder_record": {
+  "checkpoint": "results_standalone/encoders_trained/variants/gru_allpos/S6/s9/encoder.pt",
+  "checkpoint_sha256": "4ccb75cccd59ebbf3ba267d7c52c8f22169344d662c75a7548dbc6d5165c7240",
+  "source": "trained here under the protocol 1.2 rule",
+  "best_update": 2880,
+  "validation": {
+   "bce": 0.02059986755914252,
+   "micro_f1": 0.8675799086757991,
+   "macro_f1": 0.8618412200044854,
+   "exact_set_accuracy": 0.8589743589743589,
+   "precision_at_1": 0.8846153846153846,
+   "n": 78
+  }
+ },
+ "curve": [
+  {
+   "update": 49,
+   "env_steps": 200704,
+   "train_E1": 2.49,
+   "val_E1": 3.3,
+   "val_P1": 0.0,
+   "val_depth": 6.033333333333333,
+   "val_exposed": 0.23333333333333334,
+   "val_cost": 1.0783333333333334,
+   "val_reward": 4.088333333333334,
+   "val_episodes": 60,
+   "seconds": 33.78604316711426
+  },
+  {
+   "update": 98,
+   "env_steps": 401408,
+   "train_E1": 4.7225,
+   "val_E1": 4.733333333333333,
+   "val_P1": 0.0,
+   "val_depth": 6.883333333333334,
+   "val_exposed": 0.25,
+   "val_cost": 1.843333333333333,
+   "val_reward": 4.989999999999999,
+   "val_episodes": 60,
+   "seconds": 67.46135663986206
+  },
+  {
+   "update": 146,
+   "env_steps": 598016,
+   "train_E1": 6.615,
+   "val_E1": 6.516666666666667,
+   "val_P1": 0.016666666666666666,
+   "val_depth": 7.133333333333334,
+   "val_exposed": 0.2,
+   "val_cost": 2.9616666666666664,
+   "val_reward": 6.155,
+   "val_episodes": 60,
+   "seconds": 101.03969526290894
+  },
+  {
+   "update": 195,
+   "env_steps": 798720,
+   "train_E1": 7.0525,
+   "val_E1": 7.133333333333334,
+   "val_P1": 0.03333333333333333,
+   "val_depth": 7.8,
+   "val_exposed": 0.2,
+   "val_cost": 3.498333333333333,
+   "val_reward": 6.701666666666667,
+   "val_episodes": 60,
+   "seconds": 134.73140692710876
+  },
+  {
+   "update": 244,
+   "env_steps": 999424,
+   "train_E1": 6.98,
+   "val_E1": 6.7,
+   "val_P1": 0.03333333333333333,
+   "val_depth": 6.633333333333334,
+   "val_exposed": 0.13333333333333333,
+   "val_cost": 3.0999999999999996,
+   "val_reward": 6.333333333333333,
+   "val_episodes": 60,
+   "seconds": 168.95325255393982
+  },
+  {
+   "update": 293,
+   "env_steps": 1200128,
+   "train_E1": 6.9325,
+   "val_E1": 6.783333333333333,
+   "val_P1": 0.03333333333333333,
+   "val_depth": 7.266666666666667,
+   "val_exposed": 0.15,
+   "val_cost": 3.1550000000000002,
+   "val_reward": 6.461666666666668,
+   "val_episodes": 60,
+   "seconds": 202.63114094734192
+  },
+  {
+   "update": 342,
+   "env_steps": 1400832,
+   "train_E1": 6.97,
+   "val_E1": 6.583333333333333,
+   "val_P1": 0.03333333333333333,
+   "val_depth": 6.533333333333333,
+   "val_exposed": 0.16666666666666666,
+   "val_cost": 2.979999999999999,
+   "val_reward": 5.970000000000001,
+   "val_episodes": 60,
+   "seconds": 236.3690230846405
+  },
+  {
+   "update": 390,
+   "env_steps": 1597440,
+   "train_E1": 6.7825,
+   "val_E1": 6.633333333333334,
+   "val_P1": 0.03333333333333333,
+   "val_depth": 6.633333333333334,
+   "val_exposed": 0.18333333333333332,
+   "val_cost": 2.926666666666668,
+   "val_reward": 6.09,
+   "val_episodes": 60,
+   "seconds": 269.36774587631226
+  },
+  {
+   "update": 439,
+   "env_steps": 1798144,
+   "train_E1": 6.7125,
+   "val_E1": 6.783333333333333,
+   "val_P1": 0.03333333333333333,
+   "val_depth": 6.7,
+   "val_exposed": 0.18333333333333332,
+   "val_cost": 3.1433333333333335,
+   "val_reward": 6.19,
+   "val_episodes": 60,
+   "seconds": 302.9018621444702
+  },
+  {
+   "update": 488,
+   "env_steps": 1998848,
+   "train_E1": 7.0525,
+   "val_E1": 6.65,
+   "val_P1": 0.03333333333333333,
+   "val_depth": 6.816666666666666,
+   "val_exposed": 0.18333333333333332,
+   "val_cost": 2.931666666666667,
+   "val_reward": 6.235,
+   "val_episodes": 60,
+   "seconds": 336.17966651916504
+  }
+ ],
+ "best_update": 195,
+ "best_validation": {
+  "E1": 7.133333333333334,
+  "P1": 0.03333333333333333,
+  "depth": 7.8,
+  "exposed": 0.2,
+  "cost": 3.498333333333333,
+  "reward": 6.701666666666667,
+  "episodes": 60
+ },
+ "parameter_change": {
+  "actor_final_vs_init_l2": 9.517888069152832,
+  "actor_selected_vs_init_l2": 7.196221351623535,
+  "critic_final_vs_init_l2": 11.077455520629883,
+  "gate_selected_vs_init_l2": 3.1783416271209717
+ },
+ "history_augmentation": {
+  "borrowed_share_declared": 0.2,
+  "episodes_started": 122261,
+  "borrowed_episodes": 24358
+ },
+ "validation_actions": {
+  "distinct_joint_actions": 4,
+  "action_freq": [
+   0.8463172804532578,
+   0.0682247403210576,
+   0.08545797922568461,
+   0.0,
+   0.0,
+   0.0
+  ],
+  "constant_policy": false
+ },
+ "diagnostics_last": {
+  "update": 488,
+  "env_steps": 1998848,
+  "loss_pi": -0.0023232763167470695,
+  "loss_v": 0.3371613800525665,
+  "entropy": 0.19026040732860566,
+  "approx_kl": 0.0002029299212154001,
+  "clip_frac": 0.005474853515625,
+  "grad_norm_actor": 0.02883581668138504,
+  "grad_norm_critic": 0.1571398511528969,
+  "explained_variance": 0.3664013743400574,
+  "action_freq": [
+   0.81964111328125,
+   0.0726318359375,
+   0.093505859375,
+   0.0032958984375,
+   0.01092529296875,
+   0.0
+  ],
+  "action_freq_agent": [
+   [
+    0.4423828125,
+    0.226318359375,
+    0.325927734375,
+    0.001953125,
+    0.00341796875,
+    0.0
+   ],
+   [
+    0.927490234375,
+    0.015380859375,
+    0.048095703125,
+    0.001953125,
+    0.007080078125,
+    0.0
+   ],
+   [
+    0.94384765625,
+    0.02099609375,
+    0.0,
+    0.0068359375,
+    0.0283203125,
+    0.0
+   ],
+   [
+    0.96484375,
+    0.02783203125,
+    0.0,
+    0.00244140625,
+    0.0048828125,
+    0.0
+   ]
+  ],
+  "train_episodes": 236,
+  "train_E1": 6.923728813559322,
+  "train_cost": 3.6999999999999997,
+  "gate_mean": 0.8232257263734937,
+  "gate_mean_agent": [
+   0.797925990074873,
+   0.8252613274380565,
+   0.8402130603790283,
+   0.8295025276020169
+  ],
+  "gate_std_units": 0.23044498030152386
+ },
+ "architecture": {
+  "arm": {
+   "name": "gru_MAPPO",
+   "encoder": "gru_allpos",
+   "learner": "MAPPO",
+   "fusion": "gmu",
+   "role": "main",
+   "label": "GRU + MAPPO"
+  },
+  "fold": "S6",
+  "seed": 9,
+  "encoder_class": "RecurrentPredictor",
+  "encoder_description": "GRU (all-position loss)",
+  "encoder_parameters": 77920,
+  "encoder_sequence_modules": [
+   "ChoGRUCell"
+  ],
+  "encoder_checkpoint_sha256": "4ccb75cccd59ebbf3ba267d7c52c8f22169344d662c75a7548dbc6d5165c7240",
+  "learner_class": "MAPPO (centralised critic: global state + h + agent id)",
+  "critic_input_dim": 196,
+  "critic_parameters": 42249,
+  "actor_class": "GatedActor",
+  "fusion_mode": "gmu",
+  "actor_parameters": 23622,
+  "actor_input": "local observation (97) + h (64)",
+  "training_budget_env_steps": 2000000,
+  "env_steps_achieved": 1998848,
+  "hp": {
+   "lr": 0.0005,
+   "ppo_epochs": 10,
+   "n_minibatch": 1,
+   "clip": 0.2,
+   "gamma": 0.99,
+   "gae_lambda": 0.95,
+   "entropy_coef": 0.01,
+   "max_grad_norm": 10.0,
+   "huber_delta": 10.0,
+   "n_envs": 64,
+   "rollout_len": 64,
+   "critic_hidden": 128,
+   "head_hidden": 64,
+   "n_evals": 10
+  }
+ },
+ "hashes": {
+  "trace_val_dynamic": "cf1fb62ed977875e7790acf73b8d18f1ddb10faca43f665ce0f651856af537e9",
+  "trace_test_dynamic": "feb6deb50e1f1ffba1b9fe6151f5052d1a2933203665761e2d6b3b219cddc781",
+  "actor_pt": "8b210a305f8bd1bff5280cb7803185a759a57e31c04d8c2152dc0d483add6579",
+  "diagnostics": "846f8f40cf385ed8c68f50aeff34992291cca230d236005e7015f100c74491b6"
+ },
+ "sealed_test_sha256": "23e2dc51ca5e829286901b91ddd4d19690247cff5eec247d982c44ac4b446417",
+ "train_seconds": 336.1887562274933,
+ "wall_seconds": 337.4392395019531,
+ "software": {
+  "python": "3.12.3",
+  "numpy": "2.5.2",
+  "torch": "2.4.1+cu124",
+  "platform": "Windows-11-10.0.26300-SP0",
+  "machine": "AMD64",
+  "processor": "Intel64 Family 6 Model 183 Stepping 1, GenuineIntel",
+  "cpu_count": 28,
+  "torch_threads": 1
+ }
+}
