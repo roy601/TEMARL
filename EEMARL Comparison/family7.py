@@ -37,7 +37,7 @@ from eemarl.comparisons import analysis as AN
 CONFIRMATORY = ("allpos_MAPPO", "lstm_MAPPO", "gru_MAPPO")
 DESCRIPTIVE = ("allpos_IPPO", "lstm_IPPO", "gru_IPPO", "NoHistory_IPPO", "NoHistory_MAPPO")
 REFERENCE_ARM = "allpos_MAPPO"                     # the episode list every other cell must match
-METHOD_MODULES = ("adapted_lin.lin", "adapted_drdppo.drdppo", "adapted_d3o.d3o", "adapted_asd.asd")
+METHOD_MODULES = ("adapted_lin.lin", "adapted_drdppo.drdppo", "adapted_d3o.d3o_v2_1", "adapted_asd.asd")
 # A superseded version may serve the validation dry run until its successor's cells exist, never the test opening:
 # replace it in METHOD_MODULES with its successor (after that successor is frozen and complete) before open-test.
 SUPERSEDED = {"adapted_d3o.d3o": "adapted_d3o.d3o_v2_1"}   # D3O 2.0 -> 2.1 (next-state max fix, 2026-12-12)
