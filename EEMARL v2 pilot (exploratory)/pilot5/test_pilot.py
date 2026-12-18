@@ -97,43 +97,81 @@ def test_resume_with_curriculum(tmp=Path(PL.HERE / "results_test_resume")):
 
 
 class _FakeEnv:
-    def __init__(self, zone, horizon=10):
+    """Zone of the current command fixed; arbitrate drops the high response of agent `blocked` (if given)."""
+    def __init__(self, zone, horizon=10, blocked=None):
         self.pending = -1
         self.t = 0
+        self.blocked = blocked
         self.spec = types.SimpleNamespace(positions=[zone] * horizon, horizon=horizon)
+
+    def arbitrate(self, a):
+        a = np.array(a, copy=True)
+        if self.blocked is not None and int(a[self.blocked]) in PT.HIGH:
+            a[self.blocked] = 0
+        return a
 
 
 def test_partner_interventions():
     zone = next(iter(E.ZONE_AGENT))
     z = E.ZONE_AGENT[zone]
+    others = [i for i in range(E.N_AGENTS) if i != z]
+    q, q2 = others[0], others[1]
     env = _FakeEnv(zone)
-    a = np.array([5] * E.N_AGENTS)
-    out = PT.PartnerRemoved()(0, env, a)
-    assert out[z] == 5 and all(out[i] == 0 for i in range(E.N_AGENTS) if i != z)
-    rec = PT.Recorder()
-    rec.begin(0, env)
-    q = next(i for i in range(E.N_AGENTS) if i != z)
+    out = PT.PartnerRemoved()(0, env, np.array([5] * E.N_AGENTS))
+    assert out[z] == 5 and all(out[i] == 0 for i in others)
+    # Meter counts EXECUTED actions: q2's high is dropped by the budget, so only q counts
+    env = _FakeEnv(zone, blocked=q2)
+    m = PT.Meter()
+    m.begin(0, env)
     for t in range(10):
         env.t = t
         act = np.zeros(E.N_AGENTS, np.int64)
         act[z] = 3
+        act[q2] = 2                                   # proposed every tick, never executed
         if t in (2, 5, 7):
-            act[q] = 2
-        rec(0, env, act)
-    s = rec.summary()
-    assert rec.ticks[0] == 3 and abs(s["partner_high_given_lure"] - 0.3) < 1e-12
-    rt = PT.RandomTiming(rec, 11)
-    rt.begin(0, env)
-    placed = 0
-    for t in range(10):
+            act[q] = 5
+        m(0, env, act)
+    s = m.summary()
+    assert m.ticks[0] == 3 and abs(m.rate(0) - 0.3) < 1e-12 and m.favourite(0) == (q, 5), (m.ticks, m.use)
+    assert abs(s["partner_high_given_lure"] - 0.3) < 1e-12
+    # RateMatched: same agent and class, per-tick rate 0.3, independent of the zone action
+    env = _FakeEnv(zone, horizon=20000)
+    rm = PT.Meter(PT.RateMatched(m, 11))
+    rm.begin(0, env)
+    for t in range(20000):
         env.t = t
         act = np.zeros(E.N_AGENTS, np.int64)
         act[z] = 3
-        act[(q + 1) % E.N_AGENTS if (q + 1) % E.N_AGENTS != z else (q + 2) % E.N_AGENTS] = 5
-        o = rt(0, env, act)
-        placed += sum(int(o[i]) in PT.HIGH for i in range(E.N_AGENTS) if i != z)
-        assert all(int(o[i]) not in PT.HIGH or i == q or i == z for i in range(E.N_AGENTS))
-    assert placed == 3
+        act[q2] = 2                                   # the policy's own partner choice is removed
+        o = rm(0, env, act)
+        assert all(int(o[i]) not in PT.HIGH for i in others if i != q) and int(o[q]) in (0, 5)
+    assert abs(rm.rate(0) - 0.3) < 0.02, rm.rate(0)
+    assert rm.favourite(0) == (q, 5)
+
+
+def test_verify_fails_on_missing_cells(tmp=Path(PL.HERE / "results_test_verify")):
+    shutil.rmtree(tmp, ignore_errors=True)
+    tmp.mkdir()
+    assert PL.main(["verify", "--root", str(tmp), "--only-block", "A"]) == 1
+    P, st, n, _ = PL.status_report("A", tmp)
+    assert n.get("missing", 0) == len(P) == 120
+    shutil.rmtree(tmp, ignore_errors=True)
+
+
+def test_stack_lock(tmp=Path(PL.HERE / "results_test_lock")):
+    shutil.rmtree(tmp, ignore_errors=True)
+    PL.lock_stack("cpu", tmp)
+    PL.lock_stack("cpu", tmp)                         # same stack: fine
+    lock = tmp / "RUN_STACK.json"
+    d = json.loads(lock.read_text())
+    d["stack"]["torch"] = "0.0"
+    lock.write_text(json.dumps(d))
+    try:
+        PL.lock_stack("cpu", tmp)
+        raise AssertionError("a different stack was accepted")
+    except SystemExit:
+        pass
+    shutil.rmtree(tmp, ignore_errors=True)
 
 
 def test_repeat_labels():

@@ -111,7 +111,7 @@ Known issues in this archive:
 Next steps:
 
 1. **Done (2026-12-18).** `pilot5/` is the 5-seed pilot code. It fixes paths, experiment identity (settings and hashes, checked before reuse) and repeat IDs. The `lab/` archive above stays as it was run.
-2. Run `pilot5/` on PC 1, on validation only. It trains Transformer+MAPPO under four curriculum conditions (neither, cost only, exposure only, both) and five more arms under `both`, with the same folds, seeds, budget and evaluation draws. It also runs the partner tests: normal, partner removed, and random timing. The decision rules in `pilot5/README.md` are a draft that the user confirms before the run.
+2. Run `pilot5/` on PC 1, on validation only. It trains Transformer+MAPPO under four curriculum conditions (neither, cost only, exposure only, both) and five more arms under `both`, with the same folds, seeds, budget and evaluation draws. It also runs the partner tests on executed actions: normal, partner removed, and rate-matched timing. The decision rules in `pilot5/README.md` are a draft that the user confirms before the run.
 3. Decide on a full v.2 run only after that pilot. The user freezes the protocol before any full run.
 
 ## 8. Coordination audit (added 2026-12-18)
@@ -131,18 +131,18 @@ How it works:
 - **Earlier versions.**
   - Version 1 (commit `5b1639834`) counted pending requests as partners and could count two responses in one zone.
   - Version 2 (commit `ac8ef8019`) still let a luring zone act as a partner, let a zone with a running hold give a lure, and left suppressed lures out of the partner rate.
-  - For 2 streams, K=1, h=1 the share of ticks with a denial went 21.6% (v1), 14.8% (v2), 15.0% (v3).
+  - For 2 streams, K=1, h=1 the share of ticks with any denial went 21.6% (v1), 14.8% (v2), 15.0% (v3). In v3, 14.5% are budget denials (K full) and 0.5% are partner capacity blocks.
 
-Results (mean of the three folds; h = 1 / 2 / 3):
+Results (fold-equal mean: S2, S3 and S6 each weigh 1/3; h = 1 / 2 / 3):
 
-| Streams | K | Ticks with ≥2 zones active | Ticks with ≥2 streams in one zone | Ticks with a denial | Share of new slot requests denied | Lure demands suppressed | Attempted lures with a partner |
-|---|---|---|---|---|---|---|---|
-| 2 | 2 | 35.0% | 24.9% | 0.0% / 0.0% / 0.1% | 0.0% / 0.0% / 0.4% | 21.1% / 46.3% / 57.1% | 100% |
-| 3 | 2 | 57.3% | 47.9% | 1.6% / 2.8% / 3.7% | 1.1% / 7.4% / 15.1% | 37.5% / 59.8% / 67.5% | 100% |
-| 2 | 1 | 35.0% | 24.9% | 15.0% / 19.8% / 21.8% | 14.1% / 44.4% / 59.8% | 21.1% / 42.2% / 47.8% | 97.8% / 99.4% / 99.5% |
-| 3 | 1 | 57.3% | 47.9% | 31.9% / 39.4% / 41.8% | 25.2% / 62.2% / 76.3% | 37.5% / 55.0% / 56.5% | 97.0% / 98.3% / 98.4% |
+| Streams | K | Ticks with ≥2 zones active | Ticks with ≥2 streams in one zone | Ticks with a budget denial (K full) | Ticks with a partner capacity block | Share of new slot requests denied | Lure demands suppressed | Attempted lures with a partner |
+|---|---|---|---|---|---|---|---|---|
+| 2 | 2 | 35.0% | 24.9% | 0.0% / 0.0% / 0.1% | 0.0% / 0.0% / 0.0% | 0.0% / 0.0% / 0.4% | 21.1% / 46.3% / 57.1% | 100% |
+| 3 | 2 | 57.3% | 47.9% | 1.6% / 2.8% / 3.7% | 0.0% / 0.0% / 0.0% | 1.1% / 7.4% / 15.1% | 37.5% / 59.8% / 67.5% | 100% |
+| 2 | 1 | 35.0% | 24.9% | 14.5% / 19.7% / 21.7% | 0.5% / 0.1% / 0.1% | 14.1% / 44.4% / 59.8% | 21.1% / 42.2% / 47.8% | 97.8% / 99.4% / 99.5% |
+| 3 | 1 | 57.3% | 47.9% | 31.0% / 39.0% / 41.5% | 0.8% / 0.4% / 0.3% | 25.2% / 62.2% / 76.3% | 37.5% / 55.0% / 56.5% | 97.0% / 98.3% / 98.4% |
 
-- **Suppressed lures.** With 2 streams and h=1, 310 of 1,426 lure demands (21.7%) are suppressed because another stream in the same zone wants high. The partner rate (97.8%) counts only the remaining, attempted lures. Longer holds suppress more lures, because a holding zone must execute high.
+- **Suppressed lures.** With 2 streams and h=1, 310 of 1,426 lure demands are suppressed because another stream in the same zone wants high. That is 21.7% pooled over the three folds, or 21.1% as the fold-equal mean shown in the table. The partner rate (97.8%) counts only the remaining, attempted lures. Longer holds suppress more lures, because a holding zone must execute high.
 - **Same zone.** With 2 streams, both are in the same zone on 24.9% of active ticks, because S1 runs stay in the DMZ and S3 runs start there. The concurrent simulator must use a stated rule for this case; this audit's rule is one option.
 - **Start order.** It changes the numbers only a little. With 2 streams, K=1 and h=1, all orders give 0.350 / 0.150 (ticks with ≥2 zones / ticks with a denial), against 0.372 / 0.154 with the biased grid.
 - **What this does not show.** It says nothing about model performance. It shows only that K=1 creates competition for the budget. Whether coordination raises E1 or P1 is the question for the heuristic comparison and the MAPPO vs IPPO pilot.

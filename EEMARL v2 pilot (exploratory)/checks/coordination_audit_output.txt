@@ -2,44 +2,44 @@ S2 validation runs: [('1_autostart_localaccount', 'S1'), ('3_ssh_apt', 'S3'), ('
 S3 validation runs: [('1_autostart_localaccount', 'S1'), ('2_cron', 'S2'), ('6_macro_binary', 'S6')]
 S6 validation runs: [('1_autostart_localaccount', 'S1'), ('2_cron', 'S2'), ('3_ssh_apt', 'S3')]
 
-Rates are fold means. Raw counts are summed over the three folds.
+Rates are FOLD-EQUAL means (each of S2, S3, S6 weighs 1/3). Raw counts are POOLED over the three folds; a rate computed from them (e.g. 310 / 1,426) is a pooled rate and can differ slightly.
 
-streams 2 K=1 h=1 | multi_zone 0.350 same_zone 0.249 denial_ticks 0.150 denied_share 0.141 lure_suppressed 0.211 partner_of_attempted 0.978
-   raw: ticks=4570 multi_zone=1595 same_zone=1145 high_requests=3804 high_denied=667 partner_slot_requests=822 partner_denied_budget=0 partner_blocked_capacity=23 lure_requested=1426 lure_suppressed_by_high=310 lure_suppressed_by_hold=0 lure_attempted=1116 partner_granted=1093 denial_ticks=690
+streams 2 K=1 h=1 | multi_zone 0.350 same_zone 0.249 denial_ticks 0.150 budget_denial_ticks 0.145 capacity_block_ticks 0.005 denied_share 0.141 lure_suppressed 0.211 partner_of_attempted 0.978
+   raw: ticks=4570 multi_zone=1595 same_zone=1145 high_requests=3804 high_denied=667 partner_slot_requests=822 partner_denied_budget=0 partner_blocked_capacity=23 lure_requested=1426 lure_suppressed_by_high=310 lure_suppressed_by_hold=0 lure_attempted=1116 partner_granted=1093 denial_ticks=690 budget_denial_ticks=667 capacity_block_ticks=23
 
-streams 2 K=1 h=2 | multi_zone 0.350 same_zone 0.249 denial_ticks 0.198 denied_share 0.444 lure_suppressed 0.422 partner_of_attempted 0.994
-   raw: ticks=4570 multi_zone=1595 same_zone=1145 high_requests=1593 high_denied=905 partner_slot_requests=302 partner_denied_budget=0 partner_blocked_capacity=6 lure_requested=1426 lure_suppressed_by_high=310 lure_suppressed_by_hold=309 lure_attempted=807 partner_granted=801 denial_ticks=910
+streams 2 K=1 h=2 | multi_zone 0.350 same_zone 0.249 denial_ticks 0.198 budget_denial_ticks 0.197 capacity_block_ticks 0.001 denied_share 0.444 lure_suppressed 0.422 partner_of_attempted 0.994
+   raw: ticks=4570 multi_zone=1595 same_zone=1145 high_requests=1593 high_denied=905 partner_slot_requests=302 partner_denied_budget=0 partner_blocked_capacity=6 lure_requested=1426 lure_suppressed_by_high=310 lure_suppressed_by_hold=309 lure_attempted=807 partner_granted=801 denial_ticks=910 budget_denial_ticks=904 capacity_block_ticks=6
 
-streams 2 K=1 h=3 | multi_zone 0.350 same_zone 0.249 denial_ticks 0.218 denied_share 0.598 lure_suppressed 0.478 partner_of_attempted 0.995
-   raw: ticks=4570 multi_zone=1595 same_zone=1145 high_requests=1392 high_denied=1003 partner_slot_requests=198 partner_denied_budget=0 partner_blocked_capacity=4 lure_requested=1426 lure_suppressed_by_high=310 lure_suppressed_by_hold=405 lure_attempted=711 partner_granted=707 denial_ticks=1002
+streams 2 K=1 h=3 | multi_zone 0.350 same_zone 0.249 denial_ticks 0.218 budget_denial_ticks 0.217 capacity_block_ticks 0.001 denied_share 0.598 lure_suppressed 0.478 partner_of_attempted 0.995
+   raw: ticks=4570 multi_zone=1595 same_zone=1145 high_requests=1392 high_denied=1003 partner_slot_requests=198 partner_denied_budget=0 partner_blocked_capacity=4 lure_requested=1426 lure_suppressed_by_high=310 lure_suppressed_by_hold=405 lure_attempted=711 partner_granted=707 denial_ticks=1002 budget_denial_ticks=998 capacity_block_ticks=4
 
-streams 2 K=2 h=1 | multi_zone 0.350 same_zone 0.249 denial_ticks 0.000 denied_share 0.000 lure_suppressed 0.211 partner_of_attempted 1.000
-   raw: ticks=4570 multi_zone=1595 same_zone=1145 high_requests=3804 high_denied=0 partner_slot_requests=822 partner_denied_budget=0 partner_blocked_capacity=0 lure_requested=1426 lure_suppressed_by_high=310 lure_suppressed_by_hold=0 lure_attempted=1116 partner_granted=1116 denial_ticks=0
+streams 2 K=2 h=1 | multi_zone 0.350 same_zone 0.249 denial_ticks 0.000 budget_denial_ticks 0.000 capacity_block_ticks 0.000 denied_share 0.000 lure_suppressed 0.211 partner_of_attempted 1.000
+   raw: ticks=4570 multi_zone=1595 same_zone=1145 high_requests=3804 high_denied=0 partner_slot_requests=822 partner_denied_budget=0 partner_blocked_capacity=0 lure_requested=1426 lure_suppressed_by_high=310 lure_suppressed_by_hold=0 lure_attempted=1116 partner_granted=1116 denial_ticks=0 budget_denial_ticks=0 capacity_block_ticks=0
 
-streams 2 K=2 h=2 | multi_zone 0.350 same_zone 0.249 denial_ticks 0.000 denied_share 0.000 lure_suppressed 0.463 partner_of_attempted 1.000
-   raw: ticks=4570 multi_zone=1595 same_zone=1145 high_requests=883 high_denied=0 partner_slot_requests=292 partner_denied_budget=0 partner_blocked_capacity=0 lure_requested=1426 lure_suppressed_by_high=310 lure_suppressed_by_hold=361 lure_attempted=755 partner_granted=755 denial_ticks=0
+streams 2 K=2 h=2 | multi_zone 0.350 same_zone 0.249 denial_ticks 0.000 budget_denial_ticks 0.000 capacity_block_ticks 0.000 denied_share 0.000 lure_suppressed 0.463 partner_of_attempted 1.000
+   raw: ticks=4570 multi_zone=1595 same_zone=1145 high_requests=883 high_denied=0 partner_slot_requests=292 partner_denied_budget=0 partner_blocked_capacity=0 lure_requested=1426 lure_suppressed_by_high=310 lure_suppressed_by_hold=361 lure_attempted=755 partner_granted=755 denial_ticks=0 budget_denial_ticks=0 capacity_block_ticks=0
 
-streams 2 K=2 h=3 | multi_zone 0.350 same_zone 0.249 denial_ticks 0.001 denied_share 0.004 lure_suppressed 0.571 partner_of_attempted 1.000
-   raw: ticks=4570 multi_zone=1595 same_zone=1145 high_requests=560 high_denied=3 partner_slot_requests=189 partner_denied_budget=0 partner_blocked_capacity=0 lure_requested=1426 lure_suppressed_by_high=310 lure_suppressed_by_hold=533 lure_attempted=583 partner_granted=583 denial_ticks=3
+streams 2 K=2 h=3 | multi_zone 0.350 same_zone 0.249 denial_ticks 0.001 budget_denial_ticks 0.001 capacity_block_ticks 0.000 denied_share 0.004 lure_suppressed 0.571 partner_of_attempted 1.000
+   raw: ticks=4570 multi_zone=1595 same_zone=1145 high_requests=560 high_denied=3 partner_slot_requests=189 partner_denied_budget=0 partner_blocked_capacity=0 lure_requested=1426 lure_suppressed_by_high=310 lure_suppressed_by_hold=533 lure_attempted=583 partner_granted=583 denial_ticks=3 budget_denial_ticks=3 capacity_block_ticks=0
 
-streams 3 K=1 h=1 | multi_zone 0.573 same_zone 0.479 denial_ticks 0.319 denied_share 0.252 lure_suppressed 0.375 partner_of_attempted 0.970
-   raw: ticks=21103 multi_zone=12028 same_zone=10080 high_requests=22663 high_denied=6845 partner_slot_requests=3604 partner_denied_budget=0 partner_blocked_capacity=184 lure_requested=8896 lure_suppressed_by_high=3267 lure_suppressed_by_hold=0 lure_attempted=5629 partner_granted=5445 denial_ticks=6685
+streams 3 K=1 h=1 | multi_zone 0.573 same_zone 0.479 denial_ticks 0.319 budget_denial_ticks 0.310 capacity_block_ticks 0.008 denied_share 0.252 lure_suppressed 0.375 partner_of_attempted 0.970
+   raw: ticks=21103 multi_zone=12028 same_zone=10080 high_requests=22663 high_denied=6845 partner_slot_requests=3604 partner_denied_budget=0 partner_blocked_capacity=184 lure_requested=8896 lure_suppressed_by_high=3267 lure_suppressed_by_hold=0 lure_attempted=5629 partner_granted=5445 denial_ticks=6685 budget_denial_ticks=6501 capacity_block_ticks=184
 
-streams 3 K=1 h=2 | multi_zone 0.573 same_zone 0.479 denial_ticks 0.394 denied_share 0.622 lure_suppressed 0.550 partner_of_attempted 0.983
-   raw: ticks=21103 multi_zone=12028 same_zone=10080 high_requests=11955 high_denied=8691 partner_slot_requests=1129 partner_denied_budget=0 partner_blocked_capacity=86 lure_requested=8896 lure_suppressed_by_high=3267 lure_suppressed_by_hold=1569 lure_attempted=4060 partner_granted=3974 denial_ticks=8272
+streams 3 K=1 h=2 | multi_zone 0.573 same_zone 0.479 denial_ticks 0.394 budget_denial_ticks 0.390 capacity_block_ticks 0.004 denied_share 0.622 lure_suppressed 0.550 partner_of_attempted 0.983
+   raw: ticks=21103 multi_zone=12028 same_zone=10080 high_requests=11955 high_denied=8691 partner_slot_requests=1129 partner_denied_budget=0 partner_blocked_capacity=86 lure_requested=8896 lure_suppressed_by_high=3267 lure_suppressed_by_hold=1569 lure_attempted=4060 partner_granted=3974 denial_ticks=8272 budget_denial_ticks=8186 capacity_block_ticks=86
 
-streams 3 K=1 h=3 | multi_zone 0.573 same_zone 0.479 denial_ticks 0.418 denied_share 0.763 lure_suppressed 0.565 partner_of_attempted 0.984
-   raw: ticks=21103 multi_zone=12028 same_zone=10080 high_requests=10908 high_denied=9328 partner_slot_requests=732 partner_denied_budget=0 partner_blocked_capacity=73 lure_requested=8896 lure_suppressed_by_high=3267 lure_suppressed_by_hold=1797 lure_attempted=3832 partner_granted=3759 denial_ticks=8785
+streams 3 K=1 h=3 | multi_zone 0.573 same_zone 0.479 denial_ticks 0.418 budget_denial_ticks 0.415 capacity_block_ticks 0.003 denied_share 0.763 lure_suppressed 0.565 partner_of_attempted 0.984
+   raw: ticks=21103 multi_zone=12028 same_zone=10080 high_requests=10908 high_denied=9328 partner_slot_requests=732 partner_denied_budget=0 partner_blocked_capacity=73 lure_requested=8896 lure_suppressed_by_high=3267 lure_suppressed_by_hold=1797 lure_attempted=3832 partner_granted=3759 denial_ticks=8785 budget_denial_ticks=8712 capacity_block_ticks=73
 
-streams 3 K=2 h=1 | multi_zone 0.573 same_zone 0.479 denial_ticks 0.016 denied_share 0.011 lure_suppressed 0.375 partner_of_attempted 1.000
-   raw: ticks=21103 multi_zone=12028 same_zone=10080 high_requests=22663 high_denied=344 partner_slot_requests=3604 partner_denied_budget=0 partner_blocked_capacity=0 lure_requested=8896 lure_suppressed_by_high=3267 lure_suppressed_by_hold=0 lure_attempted=5629 partner_granted=5629 denial_ticks=344
+streams 3 K=2 h=1 | multi_zone 0.573 same_zone 0.479 denial_ticks 0.016 budget_denial_ticks 0.016 capacity_block_ticks 0.000 denied_share 0.011 lure_suppressed 0.375 partner_of_attempted 1.000
+   raw: ticks=21103 multi_zone=12028 same_zone=10080 high_requests=22663 high_denied=344 partner_slot_requests=3604 partner_denied_budget=0 partner_blocked_capacity=0 lure_requested=8896 lure_suppressed_by_high=3267 lure_suppressed_by_hold=0 lure_attempted=5629 partner_granted=5629 denial_ticks=344 budget_denial_ticks=344 capacity_block_ticks=0
 
-streams 3 K=2 h=2 | multi_zone 0.573 same_zone 0.479 denial_ticks 0.028 denied_share 0.074 lure_suppressed 0.598 partner_of_attempted 1.000
-   raw: ticks=21103 multi_zone=12028 same_zone=10080 high_requests=5501 high_denied=628 partner_slot_requests=1068 partner_denied_budget=0 partner_blocked_capacity=0 lure_requested=8896 lure_suppressed_by_high=3267 lure_suppressed_by_hold=1960 lure_attempted=3669 partner_granted=3669 denial_ticks=628
+streams 3 K=2 h=2 | multi_zone 0.573 same_zone 0.479 denial_ticks 0.028 budget_denial_ticks 0.028 capacity_block_ticks 0.000 denied_share 0.074 lure_suppressed 0.598 partner_of_attempted 1.000
+   raw: ticks=21103 multi_zone=12028 same_zone=10080 high_requests=5501 high_denied=628 partner_slot_requests=1068 partner_denied_budget=0 partner_blocked_capacity=0 lure_requested=8896 lure_suppressed_by_high=3267 lure_suppressed_by_hold=1960 lure_attempted=3669 partner_granted=3669 denial_ticks=628 budget_denial_ticks=628 capacity_block_ticks=0
 
-streams 3 K=2 h=3 | multi_zone 0.573 same_zone 0.479 denial_ticks 0.037 denied_share 0.151 lure_suppressed 0.675 partner_of_attempted 1.000
-   raw: ticks=21103 multi_zone=12028 same_zone=10080 high_requests=3496 high_denied=825 partner_slot_requests=640 partner_denied_budget=0 partner_blocked_capacity=0 lure_requested=8896 lure_suppressed_by_high=3267 lure_suppressed_by_hold=2690 lure_attempted=2939 partner_granted=2939 denial_ticks=825
+streams 3 K=2 h=3 | multi_zone 0.573 same_zone 0.479 denial_ticks 0.037 budget_denial_ticks 0.037 capacity_block_ticks 0.000 denied_share 0.151 lure_suppressed 0.675 partner_of_attempted 1.000
+   raw: ticks=21103 multi_zone=12028 same_zone=10080 high_requests=3496 high_denied=825 partner_slot_requests=640 partner_denied_budget=0 partner_blocked_capacity=0 lure_requested=8896 lure_suppressed_by_high=3267 lure_suppressed_by_hold=2690 lure_attempted=2939 partner_granted=2939 denial_ticks=825 budget_denial_ticks=825 capacity_block_ticks=0
 
 Start-order check (2 streams, K=1, h=1): all orders vs first run always first
-all orders {'multi_zone': '0.350', 'same_zone': '0.249', 'denial_ticks': '0.150', 'denied_share': '0.141', 'lure_suppressed': '0.211', 'partner_of_attempted': '0.978'}
-biased {'multi_zone': '0.372', 'same_zone': '0.313', 'denial_ticks': '0.154', 'denied_share': '0.136', 'lure_suppressed': '0.237', 'partner_of_attempted': '0.991'}
+all orders {'multi_zone': '0.350', 'same_zone': '0.249', 'denial_ticks': '0.150', 'budget_denial_ticks': '0.145', 'capacity_block_ticks': '0.005', 'denied_share': '0.141', 'lure_suppressed': '0.211', 'partner_of_attempted': '0.978'}
+biased {'multi_zone': '0.372', 'same_zone': '0.313', 'denial_ticks': '0.154', 'budget_denial_ticks': '0.152', 'capacity_block_ticks': '0.002', 'denied_share': '0.136', 'lure_suppressed': '0.237', 'partner_of_attempted': '0.991'}

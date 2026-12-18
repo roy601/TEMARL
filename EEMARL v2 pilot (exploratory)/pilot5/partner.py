@@ -1,17 +1,25 @@
-"""Partner tests for a trained policy (EEMARL v2 pilot, 2026-12-18). Evaluation-time interventions only.
+"""Partner tests for a trained policy (EEMARL v2 pilot, version 2, 2026-12-18). Evaluation-time interventions only.
 
 In today's environment only one zone faces the attacker's command in a tick: the zone of the current command,
 or the partner zone after a successful lure. The three other agents matter only as lure partners, through a
 high response. Their responses also cost.
 
-  Recorder       Changes nothing. It counts how often a non-zone agent gives a high response, both when the zone
-                 agent gives a lure and when it does not (the coordination index), and per episode in how many
-                 ticks a non-zone agent was high, and which agent.
-  PartnerRemoved Every high response of a non-zone agent becomes ordinary.
-  RandomTiming   Same number of partner-high ticks per episode as the Recorder saw for that episode, at random
-                 ticks; all other non-zone high responses become ordinary. It keeps "how much" and breaks "when".
+Everything below counts EXECUTED actions, i.e. after the K budget (env.arbitrate, a pure function of the
+proposed joint action and the tick). The first version counted proposals.
 
-If normal > random timing >= partner removed, the partner's timing matters, not only its presence.
+  Meter(inner)   Wraps an intervention (or none) and measures, per episode, the decision ticks and the
+                 executed partner-high usage: ticks with a non-zone high response, which agent and which
+                 high class. It also measures P(partner high | zone agent lures) and P(partner high | it does not).
+  PartnerRemoved Every high response of a non-zone agent becomes ordinary.
+  RateMatched    Breaks the timing and keeps the amount and kind of partner support.
+                 - Each episode uses the per-tick rate of executed partner-high ticks from the normal run.
+                 - The partner is high at random ticks with that rate, independent of what the zone agent does.
+                 - It uses the agent and high class that the normal run used most in that episode.
+                 - Matching the per-tick rate, not the count, keeps the match when episodes end earlier or later.
+                 - The achieved usage and cost of both conditions are reported, so any remaining mismatch is visible.
+
+Reading: partner removed shows what partner support is worth. Normal vs rate-matched shows what the TIMING is
+worth at about the same usage. If usage or cost still differ, the gap is read as a combined effect.
 """
 import numpy as np
 
@@ -19,55 +27,11 @@ from eemarl.envs.env import E
 
 HIGH = (2, 5)
 LURE = (3, 4)
-PARTNER_ACTION = 2
 
 
 def zone_agent(env):
     z = env.pending if env.pending >= 0 else int(env.spec.positions[env.t])
     return E.ZONE_AGENT.get(z)
-
-
-class Recorder:
-    def __init__(self):
-        self.lure_steps = self.lure_with_partner = 0
-        self.other_steps = self.other_with_partner = 0
-        self.ticks = {}                               # episode -> ticks with a non-zone high response
-        self.agent_ticks = {}                         # episode -> agent-ticks (several non-zone agents high)
-        self.agent_use = {}                           # episode -> per-agent count of non-zone high ticks
-
-    def begin(self, k, env):
-        self.ticks[k] = 0
-        self.agent_ticks[k] = 0
-        self.agent_use[k] = np.zeros(E.N_AGENTS, np.int64)
-
-    def __call__(self, k, env, a):
-        z = zone_agent(env)
-        others = [i for i in range(E.N_AGENTS) if i != z and int(a[i]) in HIGH]
-        if others:
-            self.ticks[k] += 1
-            self.agent_ticks[k] += len(others)
-            for i in others:
-                self.agent_use[k][i] += 1
-        if z is not None and int(a[z]) in LURE:
-            self.lure_steps += 1
-            self.lure_with_partner += bool(others)
-        elif z is not None:
-            self.other_steps += 1
-            self.other_with_partner += bool(others)
-        return a
-
-    def partner_of(self, k):
-        u = self.agent_use.get(k)
-        return int(np.argmax(u)) if u is not None and u.sum() > 0 else None
-
-    def summary(self):
-        f = lambda a, b: (a / b) if b else None
-        return {"lure_steps": self.lure_steps, "partner_high_given_lure": f(self.lure_with_partner, self.lure_steps),
-                "non_lure_steps": self.other_steps,
-                "partner_high_given_no_lure": f(self.other_with_partner, self.other_steps),
-                "partner_high_ticks_per_episode": float(np.mean(list(self.ticks.values()))) if self.ticks else None,
-                "partner_high_agent_ticks_per_episode":
-                    float(np.mean(list(self.agent_ticks.values()))) if self.agent_ticks else None}
 
 
 def _strip_partners(env, a):
@@ -87,23 +51,70 @@ class PartnerRemoved:
         return _strip_partners(env, a)[0]
 
 
-class RandomTiming:
-    def __init__(self, recorder, seed):
-        self.rec = recorder
-        self.seed = int(seed)
-        self.when = {}
+class Meter:
+    def __init__(self, inner=None):
+        self.inner = inner
+        self.steps, self.ticks, self.use = {}, {}, {}
+        self.lure_steps = self.lure_with = self.other_steps = self.other_with = 0
 
     def begin(self, k, env):
-        n = int(self.rec.ticks.get(k, 0))
-        horizon = int(env.spec.horizon)
-        rng = np.random.default_rng([self.seed, int(k)])
-        self.when[k] = set(rng.choice(horizon, size=min(n, horizon), replace=False).tolist()) if n else set()
+        if self.inner is not None:
+            self.inner.begin(k, env)
+        self.steps[k] = self.ticks[k] = 0
+        self.use[k] = {}
+
+    def __call__(self, k, env, a):
+        a2 = self.inner(k, env, a) if self.inner is not None else np.array(a, copy=True)
+        ex = env.arbitrate(a2)                       # what the environment will execute
+        z = zone_agent(env)
+        others = [i for i in range(E.N_AGENTS) if i != z and int(ex[i]) in HIGH]
+        self.steps[k] += 1
+        if others:
+            self.ticks[k] += 1
+            for i in others:
+                key = (i, int(ex[i]))
+                self.use[k][key] = self.use[k].get(key, 0) + 1
+        if z is not None and int(ex[z]) in LURE:
+            self.lure_steps += 1
+            self.lure_with += bool(others)
+        elif z is not None:
+            self.other_steps += 1
+            self.other_with += bool(others)
+        return a2
+
+    def rate(self, k):
+        return self.ticks[k] / self.steps[k] if self.steps.get(k) else 0.0
+
+    def favourite(self, k):
+        u = self.use.get(k) or {}
+        return max(sorted(u), key=lambda key: u[key]) if u else None
+
+    def summary(self):
+        f = lambda a, b: (a / b) if b else None
+        steps, ticks = sum(self.steps.values()), sum(self.ticks.values())
+        return {"decision_ticks": steps, "partner_high_ticks": ticks,
+                "partner_high_rate": f(ticks, steps),
+                "partner_high_ticks_per_episode": float(np.mean(list(self.ticks.values()))) if self.ticks else None,
+                "lure_steps": self.lure_steps, "partner_high_given_lure": f(self.lure_with, self.lure_steps),
+                "non_lure_steps": self.other_steps, "partner_high_given_no_lure": f(self.other_with, self.other_steps)}
+
+
+class RateMatched:
+    def __init__(self, normal_meter, seed):
+        self.ref = normal_meter
+        self.seed = int(seed)
+        self.rng, self.p, self.fav = {}, {}, {}
+
+    def begin(self, k, env):
+        self.rng[k] = np.random.default_rng([self.seed, int(k)])
+        self.p[k] = self.ref.rate(k)
+        self.fav[k] = self.ref.favourite(k)
 
     def __call__(self, k, env, a):
         a, z = _strip_partners(env, a)
-        if env.t in self.when[k]:
-            q = self.rec.partner_of(k)
+        if self.p[k] > 0 and self.rng[k].random() < self.p[k]:
+            q, cls = self.fav[k] if self.fav[k] is not None else (None, 2)
             if q is None or q == z:
                 q = next(i for i in range(E.N_AGENTS) if i != z)
-            a[q] = PARTNER_ACTION
+            a[q] = cls
         return a

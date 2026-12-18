@@ -50,7 +50,8 @@ MAXOFF = 8
 CAPACITY = 1
 KEYS = ["ticks", "multi_zone", "same_zone", "high_requests", "high_denied", "partner_slot_requests",
         "partner_denied_budget", "partner_blocked_capacity", "lure_requested", "lure_suppressed_by_high",
-        "lure_suppressed_by_hold", "lure_attempted", "partner_granted", "denial_ticks"]
+        "lure_suppressed_by_hold", "lure_attempted", "partner_granted", "denial_ticks", "budget_denial_ticks",
+        "capacity_block_ticks"]
 _ENV = None
 
 
@@ -109,7 +110,7 @@ def simulate(traces, off, K, h, capacity=CAPACITY, log=None):
             d["high"] |= need_high; d["lure"] |= need_lure; d["n"] += 1
         c["multi_zone"] += len(demand) >= 2
         c["same_zone"] += any(d["n"] >= 2 for d in demand.values())
-        denied_now = 0
+        denied_now = budget_now = capacity_now = 0
         # R2 + R3: holds, then new direct-high requests
         held_start = set(held)
         executing_high = set(held)
@@ -122,7 +123,7 @@ def simulate(traces, off, K, h, capacity=CAPACITY, log=None):
             if len(held) < K:
                 held[z] = t + h - 1; executing_high.add(z)
             else:
-                c["high_denied"] += 1; denied_now += 1
+                c["high_denied"] += 1; denied_now += 1; budget_now += 1
         lure_zones = []
         for z, d in demand.items():
             if not d["lure"]:
@@ -154,13 +155,15 @@ def simulate(traces, off, K, h, capacity=CAPACITY, log=None):
                 c["partner_granted"] += 1
                 if log is not None: log.append(("new_partner", t, z, q))
             elif partners:
-                c["partner_blocked_capacity"] += 1; denied_now += 1
+                c["partner_blocked_capacity"] += 1; denied_now += 1; capacity_now += 1
                 if log is not None: log.append(("blocked", t, z, None))
             else:
-                c["partner_denied_budget"] += 1; denied_now += 1
+                c["partner_denied_budget"] += 1; denied_now += 1; budget_now += 1
                 if log is not None: log.append(("denied", t, z, None))
         assert len(held) <= K, "K invariant broken"
         c["denial_ticks"] += denied_now > 0
+        c["budget_denial_ticks"] += budget_now > 0
+        c["capacity_block_ticks"] += capacity_now > 0
     return c
 
 
@@ -179,7 +182,8 @@ def rates(t):
     den = t["high_denied"] + t["partner_denied_budget"] + t["partner_blocked_capacity"]
     return dict(
         multi_zone=t["multi_zone"] / t["ticks"], same_zone=t["same_zone"] / t["ticks"],
-        denial_ticks=t["denial_ticks"] / t["ticks"], denied_share=den / slots if slots else None,
+        denial_ticks=t["denial_ticks"] / t["ticks"], budget_denial_ticks=t["budget_denial_ticks"] / t["ticks"],
+        capacity_block_ticks=t["capacity_block_ticks"] / t["ticks"], denied_share=den / slots if slots else None,
         lure_suppressed=(t["lure_suppressed_by_high"] + t["lure_suppressed_by_hold"]) / t["lure_requested"] if t["lure_requested"] else None,
         partner_of_attempted=t["partner_granted"] / t["lure_attempted"] if t["lure_attempted"] else None)
 
@@ -197,7 +201,8 @@ if __name__ == "__main__":
     el = eligible()
     for k, rs in el.items():
         print(k, "validation runs:", [(r["id"], r["scenario"]) for r in rs])
-    print("\nRates are fold means. Raw counts are summed over the three folds.")
+    print("\nRates are FOLD-EQUAL means (each of S2, S3, S6 weighs 1/3). Raw counts are POOLED over the three folds;"
+          " a rate computed from them (e.g. 310 / 1,426) is a pooled rate and can differ slightly.")
     for n in (2, 3):
         for K in (1, 2):
             for h in (1, 2, 3):
