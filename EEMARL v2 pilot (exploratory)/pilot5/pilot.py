@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""EEMARL v2 pilot 5 (exploratory, validation only). Version 2, 2026-12-18.
+"""EEMARL v2 pilot 5 (exploratory, validation only). Version 3, 2026-12-18.
 
 What it runs:
   Block A  Transformer + MAPPO under four curriculum conditions: neither / cost / exposure / both.
@@ -21,12 +21,15 @@ Each cell records (results/cells/<condition>/<arm>/<fold>/s<seed>/):
     - the pilot identity, recomputed by `complete()`;
     - the training curve and the checkpoint picked by v.1's rule (official 20 validation repeats, E1 then P1);
     - 200 fresh validation draws with the real repeat IDs 0..199;
-    - the partner tests on executed actions (normal / partner removed / rate-matched timing);
+    - the partner tests on executed actions: normal / partner removed / rate-matched timing within the same zone
+      context (primary) / rate-matched over the whole episode (descriptive);
     - a greedy check on the training attacks;
     - the device and software stack.
   - rows_*.json.gz, one row per episode. Their SHA-256 values are in result.json.
   - actor.pt, kept locally and not committed.
-The first production run writes results/RUN_STACK.json. Later runs must use the same device and software stack.
+The first production run writes results/RUN_STACK.json and results/CRITERIA_LOCK.json. Later runs must use the
+same device and software stack and the same criteria. Every cell must carry the locked stack. `summary` decides
+with the locked criteria, not with whatever CRITERIA.json says later.
 
 Usage (from any folder):
   python pilot.py preflight --device cuda    device check + load and hash-check every encoder the plan needs
@@ -34,7 +37,7 @@ Usage (from any folder):
   python pilot.py plan [--only-block A]      planned / complete / missing / invalid
   python pilot.py run --workers 12 --device cuda [--only-block A]   exit code 1 if any cell failed
   python pilot.py verify [--only-block A]    exit code 1 unless every planned cell is complete and valid
-  python pilot.py summary                    results/SUMMARY.md + summary.json (criteria from CRITERIA.json)
+  python pilot.py summary                    results/SUMMARY.md + summary.json (criteria locked at the first run)
 """
 from __future__ import annotations
 
@@ -67,7 +70,7 @@ from eemarl.marl import trainer
 import curriculum as CUR
 import partner as PT
 
-PILOT = "EEMARL v2 pilot5 (exploratory) 2026-12-18 v2"
+PILOT = "EEMARL v2 pilot5 (exploratory) 2026-12-18 v3"
 FOLDS = ("3_ssh_apt", "3_vnc_puppet", "1_cron_pam", "1_autostart_localaccount", "6_macro_binary", "6_plugin")
 SEEDS = (0, 1, 2, 3, 4)
 ENV_STEPS = 1_024_000                      # 250 PPO updates of 64 x 64 steps
@@ -79,7 +82,8 @@ MAIN_ARM = "allpos_MAPPO"
 BLOCK_B_ARMS = ("allpos_IPPO", "gru_MAPPO", "lstm_MAPPO", "NoHistory_MAPPO", "NoHistory_IPPO")
 RESULTS = HERE / "results"
 CRITERIA = HERE / "CRITERIA.json"
-PARTS = ("normal", "partner_removed", "rate_matched")
+PARTS = ("normal", "partner_removed", "rate_matched", "rate_matched_episode")
+ROW_FILES = tuple(f"rows_val_{p}" for p in PARTS) + ("rows_train_greedy",)
 ROW_KEYS = ("dwell", "protected", "p1", "cost", "exposed", "depth", "episode_reward", "lure_engagements",
             "lure_chains", "dead_ends", "denied_requests")
 
@@ -144,10 +148,15 @@ def _rows_out(rows, labels):
 def _write_rows(path, rows):
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(path.name + ".tmp")
-    with gzip.open(tmp, "wt", encoding="utf-8") as fh:
-        json.dump(paths._clean(rows), fh)
+    data = json.dumps(paths._clean(rows)).encode("utf-8")
+    with open(tmp, "wb") as raw, gzip.GzipFile(filename="", mode="wb", fileobj=raw, mtime=0) as gz:
+        gz.write(data)                                    # mtime 0 and no file name: same rows -> same bytes
     tmp.replace(path)
     return paths.sha_file(path)
+
+
+def read_rows(path):
+    return json.loads(gzip.decompress(Path(path).read_bytes()))
 
 
 def _summary(rows):
@@ -205,6 +214,7 @@ def run_cell(cond, arm_name, fold_id, seed, device="cpu", root=RESULTS, env_step
     meters = {"normal": PT.Meter()}
     meters["partner_removed"] = PT.Meter(PT.PartnerRemoved())
     meters["rate_matched"] = PT.Meter(PT.RateMatched(meters["normal"], TIMING_SEED + seed))
+    meters["rate_matched_episode"] = PT.Meter(PT.RateMatched(meters["normal"], TIMING_SEED + seed, stratify=False))
     rows = {}
     for part in PARTS:                                    # normal first: rate_matched reads its meter
         rows[part], _ = EV.evaluate(actor, sp, tables, cfg, cells.MAX_STEPS, rules, device,
@@ -241,9 +251,14 @@ def run_cell(cond, arm_name, fold_id, seed, device="cpu", root=RESULTS, env_step
     return out
 
 
+def locked_stack(root=RESULTS):
+    lock = Path(root) / "RUN_STACK.json"
+    return paths.read_json(lock)["stack"] if lock.exists() else None
+
+
 def cell_status(cond, arm_name, fold_id, seed, root=RESULTS, env_steps=ENV_STEPS, hp=None, enc_root=None,
-                require_actor=False, select_repeats=SELECT_REPEATS, repeats=FRESH_REPEATS):
-    """'complete', 'missing' (no result.json) or 'invalid: <reason>'."""
+                require_actor=False, select_repeats=SELECT_REPEATS, repeats=FRESH_REPEATS, stack=None):
+    """'complete', 'missing' (no result.json) or 'invalid: <reason>'. With `stack`, the cell must carry it."""
     dest = cell_dir(cond, arm_name, fold_id, seed, root)
     p = dest / "result.json"
     if not p.exists():
@@ -254,10 +269,14 @@ def cell_status(cond, arm_name, fold_id, seed, root=RESULTS, env_steps=ENV_STEPS
         return "invalid: encoder not adopted on this PC"
     if r.get("identity_sha256") != exp:
         return "invalid: identity differs (other code, data, encoder or design)"
-    for k, sha in r["hashes"].items():
+    if set(r.get("hashes", {})) != set(ROW_FILES):
+        return "invalid: not exactly the four expected episode files"
+    for k in ROW_FILES:
         f = dest / f"{k}.json.gz"
-        if not f.exists() or paths.sha_file(f) != sha:
+        if not f.exists() or paths.sha_file(f) != r["hashes"][k]:
             return f"invalid: {k} missing or changed"
+    if stack is not None and r.get("stack") != stack:
+        return "invalid: produced on another device/software stack than results/RUN_STACK.json"
     if require_actor:
         a = dest / "actor.pt"
         if not a.exists() or paths.sha_file(a) != r["actor_pt_sha256"]:
@@ -285,24 +304,49 @@ def lock_stack(device, root=RESULTS):
     return cur
 
 
+def lock_criteria(root=RESULTS, criteria=CRITERIA):
+    """The first production run copies CRITERIA.json into results/CRITERIA_LOCK.json (content + SHA-256).
+    The criteria must be confirmed by the user first (status starting with CONFIRMED). Later runs must find the
+    same file; summary decides with the locked copy."""
+    crit, sha = paths.read_json(criteria), paths.sha_file(criteria)
+    lock = Path(root) / "CRITERIA_LOCK.json"
+    if lock.exists():
+        old = paths.read_json(lock)
+        if old["sha256"] != sha:
+            raise SystemExit("CRITERIA.json changed after the first production run "
+                             f"(locked {old['sha256'][:12]}, now {sha[:12]}). Restore it or use a new results folder.")
+        return old
+    if not str(crit.get("status", "")).upper().startswith("CONFIRMED"):
+        raise SystemExit("CRITERIA.json is still a draft. The user reviews it and sets \"status\" to start with "
+                         "\"CONFIRMED\" before the first production run; it is then locked for this results folder.")
+    Path(root).mkdir(parents=True, exist_ok=True)
+    out = {"criteria": crit, "sha256": sha, "locked": time.strftime("%Y-%m-%dT%H:%M:%S"),
+           "note": "copied at the first production run; summary decides with this copy"}
+    paths.write_json(lock, out)
+    return out
+
+
 def _job(j):
     _, cond, arm, fold, seed, device, root = j
     root = Path(root)
     DEV.configure(device, threads())
-    st = cell_status(cond, arm, fold, seed, root)
+    st = cell_status(cond, arm, fold, seed, root, stack=locked_stack(root))
     if st == "complete":
         return "skip", f"skip (complete) {cond} {arm} {fold} s{seed}"
     try:
         r = run_cell(cond, arm, fold, seed, device, root=root)
         v = r["val_fresh"]["normal"]
-        return "done", f"done {cond} {arm} {fold} s{seed} E1 {v['E1']:.2f} P1 {v['P1']} ({r['wall_seconds']:.0f}s)"
+        note = "" if st == "missing" else f" [re-run, was {st}]"
+        return "done", (f"done {cond} {arm} {fold} s{seed} E1 {v['E1']:.2f} P1 {v['P1']} "
+                        f"({r['wall_seconds']:.0f}s){note}")
     except Exception:
         return "failed", f"FAILED {cond} {arm} {fold} s{seed}\n{traceback.format_exc()}"
 
 
 def status_report(only_block=None, root=RESULTS):
     P = plan(only_block)
-    st = {(c, arm, f, s): cell_status(c, arm, f, s, root) for _, c, arm, f, s in P}
+    lk = locked_stack(root)
+    st = {(c, arm, f, s): cell_status(c, arm, f, s, root, stack=lk) for _, c, arm, f, s in P}
     n = collections.Counter("invalid" if v.startswith("invalid") else v for v in st.values())
     no_enc = sum(expected_identity(c, arm, f, s) is None for _, c, arm, f, s in P)
     return P, st, n, no_enc
@@ -327,13 +371,32 @@ def preflight(device, only_block=None):
 
 # ── summary ──────────────────────────────────────────────────────────────────────────────────────────────
 
-def _criteria():
-    c = paths.read_json(CRITERIA)
-    return c, paths.sha_file(CRITERIA)
+def _criteria(root):
+    """Locked copy if a production run happened in this folder; otherwise the current file, labelled unlocked."""
+    lock, cur = Path(root) / "CRITERIA_LOCK.json", paths.sha_file(CRITERIA)
+    if lock.exists():
+        L = paths.read_json(lock)
+        note = "locked at the first run" + ("" if L["sha256"] == cur else
+                                            "; CRITERIA.json changed since then and is NOT used")
+        return L["criteria"], L["sha256"], note
+    return paths.read_json(CRITERIA), cur, "NOT locked (no production run in this folder)"
+
+
+def _usage_matched(r, tol):
+    """Rate-matched control usage within the pre-set tolerance:
+    (a) achieved vs expected partner-high rate (normal per-context rates at the control's own ticks), and
+    (b) the control's overall partner agent-ticks per step not below the normal run by more than the tolerance
+        (a control with less support could lose engagement for that reason alone)."""
+    u = r["val_fresh"]["partner_usage"]
+    n, m = u["normal"], u["rate_matched"]
+    impl = abs((m["partner_high_rate"] or 0.0) - (m["expected_partner_high_rate"] or 0.0))
+    an, am = n["partner_agent_ticks_per_step"] or 0.0, m["partner_agent_ticks_per_step"] or 0.0
+    short = (an - am) / an if an > 0 else 0.0
+    return impl <= tol["achieved_vs_expected_rate_abs"] and short <= tol["max_support_shortfall_rel"]
 
 
 def summary(root=RESULTS):
-    crit, crit_sha = _criteria()
+    crit, crit_sha, crit_note = _criteria(root)
     P, st, counts, _ = status_report(None, root)
     R = [paths.read_json(cell_dir(c, arm, f, s, root) / "result.json") for (c, arm, f, s), v in st.items()
          if v == "complete"]
@@ -364,7 +427,7 @@ def summary(root=RESULTS):
                 "folds_better": int(sum(np.mean(v) > 0 for v in fold.values())), "folds": len(fold)}
 
     out = {"pilot": PILOT, "cells": {"planned": len(P), **dict(counts)}, "criteria_version": crit["version"],
-           "criteria_sha256": crit_sha, "criteria_status": crit["status"],
+           "criteria_sha256": crit_sha, "criteria_status": crit["status"], "criteria_source": crit_note,
            "groups": {f"{c}/{a}": stat(rs) for (c, a), rs in sorted(by.items())},
            "by_scenario": {f"{c}/{a}": {s: stat([r for r in rs if r["scenario"] == s])
                                         for s in sorted({r["scenario"] for r in rs})} for (c, a), rs in sorted(by.items())},
@@ -380,12 +443,16 @@ def summary(root=RESULTS):
         s3 = [r for r in rs if r["scenario"] == tc["scenario"]]
         if not s3:
             continue
-        passed = 0
+        passed = passed_unmatched = n_matched = 0
         for r in s3:
             gp = (val(r, "normal", "P1") or 0) - (val(r, "rate_matched", "P1") or 0)
             ge = val(r, "normal", "E1") - val(r, "rate_matched", "E1")
             ch = val(r, "normal", "lure_chains") > val(r, "rate_matched", "lure_chains")
-            passed += bool((gp >= tc["min_P1_gap"] or ge >= tc["min_E1_gap"]) and (ch or not tc["chains_higher"]))
+            gap = bool((gp >= tc["min_P1_gap"] or ge >= tc["min_E1_gap"]) and (ch or not tc["chains_higher"]))
+            ok = _usage_matched(r, tc["usage_tolerance"])
+            n_matched += ok
+            passed += gap and ok
+            passed_unmatched += gap and not ok
         use = lambda part, k: [r["val_fresh"]["partner_usage"][part][k] for r in s3
                                if r["val_fresh"]["partner_usage"][part][k] is not None]
         mean = lambda xs: float(np.mean(xs)) if xs else None
@@ -393,9 +460,12 @@ def summary(root=RESULTS):
             **{part: stat(s3, part) for part in PARTS},
             "lure_chains": {part: float(np.mean([val(r, part, "lure_chains") for r in s3])) for part in PARTS},
             "partner_high_rate": {part: mean(use(part, "partner_high_rate")) for part in PARTS},
+            "partner_agent_ticks_per_step": {part: mean(use(part, "partner_agent_ticks_per_step")) for part in PARTS},
+            "partner_cost_per_step": {part: mean(use(part, "partner_cost_per_step")) for part in PARTS},
             "partner_high_given_lure": mean(use("normal", "partner_high_given_lure")),
             "partner_high_given_no_lure": mean(use("normal", "partner_high_given_no_lure")),
-            "cells": len(s3), "cells_passing_timing_threshold": passed}
+            "cells": len(s3), "cells_usage_matched": n_matched, "cells_passing_timing_threshold": passed,
+            "cells_with_gap_but_usage_not_matched": passed_unmatched}
 
     # decisions (criteria file; labelled DRAFT until the user confirms it)
     cc = crit["curriculum"]
@@ -409,14 +479,21 @@ def summary(root=RESULTS):
         out["decisions"]["curriculum"] = "not decided: matched pairs incomplete"
     for k, v in out["partner_tests_S3"].items():
         full = v["cells"] == len([f for f in FOLDS if f.startswith(tc["scenario"][1])]) * len(SEEDS)
-        out["decisions"][f"timing {k}"] = ("not decided: S3 cells incomplete" if not full else
-                                           ("timing matters" if v["cells_passing_timing_threshold"] >= tc["min_cells"]
-                                            else "not shown"))
+        if not full:
+            d = "not decided: S3 cells incomplete"
+        elif v["cells_passing_timing_threshold"] >= tc["min_cells"]:
+            d = f"timing matters ({tc['reading']})"
+        elif v["cells_passing_timing_threshold"] + v["cells_with_gap_but_usage_not_matched"] >= tc["min_cells"]:
+            d = ("partner intervention reduced E1/P1; usage not matched in "
+                 f"{v['cells_with_gap_but_usage_not_matched']} cells, so timing is not isolated")
+        else:
+            d = "not shown"
+        out["decisions"][f"timing {k}"] = d
     paths.write_json(root / "summary.json", out)
 
     f2 = lambda x, d=2: "-" if x is None else f"{x:.{d}f}"
     L = [f"# Pilot 5 summary", "",
-         f"Cells: {out['cells']}. Criteria {crit['version']} ({crit['status']}).", "",
+         f"Cells: {out['cells']}. Criteria {crit['version']} ({crit_note}; sha256 {crit_sha[:12]}).", "",
          "Validation only, 200 fresh draws per cell. Means over folds and seeds (unweighted). "
          "Block B arms are compared under the same curriculum; their curriculum gain is not measured.", "",
          "| Condition / arm | Cells | E1 | P1 | Cost |", "|---|---|---|---|---|"]
@@ -429,22 +506,37 @@ def summary(root=RESULTS):
             bf = ", ".join(f"{f}: {d:+.3f}" for f, d in v["by_fold"].items())
             L.append(f"| {k} | {v['pairs']}/{v['expected_pairs']} | {v['mean_diff']:+.3f} | {v['pairs_better']} | "
                      f"{v['folds_better']}/{v['folds']} | {bf} |")
-    L += ["", "## Partner tests, S3 folds (normal / partner removed / rate-matched timing)", "",
-          "| Condition / arm | E1 | P1 | Cost | Lure chains | Partner-high rate (executed) | P(partner high given lure) / otherwise | Cells passing |",
-          "|---|---|---|---|---|---|---|---|"]
+    L += ["", "## Partner tests, S3 folds (normal / partner removed / rate-matched in zone context / "
+          "rate-matched over the episode)", "",
+          "Decision uses rate-matched in zone context. The episode-wide control is descriptive.", "",
+          "| Condition / arm | E1 | P1 | Cost | Lure chains | Partner-high rate (executed) | Partner agent-ticks per step "
+          "| Partner cost per step | P(partner high given lure) / otherwise | Usage matched | Passing (matched) "
+          "| Gap, usage not matched |",
+          "|---|---|---|---|---|---|---|---|---|---|---|---|"]
     for k, v in out["partner_tests_S3"].items():
         tri = lambda m, d=2: " / ".join(f2(v[p][m], d) for p in PARTS)
         L.append(f"| {k} | {tri('E1')} | {tri('P1', 3)} | {tri('cost')} | "
                  + " / ".join(f2(v["lure_chains"][p]) for p in PARTS) + " | "
                  + " / ".join(f2(v["partner_high_rate"][p], 3) for p in PARTS) + " | "
+                 + " / ".join(f2(v["partner_agent_ticks_per_step"][p], 3) for p in PARTS) + " | "
+                 + " / ".join(f2(v["partner_cost_per_step"][p], 3) for p in PARTS) + " | "
                  + f"{f2(v['partner_high_given_lure'], 3)} / {f2(v['partner_high_given_no_lure'], 3)} | "
-                 + f"{v['cells_passing_timing_threshold']}/{v['cells']} |")
+                 + f"{v['cells_usage_matched']}/{v['cells']} | {v['cells_passing_timing_threshold']}/{v['cells']} | "
+                 + f"{v['cells_with_gap_but_usage_not_matched']} |")
     L += ["", "## Decisions", ""] + [f"- {k}: {v}" for k, v in out["decisions"].items()]
     (root / "SUMMARY.md").write_text("\n".join(L) + "\n", encoding="utf-8")
     return out
 
 
 # ── command line ─────────────────────────────────────────────────────────────────────────────────────────
+
+def same_outputs(d1, d2):
+    """Decoded episode rows and actor tensors of two cell folders (not file bytes)."""
+    rows = all(read_rows(d1 / f"{k}.json.gz") == read_rows(d2 / f"{k}.json.gz") for k in ROW_FILES)
+    A = torch.load(d1 / "actor.pt", map_location="cpu", weights_only=True)
+    B = torch.load(d2 / "actor.pt", map_location="cpu", weights_only=True)
+    return rows, A.keys() == B.keys() and all(torch.equal(A[k], B[k]) for k in A)
+
 
 def smoke(device, arm):
     """A 4-update cell of `arm`. The same cell is run straight through, and also interrupted after update 2 and
@@ -463,11 +555,15 @@ def smoke(device, arm):
     except trainer.Interrupted:
         pass
     b = run_cell("both", arm, "3_ssh_apt", 0, device, root=root / "resumed", **kw)
-    same = a["hashes"] == b["hashes"] and a["actor_pt_sha256"] == b["actor_pt_sha256"]
+    same_rows, same_actor = same_outputs(cell_dir("both", arm, "3_ssh_apt", 0, root / "straight"),
+                                         cell_dir("both", arm, "3_ssh_apt", 0, root / "resumed"))
+    same_bytes = a["hashes"] == b["hashes"]               # information only (gzip bytes are deterministic now)
+    same = same_rows and same_actor
     ok = same and all(complete("both", arm, "3_ssh_apt", 0, root=root / x, require_actor=True, **kw)
                       for x in ("straight", "resumed"))
-    print(f"smoke {arm} on {device}: {'PASS' if ok else 'FAIL'} (resume identical: {same}); "
-          f"seconds {a['wall_seconds']:.1f}; E1 normal/removed/matched "
+    print(f"smoke {arm} on {device}: {'PASS' if ok else 'FAIL'} (resume identical: episode rows {same_rows}, "
+          f"actor tensors {same_actor}; row-file bytes {same_bytes}); "
+          f"seconds {a['wall_seconds']:.1f}; E1 normal / removed / matched in zone context / matched over episode "
           + " / ".join(f"{a['val_fresh'][p]['E1']:.2f}" for p in PARTS))
     return 0 if ok else 1
 
@@ -490,10 +586,8 @@ def main(argv=None):
             if v.startswith("invalid"):
                 print("  invalid:", *k, "-", v)
         if a.cmd == "verify":
-            stacks = {json.dumps(paths.read_json(cell_dir(*k, root=root) / "result.json")["stack"], sort_keys=True)
-                      for k, v in st.items() if v == "complete"}
-            if len(stacks) > 1:
-                print(f"verify: FAIL - complete cells come from {len(stacks)} different device/software stacks")
+            if locked_stack(root) is None or not (root / "CRITERIA_LOCK.json").exists():
+                print("verify: FAIL - results/RUN_STACK.json or CRITERIA_LOCK.json is missing (not a production run)")
                 return 1
             ok = n.get("complete", 0) == len(P)
             print("verify:", "OK - every planned cell is complete and valid" if ok else "FAIL - not every planned cell is complete")
@@ -509,6 +603,7 @@ def main(argv=None):
         return smoke(a.device, a.arm)
     # run
     DEV.preflight(a.device)
+    lock_criteria(root)
     lock_stack(a.device, root)
     jobs = [(b, c, arm, f, s, a.device, str(root)) for b, c, arm, f, s in plan(a.only_block)]
     tally = collections.Counter()

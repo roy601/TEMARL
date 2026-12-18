@@ -1,10 +1,10 @@
 {
-  "version": "0.1-draft",
-  "status": "DRAFT - the user confirms or changes these rules before the 270-cell run; they are not changed after results are seen",
+  "version": "0.2-draft",
+  "status": "DRAFT - the user confirms or changes these rules before the 270-cell run. To confirm, change this field so it starts with CONFIRMED (for example \"CONFIRMED by <name> on <date>\"). `pilot.py run` refuses a draft and copies the confirmed file into results/CRITERIA_LOCK.json; summary decides with that copy.",
   "curriculum": {
     "contrast": "both - neither, paired by fold and seed (30 pairs)",
     "arm": "allpos_MAPPO",
-    "min_P1_diff": 0.10,
+    "min_P1_diff": 0.1,
     "min_E1_diff": 0.0,
     "min_folds_P1_better": 4,
     "S3_P1_both_above": 0.0
@@ -16,11 +16,17 @@
   },
   "partner_timing": {
     "scenario": "S3",
-    "comparison": "normal - rate_matched, per cell, executed actions",
+    "comparison": "normal - rate_matched (partner rate and sets matched within the same zone context), per cell, executed actions; rate_matched_episode is descriptive only",
     "min_P1_gap": 0.05,
     "min_E1_gap": 1.0,
     "chains_higher": true,
     "min_cells": 7,
-    "of_cells": 10
+    "of_cells": 10,
+    "usage_tolerance": {
+      "achieved_vs_expected_rate_abs": 0.02,
+      "max_support_shortfall_rel": 0.1,
+      "note": "outside it, a gap counts as 'partner intervention', not as a timing effect"
+    },
+    "reading": "exploratory signal: 10 cells = 2 folds x 5 seeds, not 10 independent attacks"
   }
 }

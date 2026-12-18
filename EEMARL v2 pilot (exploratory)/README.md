@@ -111,7 +111,7 @@ Known issues in this archive:
 Next steps:
 
 1. **Done (2026-12-18).** `pilot5/` is the 5-seed pilot code. It fixes paths, experiment identity (settings and hashes, checked before reuse) and repeat IDs. The `lab/` archive above stays as it was run.
-2. Run `pilot5/` on PC 1, on validation only. It trains Transformer+MAPPO under four curriculum conditions (neither, cost only, exposure only, both) and five more arms under `both`, with the same folds, seeds, budget and evaluation draws. It also runs the partner tests on executed actions: normal, partner removed, and rate-matched timing. The decision rules in `pilot5/README.md` are a draft that the user confirms before the run.
+2. Run `pilot5/` on PC 1, on validation only. It trains Transformer+MAPPO under four curriculum conditions (neither, cost only, exposure only, both) and five more arms under `both`, with the same folds, seeds, budget and evaluation draws. It also runs the partner tests on executed actions: normal, partner removed, rate-matched timing within the same zone context (primary) and over the whole episode (descriptive). The decision rules in `pilot5/CRITERIA.json` are a draft. The user confirms them before the run, and the first run locks them.
 3. Decide on a full v.2 run only after that pilot. The user freezes the protocol before any full run.
 
 ## 8. Coordination audit (added 2026-12-18)

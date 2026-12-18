@@ -133,8 +133,26 @@ def test_partner_interventions():
         m(0, env, act)
     s = m.summary()
     assert m.ticks[0] == 3 and abs(m.rate(0) - 0.3) < 1e-12 and m.favourite(0) == (q, 5), (m.ticks, m.use)
-    assert abs(s["partner_high_given_lure"] - 0.3) < 1e-12
-    # RateMatched: same agent and class, per-tick rate 0.3, independent of the zone action
+    assert abs(s["partner_high_given_lure"] - 0.3) < 1e-12 and s["partner_agent_ticks_per_step"] == 0.3
+
+    # Normal run with TWO partners in some ticks: rate 0.4, agent-ticks 0.6 per step, two classes
+    env = _FakeEnv(zone)
+    m = PT.Meter()
+    m.begin(0, env)
+    for t in range(10):
+        env.t = t
+        act = np.zeros(E.N_AGENTS, np.int64)
+        act[z] = 3
+        if t in (1, 4):
+            act[q], act[q2] = 5, 2                    # two partners
+        if t in (6, 8):
+            act[q] = 5
+        m(0, env, act)
+    sm = m.summary()
+    assert abs(m.rate(0) - 0.4) < 1e-12 and abs(sm["partner_agent_ticks_per_step"] - 0.6) < 1e-12
+    assert sm["class_mix"] == {"2": 2 / 6, "5": 4 / 6}
+
+    # RateMatched copies the recorded partner sets: rate, agent-ticks, agent mix, class mix and partner cost match
     env = _FakeEnv(zone, horizon=20000)
     rm = PT.Meter(PT.RateMatched(m, 11))
     rm.begin(0, env)
@@ -142,11 +160,97 @@ def test_partner_interventions():
         env.t = t
         act = np.zeros(E.N_AGENTS, np.int64)
         act[z] = 3
-        act[q2] = 2                                   # the policy's own partner choice is removed
+        act[others[2]] = 2                            # the policy's own partner choice is removed
         o = rm(0, env, act)
-        assert all(int(o[i]) not in PT.HIGH for i in others if i != q) and int(o[q]) in (0, 5)
-    assert abs(rm.rate(0) - 0.3) < 0.02, rm.rate(0)
-    assert rm.favourite(0) == (q, 5)
+        assert int(o[others[2]]) == 0 and int(o[q]) in (0, 5) and int(o[q2]) in (0, 2)
+    r = rm.summary()
+    assert abs(rm.rate(0) - 0.4) < 0.02, rm.rate(0)
+    assert abs(r["partner_agent_ticks_per_step"] - 0.6) < 0.03, r
+    assert abs(r["class_mix"]["2"] - 1 / 3) < 0.02 and abs(r["partner_cost_per_step"] - 0.3) < 0.015, r
+    assert r["replaced_partner_agents"] == 0
+
+    # A recorded partner that is the zone agent now is replaced by a free non-zone agent, and counted
+    env = _FakeEnv(zone)
+    m2 = PT.Meter()
+    m2.begin(0, env)
+    env.spec.positions = [z2 for z2 in E.ZONE_AGENT if E.ZONE_AGENT[z2] == q] * 10   # attacker in q's zone
+    act = np.zeros(E.N_AGENTS, np.int64)
+    act[z] = 5
+    m2(0, env, act)                                   # z is a partner here
+    env = _FakeEnv(zone)
+    rr = PT.RateMatched(m2, 3)
+    rr.begin(0, env)
+    assert z not in rr.p[0] and rr.p[0]["all"] == 1.0           # context never seen: episode-wide fallback
+    o = rr(0, env, np.zeros(E.N_AGENTS, np.int64))
+    st = rr.stats()
+    assert int(o[z]) == 0 and sum(int(o[i]) == 5 for i in others) == 1
+    assert st["replaced_partner_agents"] == 1 and st["fallback_ticks"] == 1
+
+    # Stratified by zone context: partner support recorded only while the attacker was in zone A is given only
+    # in zone A (at the same rate), never in zone B. The episode-wide control spreads it over both.
+    zA, zB = list(E.ZONE_AGENT)[:2]
+    aA, aB = E.ZONE_AGENT[zA], E.ZONE_AGENT[zB]
+    q3 = next(i for i in range(E.N_AGENTS) if i not in (aA, aB))
+    env = _FakeEnv(zA, horizon=20)
+    env.spec.positions = [zA] * 10 + [zB] * 10
+    m3 = PT.Meter()
+    m3.begin(0, env)
+    for t in range(20):
+        env.t = t
+        act = np.zeros(E.N_AGENTS, np.int64)
+        if t < 10 and t % 2 == 0:
+            act[q3] = 2                                # partner high in half of the zone-A ticks
+        m3(0, env, act)
+    for strat, rate_a, rate_b in ((True, 0.5, 0.0), (False, 0.25, 0.25)):
+        env = _FakeEnv(zA, horizon=40000)
+        env.spec.positions = [zA] * 20000 + [zB] * 20000
+        c = PT.Meter(PT.RateMatched(m3, 5, stratify=strat))
+        c.begin(0, env)
+        hits = {zA: 0, zB: 0}
+        for t in range(40000):
+            env.t = t
+            o = c(0, env, np.zeros(E.N_AGENTS, np.int64))
+            hits[env.spec.positions[t]] += int(o[q3]) == 2
+        assert abs(hits[zA] / 20000 - rate_a) < 0.015 and abs(hits[zB] / 20000 - rate_b) < 0.015, (strat, hits)
+        sm = c.summary()
+        assert abs(sm["partner_high_rate"] - sm["expected_partner_high_rate"]) < 0.01, sm
+
+
+def test_row_files_are_deterministic(tmp=Path(PL.HERE / "results_test_bytes")):
+    import time
+    shutil.rmtree(tmp, ignore_errors=True)
+    rows = [{"a": 1, "b": [1.5, 2]}]
+    h1 = PL._write_rows(tmp / "x.json.gz", rows)
+    time.sleep(1.1)
+    h2 = PL._write_rows(tmp / "y.json.gz", rows)
+    assert h1 == h2 and PL.read_rows(tmp / "y.json.gz") == rows
+    shutil.rmtree(tmp, ignore_errors=True)
+
+
+def test_criteria_lock(tmp=Path(PL.HERE / "results_test_criteria")):
+    shutil.rmtree(tmp, ignore_errors=True)
+    tmp.mkdir()
+    crit = json.loads(PL.CRITERIA.read_text())
+    f = tmp / "c.json"
+    f.write_text(json.dumps(crit))
+    try:
+        PL.lock_criteria(tmp, f)
+        raise AssertionError("a draft was accepted")
+    except SystemExit:
+        pass
+    assert not (tmp / "CRITERIA_LOCK.json").exists()
+    crit["status"] = "CONFIRMED by test"
+    f.write_text(json.dumps(crit))
+    PL.lock_criteria(tmp, f)
+    PL.lock_criteria(tmp, f)                          # same file: fine
+    crit["curriculum"]["min_P1_diff"] = 0.0           # changed after the first run
+    f.write_text(json.dumps(crit))
+    try:
+        PL.lock_criteria(tmp, f)
+        raise AssertionError("changed criteria were accepted")
+    except SystemExit:
+        pass
+    shutil.rmtree(tmp, ignore_errors=True)
 
 
 def test_verify_fails_on_missing_cells(tmp=Path(PL.HERE / "results_test_verify")):
@@ -204,6 +308,18 @@ def test_identity_and_completion():
     assert not PL.complete("both", "NoHistory_MAPPO", "3_ssh_apt", 0, **kw)          # tampered rows
     f.write_bytes(keep)
     assert PL.complete("both", "NoHistory_MAPPO", "3_ssh_apt", 0, **kw)
+    # a cell from another device/software stack is not complete against the lock
+    res = json.loads((d / "result.json").read_text())
+    assert PL.complete("both", "NoHistory_MAPPO", "3_ssh_apt", 0, stack=res["stack"], **kw)
+    assert not PL.complete("both", "NoHistory_MAPPO", "3_ssh_apt", 0, stack=dict(res["stack"], torch="0.0"), **kw)
+    # result.json must list exactly the four episode files
+    keep_res = (d / "result.json").read_text()
+    del res["hashes"]["rows_train_greedy"]
+    (d / "result.json").write_text(json.dumps(res))
+    assert PL.cell_status("both", "NoHistory_MAPPO", "3_ssh_apt", 0, **kw).startswith("invalid: not exactly")
+    (d / "result.json").write_text(keep_res)
+    # same_outputs compares decoded rows and tensors
+    assert PL.same_outputs(d, d) == (True, True)
 
 
 if __name__ == "__main__":
