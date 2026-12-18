@@ -154,3 +154,15 @@ Results (fold-equal mean: S2, S3 and S6 each weigh 1/3; h = 1 / 2 / 3):
   - base training used no lures at all.
 
   S1 and S6 attacks stay in one zone, so lures are not used there. Whether this is real coordination, or only a partner that always holds a high response, must be measured, for example with the partner's response conditioned on a lure.
+
+## 9. Concurrent simulator, engineering version 0.1 (added 2026-12-18)
+
+`concurrent/` replays two distinct recorded attacks at once against the four zone agents. It uses K=1, a 1-tick hold, dead-end 0, and partner capacity 1; K=2 and dead-end 0.4 are kept as sensitivities. Details, tests and tables are in `concurrent/README.md`.
+
+- **The rules are tested.** One stream with v.1's values gives exactly the v.1 episode.
+- **Data.** The heuristic check uses only the 4 validation attacks of S2, S3 and S6 (6 pairs). It is an engineering check, not evidence.
+- **Allowed heuristics protect almost nothing** (P1 0.025), because they react one command late. A privileged reference that sees the current command reaches 0.55 alone.
+- **Concurrency costs protection.** With both attacks together and perfect information, P1 falls to 0.38.
+- **Coordination recovers it only when aimed at protection.** In the primary setting, joining wants by score margin gives +0.001 P1. Goal commands first gives +0.126 (5 of 6 pairs).
+- **The dead-end rule matters most.** With dead-end 0.4, lure-partner coordination gives +0.18 to +0.29 P1.
+- **Open decision for the user:** the primary dead-end value, 0 or 0.4.
