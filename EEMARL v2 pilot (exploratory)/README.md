@@ -108,11 +108,11 @@ Known issues in this archive:
 - **Experiment identity.** The result JSONs have no code, data or encoder hash. `lab/lab.py` skips a cell when a file with the same name exists (line 171) and does not check the settings.
 - **Missing records.** No checkpoints and no per-episode rows are kept here.
 
-Proposed next steps (the user has not approved building v.2 yet):
+Next steps:
 
-1. Fix paths, experiment identity (settings and hashes) and repeat IDs before the 5-seed pilot.
-2. Run the 5-seed pilot on validation only, with the same folds, seeds, training budget and evaluation draws for every arm. Split the curriculum into four arms: neither, cost only, exposure only, and both. This shows which part raises protection and what extra response cost it brings.
-3. Decide on a full v.2 run only after that matched pilot. The user freezes the protocol before any full run.
+1. **Done (2026-12-18).** `pilot5/` is the 5-seed pilot code. It fixes paths, experiment identity (settings and hashes, checked before reuse) and repeat IDs. The `lab/` archive above stays as it was run.
+2. Run `pilot5/` on PC 1, on validation only. It trains Transformer+MAPPO under four curriculum conditions (neither, cost only, exposure only, both) and five more arms under `both`, with the same folds, seeds, budget and evaluation draws. It also runs the partner tests: normal, partner removed, and random timing. The decision rules in `pilot5/README.md` are a draft that the user confirms before the run.
+3. Decide on a full v.2 run only after that pilot. The user freezes the protocol before any full run.
 
 ## 8. Coordination audit (added 2026-12-18)
 
