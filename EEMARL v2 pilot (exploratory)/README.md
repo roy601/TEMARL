@@ -12,7 +12,7 @@ Details:
 
 - **Same folds, seed 0, same budget (1,024,000 steps).** E1 went from 6.60 to 14.33 and P1 from 0.134 to 0.487. The return under the original reward, which already subtracts response cost, went from 4.93 to 9.98. So the base training stopped at a worse policy for the same objective.
 - **Response cost about three times higher.** Cost per episode went from 3.38 to 10.56. Any reported gain must state this cost.
-- **Not yet known:** whether the reward itself also holds P1 back. Section 4 shows that the reward's best policy reaches P1 near 0.52, but only for a planner that knows the whole attack in advance.
+- **Not yet known:** whether the reward itself also holds P1 back. Section 4 gives a planner that knows the whole attack sequence in advance and reaches P1 0.5225 under the current reward. This number held in three sensitivity settings. The best result possible under the simulator's exact reward rule was not computed.
 
 ## 2. Which data was used
 
@@ -93,6 +93,8 @@ Seed 0 is the cleanest comparison, because it is matched on folds, seed and budg
 - **That P1 beats the fixed response.** The gap is 0.465 against 0.430, a small validation gap; MAPPO is higher in 9 of 12 cells.
 - **That the effect holds at full scale.** The sample is 6 attacks. The 200 draws repeat the same 6 attacks; they are not 1,200 independent attacks. Base training ran with seed 0 only, and the entropy test used 3 folds only.
 - **Anything general about concurrency.** `checks/conc*.py` used a few hand-picked schedules and the planner above. In those tested settings the extra value of perfect teamwork was small, especially without the dead-end rule. This does not show that concurrency cannot help, or that K=1 is required.
+  - `conc.py` has two faults. The first run of a group always starts first. Its "K=2 exceeded = 0% with two attacks" is true by construction, because two streams cannot ask for more than 2 slots in a tick under the per-tick rule.
+  - Section 8 replaces that part.
 
 ## 7. Known issues and next steps
 
@@ -111,3 +113,34 @@ Proposed next steps (the user has not approved building v.2 yet):
 1. Fix paths, experiment identity (settings and hashes) and repeat IDs before the 5-seed pilot.
 2. Run the 5-seed pilot on validation only, with the same folds, seeds, training budget and evaluation draws for every arm. Split the curriculum into four arms: neither, cost only, exposure only, and both. This shows which part raises protection and what extra response cost it brings.
 3. Decide on a full v.2 run only after that matched pilot. The user freezes the protocol before any full run.
+
+## 8. Coordination audit (added 2026-12-18)
+
+`checks/coordination_audit.py` replaces the workload part of `conc.py`. It uses no training and no learned policy.
+
+How it works:
+
+- **Data.** It uses only the splits that have more than one distinct run. These are the validation splits of folds S2, S3 and S6, each with 3 runs from 3 different scenarios. Every other fold has exactly 1 validation run and 1 test run, so distinct concurrent attacks are not possible there with the old splits.
+- **Start order.** Every start order is enumerated, and each schedule is counted once.
+- **Reservations.** A high-response reservation is held for h ticks; h=1 is today's per-tick rule. A lure that wants a partner needs a high reservation in another zone. Existing reservations are honoured first; new requests are granted in a rotating order.
+
+Results (mean of the three folds):
+
+| Streams | K | Hold h | Ticks with ≥2 zones active | Ticks with a denied request | Share of new requests denied |
+|---|---|---|---|---|---|
+| 2 | 2 | 1 | 35.0% | 0.0% | 0.0% |
+| 2 | 2 | 2 | 35.0% | 0.0% | 0.1% |
+| 2 | 2 | 3 | 35.0% | 0.3% | 1.6% |
+| 3 | 2 | 1 / 2 / 3 | 57.3% | 1.6% / 3.1% / 4.8% | 1.1% / 8.4% / 17.5% |
+| 2 | 1 | 1 / 2 / 3 | 35.0% | 21.6% / 31.3% / 36.8% | 19.8% / 59.1% / 73.9% |
+| 3 | 1 | 1 / 2 / 3 | 57.3% | 40.0% / 50.2% / 55.2% | 31.0% / 72.3% / 83.8% |
+
+- **Start order.** It changes the numbers only a little. With 2 streams, K=1 and h=1, all orders give 0.350 / 0.216 against 0.372 / 0.231 with the biased grid.
+- **Two streams with K=2.** The shared budget almost never binds, even with 3-tick holds. A budget-based coordination test needs K=1, or 3 streams with holds.
+- **Removing the dead-end rule.** The concurrent plan drops the 0.4 dead-end risk. The earlier planner check found that this also removes most of the value of perfect teamwork: E1 +0.2 and P1 +0.02 to +0.03 at K=2.
+- **Coordination in today's environment.** After the curriculum, both learners use lures with a partner in S3 folds:
+  - lures 7.3 per episode and lure chains about 1.0 per episode;
+  - almost no dead ends (MAPPO 0.00, IPPO 0.01);
+  - base training used no lures at all.
+
+  S1 and S6 attacks stay in one zone, so lures are not used there. Whether this is real coordination, or only a partner that always holds a high response, must be measured, for example with the partner's response conditioned on a lure.
