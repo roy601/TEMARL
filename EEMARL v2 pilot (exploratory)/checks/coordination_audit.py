@@ -1,41 +1,72 @@
-"""Corrected coordination workload audit (2026-12-18). No training and no learned policy.
+"""Coordination workload audit, version 3 (2026-12-18). No training and no learned policy.
 
-This audit fixes three problems shared by conc.py (2026-12-17) and the external workload audit.
+This audit measures how often two or three replayed attacks compete for the high-response budget K.
+It is a workload check with a fixed reference rule. It is not a policy and not a simulator result.
+The reference rule knows each stream's current command, and it gives a high response priority.
 
-1. Start order. Every schedule is enumerated once: every offset vector with offsets 0..MAXOFF and smallest offset 0.
-   So no run always starts first. The old biased grid (first run at 0, the others 0..MAXOFF) is also shown, for comparison.
-2. Pressure on K.
-   - A high-response reservation is HELD for at least h ticks; h=1 is today's per-tick rule.
-   - A lure that wants a partner asks for a high reservation in another zone, unless one is already held there.
-   - Existing reservations are honoured first; new requests get the remaining slots in a rotating order.
-   - "Denied" counts the requests that do not fit in K.
-   - With h=1 and two streams, at most 2 slots can be asked for in a tick, so "K=2 exceeded" is 0 by construction.
-3. Split scope. Only splits with at least 2 distinct runs are used: the validation splits of folds S2, S3 and S6
-   (3 runs each, from 3 different scenarios). Every other fold has exactly 1 validation run and 1 test run.
+Data: only splits with at least 2 distinct runs, i.e. the validation splits of folds S2, S3 and S6.
+These hold 4 distinct attacks in total, giving 6 unique pairs.
+Every other fold has exactly 1 validation run and 1 test run.
 
-Demand per command, the same rule as in conc.py:
-- "high" if the best high response scores above the best cheap one;
-- "lure" if a lure is the best cheap answer, so it wants a partner with a high response.
+Schedules: every offset vector with offsets 0..MAXOFF and smallest offset 0, each counted once.
+So no run always starts first.
 
-Run from the 'EEMARL v.1' folder:
-    python "../EEMARL v2 pilot (exploratory)/checks/coordination_audit.py"
+Rules, applied in this order in every tick:
+ R1 Demand per stream (same as conc.py).
+    - "high" if the best high response scores above the best cheap one;
+    - "lure" if a lure is the best cheap answer, so it wants a partner.
+ R2 One executed response per zone.
+    - A zone that holds a reservation (from an earlier tick, hold h) executes high.  [T2 decision]
+    - A zone where any stream wants high executes high, if it gets a slot.
+    - A lure demand in such a zone is SUPPRESSED and logged, by the hold or by the high demand.
+ R3 Arbitration of new high slots.
+    - Holds are honoured first. Holds of zones that still want high are renewed.
+    - New direct-high requests come next, in rotating zone-ID priority. A denied zone falls back to ordinary.
+ R4 Lure partners.
+    - Remaining lure zones are served in rotating zone-ID priority.
+    - A partner must be a zone executing high that does not itself give a lure.
+    - Each partner takes at most CAPACITY handoffs per tick.  [T1 decision: capacity 1]
+    - Without such a partner, the lure asks for a new slot in a free zone, chosen by rotating zone-ID priority.
+    - A free zone is not luring and holds nothing; inactive zones are preferred.
+    - Outcomes:
+      - DENIED (budget) if K is full and no high partner exists at all;
+      - BLOCKED (capacity) if high partners exist but all are full and K is full.
+ Rotating zone-ID priority: zones are ordered by (zone - t) mod 4. So the input order of the streams cannot change
+ the result (tested in test_coordination_audit.py).
+
+Not measured: whether a handoff succeeds (engagement of the next command). That needs the simulator.
+
+Run:  python "EEMARL v2 pilot (exploratory)/checks/coordination_audit.py"   (from the repository root or any folder)
 """
 import itertools
 import sys
+from pathlib import Path
 
-sys.path.insert(0, ".")
 import numpy as np
-from eemarl import cells
-from eemarl.envs.env import EEMARLEnv, E
 
-cfg, rules = cells.config()
-P = cells.P
-env = EEMARLEnv(cfg, 64, rules)
-N_AG = E.N_AGENTS
+V1 = Path(__file__).resolve().parents[2] / "EEMARL v.1"
+N_AG = 4
 MAXOFF = 8
+CAPACITY = 1
+KEYS = ["ticks", "multi_zone", "same_zone", "high_requests", "high_denied", "partner_slot_requests",
+        "partner_denied_budget", "partner_blocked_capacity", "lure_requested", "lure_suppressed_by_high",
+        "lure_suppressed_by_hold", "lure_attempted", "partner_granted", "denial_ticks"]
+_ENV = None
+
+
+def _load():
+    global _ENV
+    if _ENV is None:
+        sys.path.insert(0, str(V1))
+        from eemarl import cells
+        from eemarl.envs.env import EEMARLEnv, E
+        cfg, rules = cells.config()
+        _ENV = dict(cells=cells, P=cells.P, E=E, env=EEMARLEnv(cfg, 64, rules))
+    return _ENV
 
 
 def trace(run):
+    L = _load(); env, E = L["env"], L["E"]
     out = []
     for c, p in zip(run["commands"], run["positions"]):
         ag = E.ZONE_AGENT.get(E.POS_ID[p])
@@ -57,98 +88,126 @@ def schedules(n, biased=False):
             yield off
 
 
-def simulate(traces, off, K, h):
-    """One tick at a time.
-    Rule A (fixed 2026-12-18): a zone gives ONE response per tick. If any stream there wants a high response, the zone
-      gives high; otherwise it gives a lure if any stream wants one.
-    Rule B (fixed 2026-12-18): a lure counts a partner only if a GRANTED reservation is held in another zone after
-      arbitration. A pending request that may still be denied does not count.
-    Order: renew holds of zones that still want high -> new high requests in rotating order -> lure partners
-      (share a granted hold in another zone, otherwise ask for a new slot).
-    Returns: active ticks, ticks with >=2 zones, new requests, denied requests, ticks with a denial,
-      lures with a granted partner, lures without one, ticks with >=2 streams in one zone."""
-    held = {}  # zone agent -> last tick the reservation is held (inclusive)
+def _prio(zones, t):
+    return sorted(zones, key=lambda z: (z - t) % N_AG)
+
+
+def simulate(traces, off, K, h, capacity=CAPACITY, log=None):
+    """Returns a dict of counters (KEYS). If log is a list, one record per tick is appended (for tests)."""
+    c = dict.fromkeys(KEYS, 0)
+    held = {}  # zone -> last tick the reservation is held (inclusive)
     T = max(o + len(tr) for o, tr in zip(off, traces))
-    ticks = multi = req = den = den_ticks = lure_with = lure_without = same_zone = 0
     for t in range(T):
-        held = {a: e for a, e in held.items() if e >= t}
+        held = {z: e for z, e in held.items() if e >= t}
         act = [tr[t - o] for o, tr in zip(off, traces) if 0 <= t - o < len(tr) and tr[t - o][0] is not None]
         if not act:
             continue
-        ticks += 1
-        zones = {}
-        for ag, need_high, need_lure in act:
-            zones.setdefault(ag, []).append((need_high, need_lure))
-        multi += len(zones) >= 2
-        same_zone += any(len(v) >= 2 for v in zones.values())
-        high_zones = [z for z, v in zones.items() if any(x[0] for x in v)]
-        lure_zones = [z for z, v in zones.items() if z not in high_zones and any(x[1] for x in v)]
-        want = []
-        for z in high_zones:
-            if z in held:
+        c["ticks"] += 1
+        demand = {}
+        for z, need_high, need_lure in act:
+            d = demand.setdefault(z, {"high": False, "lure": False, "n": 0})
+            d["high"] |= need_high; d["lure"] |= need_lure; d["n"] += 1
+        c["multi_zone"] += len(demand) >= 2
+        c["same_zone"] += any(d["n"] >= 2 for d in demand.values())
+        denied_now = 0
+        # R2 + R3: holds, then new direct-high requests
+        held_start = set(held)
+        executing_high = set(held)
+        for z in held:
+            if demand.get(z, {}).get("high"):
                 held[z] = t + h - 1
-            else:
-                want.append(z)
-        if want:
-            r = t % len(want)
-            want = want[r:] + want[:r]  # rotating priority, no hidden risk score
-        grant = want[:max(K - len(held), 0)]
-        for z in grant:
-            held[z] = t + h - 1
-        req += len(want)
-        d = len(want) - len(grant)
-        for z in lure_zones:
-            partners = [q for q in held if q != z]
-            if partners:
-                held[partners[0]] = t + h - 1
-                lure_with += 1
-                continue
-            free = [q for q in range(N_AG) if q != z and q not in held]
-            if not free:
-                lure_without += 1
-                continue
-            req += 1
+        new_high = _prio([z for z, d in demand.items() if d["high"] and z not in held], t)
+        c["high_requests"] += len(new_high)
+        for z in new_high:
             if len(held) < K:
-                held[free[0]] = t + h - 1
-                lure_with += 1
+                held[z] = t + h - 1; executing_high.add(z)
             else:
-                d += 1
-                lure_without += 1
-        den += d
-        den_ticks += d > 0
-    return np.array([ticks, multi, req, den, den_ticks, lure_with, lure_without, same_zone], float)
+                c["high_denied"] += 1; denied_now += 1
+        lure_zones = []
+        for z, d in demand.items():
+            if not d["lure"]:
+                continue
+            c["lure_requested"] += 1
+            if d["high"]:  # another stream in this zone wants high: high wins (even if its slot is denied)
+                c["lure_suppressed_by_high"] += 1
+            elif z in held_start:  # T2 decision: a zone with a running reservation executes high
+                c["lure_suppressed_by_hold"] += 1
+            else:
+                lure_zones.append(z)
+        # R4: lure partners
+        used = dict.fromkeys(executing_high, 0)
+        luring = set(lure_zones)
+        for z in _prio(lure_zones, t):
+            c["lure_attempted"] += 1
+            partners = [q for q in _prio(executing_high, t) if q != z and q not in luring]
+            open_p = [q for q in partners if used[q] < capacity]
+            if open_p:
+                q = open_p[0]; used[q] += 1; held[q] = t + h - 1
+                c["partner_granted"] += 1
+                if log is not None: log.append(("partner", t, z, q))
+                continue
+            free = [q for q in _prio(range(N_AG), t) if q not in luring and q not in held and q != z]
+            free = [q for q in free if q not in demand] + [q for q in free if q in demand]
+            c["partner_slot_requests"] += 1
+            if free and len(held) < K:
+                q = free[0]; held[q] = t + h - 1; executing_high.add(q); used[q] = 1
+                c["partner_granted"] += 1
+                if log is not None: log.append(("new_partner", t, z, q))
+            elif partners:
+                c["partner_blocked_capacity"] += 1; denied_now += 1
+                if log is not None: log.append(("blocked", t, z, None))
+            else:
+                c["partner_denied_budget"] += 1; denied_now += 1
+                if log is not None: log.append(("denied", t, z, None))
+        assert len(held) <= K, "K invariant broken"
+        c["denial_ticks"] += denied_now > 0
+    return c
 
 
-def audit(groups, K, h, biased=False):
-    tot = np.zeros(8)
+def audit(groups, K, h, biased=False, capacity=CAPACITY):
+    tot = dict.fromkeys(KEYS, 0)
     for g in groups:
         tr = [trace(r) for r in g]
         for off in schedules(len(g), biased):
-            tot += simulate(tr, off, K, h)
-    ticks, multi, req, den, den_ticks, lw, lwo, same = tot
-    return (multi / ticks, den_ticks / ticks, (den / req if req else 0.0),
-            (lw / (lw + lwo) if lw + lwo else 1.0), same / ticks)
+            for k, v in simulate(tr, off, K, h, capacity).items():
+                tot[k] += v
+    return tot
+
+
+def rates(t):
+    slots = t["high_requests"] + t["partner_slot_requests"]
+    den = t["high_denied"] + t["partner_denied_budget"] + t["partner_blocked_capacity"]
+    return dict(
+        multi_zone=t["multi_zone"] / t["ticks"], same_zone=t["same_zone"] / t["ticks"],
+        denial_ticks=t["denial_ticks"] / t["ticks"], denied_share=den / slots if slots else None,
+        lure_suppressed=(t["lure_suppressed_by_high"] + t["lure_suppressed_by_hold"]) / t["lure_requested"] if t["lure_requested"] else None,
+        partner_of_attempted=t["partner_granted"] / t["lure_attempted"] if t["lure_attempted"] else None)
+
+
+def eligible():
+    L = _load(); folds = {f["fold"]: f for f in L["cells"].folds()}
+    return {k: L["P"].runs(folds[k], "val") for k in ("S2", "S3", "S6")}
+
+
+def fmt(x):
+    return "N/A" if x is None else f"{x:.3f}"
 
 
 if __name__ == "__main__":
-    folds = {f["fold"]: f for f in cells.folds()}
-    eligible = {k: P.runs(folds[k], "val") for k in ("S2", "S3", "S6")}
-    for k, rs in eligible.items():
+    el = eligible()
+    for k, rs in el.items():
         print(k, "validation runs:", [(r["id"], r["scenario"]) for r in rs])
-    print("\nColumns: ticks with >=2 zones / ticks with a denied request / denied share of new requests"
-          " / lures with a granted partner / ticks with >=2 streams in one zone")
+    print("\nRates are fold means. Raw counts are summed over the three folds.")
     for n in (2, 3):
         for K in (1, 2):
             for h in (1, 2, 3):
-                cols = []
-                for k, rs in eligible.items():
-                    groups = list(itertools.combinations(rs, n))
-                    cols.append(audit(groups, K, h))
-                pooled = np.mean(cols, 0)
-                per = "  ".join(f"{k} " + "/".join(f"{x:.3f}" for x in c) for k, c in zip(eligible, cols))
-                print(f"streams {n} K={K} hold h={h} | fold mean " + "/".join(f"{x:.3f}" for x in pooled) + f" || {per}")
-    print("\nStart-order check (h=1, K=1): all orders vs first run always first")
-    for n in (2, 3):
-        a = np.mean([audit(list(itertools.combinations(rs, n)), 1, 1) for rs in eligible.values()], 0)
-        b = np.mean([audit(list(itertools.combinations(rs, n)), 1, 1, biased=True) for rs in eligible.values()], 0)
-        print(f"streams {n}: all orders {np.round(a, 3)} | biased {np.round(b, 3)}")
+                per = [audit(list(itertools.combinations(rs, n)), K, h) for rs in el.values()]
+                R = [rates(p) for p in per]
+                mean = {k: (None if any(r[k] is None for r in R) else float(np.mean([r[k] for r in R]))) for k in R[0]}
+                raw = {k: sum(p[k] for p in per) for k in KEYS}
+                print(f"\nstreams {n} K={K} h={h} | " + " ".join(f"{k} {fmt(v)}" for k, v in mean.items()))
+                print("   raw: " + " ".join(f"{k}={raw[k]}" for k in KEYS))
+    print("\nStart-order check (2 streams, K=1, h=1): all orders vs first run always first")
+    for b in (False, True):
+        R = [rates(audit(list(itertools.combinations(rs, 2)), 1, 1, biased=b)) for rs in el.values()]
+        print("biased" if b else "all orders", {k: fmt(float(np.mean([r[k] for r in R]))) for k in R[0]})
