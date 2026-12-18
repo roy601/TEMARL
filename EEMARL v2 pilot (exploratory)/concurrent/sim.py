@@ -1,10 +1,12 @@
-"""Concurrent replay simulator, engineering version 0.1 (EEMARL v2 pilot, exploratory, 2026-12-18).
+"""Concurrent replay simulator, engineering version 0.2 (EEMARL v2 pilot, exploratory, 2026-12-18).
 
 Two (or more) DISTINCT recorded attacks are replayed at the same time against the same four zone agents.
 No learned policy is used here; this file only defines the world. Nothing in EEMARL v.1 is changed: the
 per-command rules (engagement, exposure, lures, dead ends, chains, goal progress, costs, response scores) are
 copied line by line from eemarl/envs/env.py and checked against it in test_sim.py (one stream, K=2, dead-end
-0.4 must give exactly the v.1 episode).
+0.4 must give exactly the v.1 episode outcomes). Response effects, engagement probabilities and the overlap of
+two recorded attacks in time are SIMULATED: the attacks were recorded separately, and the schedules that overlap
+them are synthetic.
 
 Time
   - A tick is one decision of the four agents. Each active stream executes exactly one recorded command per
@@ -18,17 +20,25 @@ Rule 1, same zone. Each zone executes ONE response per tick. If two streams are 
 Rule 2, shared high slots. At most K zones execute a high response (high_environment, high_persona) in a tick.
   High requests are served in rotating zone-ID priority, (t + j) mod 4 as in v.1's arbitrate. A request beyond
   K falls back to ordinary (v.1's fallback). A slot lasts one tick (1-tick hold): it is free again next tick.
-Rule 3, lure partners. A successful lure (engaged lure response) needs a partner: another zone that executes a
-  high response in the same tick (it cannot be luring, since a zone has one response). Each partner zone takes
-  at most `partner_capacity` handoffs per tick (default 1). Engaged lures are served in rotating zone-ID
-  priority, then rotating stream priority (sorted run IDs rotated by the tick). The stream's U_WIRE uniform
-  picks among open partners, as in v.1.
-  - partner found: the next command of that stream is redirected to the partner zone.
-  - no partner at all (dead end), or all partners full (blocked by capacity): the dead-end exposure draw with
-    probability `dead_end_exposure` (primary 0; v.1 used 0.4).
-  - A lure whose own command exposed the deception is not handed off (as in v.1) and uses no capacity.
-  Counted separately: lures engaged, partners found, handoffs engaged (the redirected command is engaged in the
-  partner zone), chains (that engagement used a high response; v.1's chain bonus), dead ends, capacity blocks.
+Rule 3, lure partners. A successful lure (engaged lure response) can hand the attacker's NEXT command to a
+  partner: another zone that executes a high response in the same tick (it cannot be luring, since a zone has
+  one response). Each partner zone takes at most `partner_capacity` handoffs per tick (default 1).
+  A lure NEEDS a handoff only if (a) its own command did not expose the deception and (b) the stream has a next
+  command. Only such lures reserve partner capacity. They are served in rotating zone-ID priority, then rotating
+  stream priority (sorted run IDs rotated by the tick); the stream's U_WIRE uniform picks among open partners,
+  as in v.1.
+  - handoff reserved: the next command of that stream is redirected to the partner zone.
+  - no partner zone at all: dead end, with the dead-end exposure draw (probability `dead_end_exposure`;
+    primary 0, v.1 0.4).
+  - partner zones exist but all are full: capacity block, also a dead end with the same draw.
+  Lures that need no handoff (exposed, or on the stream's last command) never reserve or block capacity:
+  - with a partner zone executing high, nothing further happens (v.1 wires them and the wire is never used);
+  - without any partner zone, they are a dead end with the dead-end draw, exactly as in v.1.
+  This is the 0.2 correction: in 0.1 a lure on the LAST command reserved capacity and could block another
+  stream's real handoff. One-stream outcomes are unchanged (the reservation had no effect there).
+  Counted separately: lure engagements, terminal lures, exposed lures, handoffs reserved, redirects (the next
+  command was executed in the partner zone), redirected commands engaged, chains (that engagement used a high
+  response; v.1's chain bonus), dead ends, capacity blocks.
 Rule 4, protection (P1). Per eligible stream (spec.p1, as in v.1): protected only if the stream ENDED without
   completing its goal. A stream that did not end is never counted as protected (reported as incomplete; with
   one command per tick this cannot happen, and it is asserted).
@@ -54,7 +64,7 @@ if str(V1) not in sys.path:
 from eemarl.envs.env import E, EEMARLEnv, action_costs, validated_actions  # noqa: E402
 from eemarl.envs.rules import PRIMARY  # noqa: E402
 
-VERSION = "concurrent sim 0.1 (2026-12-18)"
+VERSION = "concurrent sim 0.2 (2026-12-18)"
 HIGH = frozenset((2, 5))
 LURES = frozenset((3, 4))
 
@@ -65,6 +75,15 @@ class ConcurrentRules:
     dead_end_exposure: float = 0.0    # extra exposure risk of a lure without a partner (v.1: 0.4)
     partner_capacity: int = 1         # handoffs one partner zone can take per tick
     name: str = "primary: K=1, 1-tick hold, dead-end 0, partner capacity 1"
+
+    def __post_init__(self):
+        if not isinstance(self.k, int) or isinstance(self.k, bool) or not 0 <= self.k <= E.N_AGENTS:
+            raise ValueError("k must be an integer in [0, 4]")
+        if not isinstance(self.partner_capacity, int) or isinstance(self.partner_capacity, bool) \
+                or self.partner_capacity < 1:
+            raise ValueError("partner_capacity must be a positive integer")
+        if not (isinstance(self.dead_end_exposure, (int, float)) and 0.0 <= float(self.dead_end_exposure) <= 1.0):
+            raise ValueError("dead_end_exposure must be a probability")
 
     def to_dict(self):
         return {"k": self.k, "dead_end_exposure": self.dead_end_exposure,
@@ -99,8 +118,9 @@ class Stream:
 
     def __post_init__(self):
         self.zone = self.spec.entry
-        self.st = {"lure_engagements": 0, "partners_found": 0, "dead_ends": 0, "capacity_blocks": 0,
-                   "dead_end_exposures": 0, "handoffs": 0, "handoffs_engaged": 0, "lure_chains": 0,
+        self.st = {"lure_engagements": 0, "terminal_lures": 0, "exposed_lures": 0, "handoffs_reserved": 0,
+                   "dead_ends": 0, "capacity_blocks": 0, "dead_end_exposures": 0, "redirects": 0,
+                   "redirects_engaged": 0, "lure_chains": 0,
                    "undefended_commands": 0, "exposed_at": -1, "objective_at": -1, "same_zone_commands": 0,
                    "reward": 0.0}
 
@@ -118,6 +138,10 @@ class Stream:
 
 class ConcurrentEnv:
     def __init__(self, cfg, rules: ConcurrentRules = PRIMARY_RULES, base_rules=PRIMARY):
+        if not isinstance(rules, ConcurrentRules):
+            raise TypeError("rules must be ConcurrentRules")
+        if base_rules.capacity != "hard" or not base_rules.lure_redirect:
+            raise ValueError("the concurrent simulator implements the hard budget with lure redirects only")
         self.cfg = cfg
         self.crules = rules
         self.rules = replace(base_rules, dead_end_exposure=rules.dead_end_exposure)
@@ -130,10 +154,19 @@ class ConcurrentEnv:
 
     # ── episode ──────────────────────────────────────────────────────────────────────────────────────
     def reset(self, specs: Sequence, offsets: Sequence[int]):
-        if len(specs) != len(offsets) or not specs or min(offsets) != 0:
-            raise ValueError("one offset per stream, smallest offset 0")
+        if len(specs) != len(offsets) or not specs:
+            raise ValueError("one offset per stream")
+        if any(not isinstance(o, (int, np.integer)) or isinstance(o, bool) or o < 0 for o in offsets) \
+                or min(offsets) != 0:
+            raise ValueError("offsets must be non-negative integers with the smallest 0")
         if len({s.run_id for s in specs}) != len(specs):
             raise ValueError("streams must be distinct recorded attacks")
+        for sp in specs:
+            if sp.horizon < 1 or len(sp.positions) != sp.horizon or len(sp.goal_cmd) != sp.horizon \
+                    or sp.u.shape != (E.N_U, sp.horizon):
+                raise ValueError(f"{sp.run_id}: inconsistent episode spec")
+            if (np.asarray(sp.positions) < 0).any():
+                raise ValueError(f"{sp.run_id}: a command has no recorded position")
         self.streams: List[Stream] = [Stream(sp, int(o)) for sp, o in zip(specs, offsets)]
         self.T = 0
         self.done = False
@@ -245,21 +278,28 @@ class ConcurrentEnv:
             if not (r["engaged"] and r["d"] in LURES):
                 continue
             s.st["lure_engagements"] += 1
-            if not R.lure_redirect:
-                continue
+            terminal = r["t"] + 1 >= s.spec.horizon          # no next command to redirect
+            s.st["terminal_lures"] += int(terminal)
+            s.st["exposed_lures"] += int(r["exposed"])
             partners = [z for z in E.AGENT_ZONE if z != nz and int(acts[E.ZONE_AGENT[z]]) in HIGH]
-            open_p = [z for z in partners if used.get(z, 0) < self.crules.partner_capacity]
-            if open_p:
-                w = open_p[min(int(r["u"][E.U_WIRE] * len(open_p)), len(open_p) - 1)]
-                r["wired"] = w
-                if not r["exposed"]:
-                    used[w] = used.get(w, 0) + 1
+            dead = False
+            if terminal or r["exposed"]:                      # needs no handoff: never reserves or blocks
+                dead = not partners
             else:
+                open_p = [z for z in partners if used.get(z, 0) < self.crules.partner_capacity]
+                if open_p:
+                    w = open_p[min(int(r["u"][E.U_WIRE] * len(open_p)), len(open_p) - 1)]
+                    r["wired"] = w
+                    used[w] = used.get(w, 0) + 1
+                    s.st["handoffs_reserved"] += 1
+                else:
+                    dead = True
+                    s.st["capacity_blocks"] += int(bool(partners))
+            if dead:
                 s.st["dead_ends"] += 1
-                if partners:
-                    s.st["capacity_blocks"] += 1
                 if r["u"][E.U_DEAD] < R.dead_end_exposure:
                     r["exposed"] = True
+                    r["wired"] = -1
                     s.st["dead_end_exposures"] += 1
 
         # per-stream update, as v.1's step
@@ -271,21 +311,19 @@ class ConcurrentEnv:
                 s.burned = True
                 wired = -1
                 s.st["exposed_at"] = t
-            elif wired >= 0:
-                s.st["partners_found"] += 1
             new_technique = engaged and bool(set(labels) - s.depth_set)
             chain = False
             if engaged:
                 s.dwell += 1
                 s.depth_set.update(labels)
                 if r["followed"]:
-                    s.st["handoffs_engaged"] += 1
+                    s.st["redirects_engaged"] += 1
                 if r["followed"] and s.chain_open and d in HIGH:
                     s.st["lure_chains"] += 1
                     chain = True
             elif nz == s.spec.target and bool(s.spec.goal_cmd[t]):
                 s.progress += 1
-            s.st["handoffs"] += int(r["followed"])
+            s.st["redirects"] += int(r["followed"])
             s.chain_open = wired >= 0
             if wired >= 0:
                 s.pending = wired

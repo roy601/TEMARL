@@ -111,7 +111,7 @@ Known issues in this archive:
 Next steps:
 
 1. **Done (2026-12-18).** `pilot5/` is the 5-seed pilot code. It fixes paths, experiment identity (settings and hashes, checked before reuse) and repeat IDs. The `lab/` archive above stays as it was run.
-2. Run `pilot5/` on PC 1, on validation only. It trains Transformer+MAPPO under four curriculum conditions (neither, cost only, exposure only, both) and five more arms under `both`, with the same folds, seeds, budget and evaluation draws. It also runs the partner tests on executed actions: normal, partner removed, rate-matched timing within the same zone context (primary) and over the whole episode (descriptive). The decision rules in `pilot5/CRITERIA.json` are a draft. The user confirms them before the run, and the first run locks them.
+2. Run `pilot5/` on PC 1, on validation only. It trains Transformer+MAPPO under four curriculum conditions (neither, cost only, exposure only, both) and five more arms under `both`, with the same folds, seeds, budget and evaluation draws. It also runs the partner interventions on executed actions: normal, partner removed, a zone-stratified rate-matched intervention (primary) and an episode-wide one (descriptive). These are not pure timing tests; a gap is attributed to decoupling only where the realised usage matches within the locked tolerances. The decision rules in `pilot5/CRITERIA.json` (version 0.3) are a draft. The user confirms them before the run, and the first run locks them.
 3. Decide on a full v.2 run only after that pilot. The user freezes the protocol before any full run.
 
 ## 8. Coordination audit (added 2026-12-18)
@@ -155,14 +155,15 @@ Results (fold-equal mean: S2, S3 and S6 each weigh 1/3; h = 1 / 2 / 3):
 
   S1 and S6 attacks stay in one zone, so lures are not used there. Whether this is real coordination, or only a partner that always holds a high response, must be measured, for example with the partner's response conditioned on a lure.
 
-## 9. Concurrent simulator, engineering version 0.1 (added 2026-12-18)
+## 9. Concurrent simulator, engineering version 0.2 (added 2026-12-18, corrected the same day)
 
-`concurrent/` replays two distinct recorded attacks at once against the four zone agents. It uses K=1, a 1-tick hold, dead-end 0, and partner capacity 1; K=2 and dead-end 0.4 are kept as sensitivities. Details, tests and tables are in `concurrent/README.md`.
+`concurrent/` replays two distinct recorded attacks at once against the four zone agents. It uses K=1, a 1-tick hold, dead-end 0, and partner capacity 1; K=2 and dead-end 0.4 are kept as sensitivities. Details, tests and tables are in `concurrent/README.md`. This is exploratory work after the final v.1 test was seen; response effects and the overlap of attacks are simulated.
 
-- **The rules are tested.** One stream with v.1's values gives exactly the v.1 episode.
-- **Data.** The heuristic check uses only the 4 validation attacks of S2, S3 and S6 (6 pairs). It is an engineering check, not evidence.
-- **Allowed heuristics protect almost nothing** (P1 0.025), because they react one command late. A privileged reference that sees the current command reaches 0.55 alone.
-- **Concurrency costs protection.** With both attacks together and perfect information, P1 falls to 0.38.
-- **Coordination recovers it only when aimed at protection.** In the primary setting, joining wants by score margin gives +0.001 P1. Goal commands first gives +0.126 (5 of 6 pairs).
-- **The dead-end rule matters most.** With dead-end 0.4, lure-partner coordination gives +0.18 to +0.29 P1.
-- **Open decision for the user:** the primary dead-end value, 0 or 0.4.
+- **The rules are tested.** One stream with v.1's values gives exactly the v.1 episode. Version 0.2 stops terminal and exposed lures from reserving partner capacity (0.1 let them; the effect on the numbers was negligible).
+- **Data.** Only the 4 validation attacks of S2, S3 and S6. Their 6 pairs share attacks and are not independent; the 20 draws per run repeat the same attacks. It is an engineering check, not evidence.
+- **Comparisons now change one part at a time**, with information and local rule fixed (24 rules). Every number is saved per episode and can be recomputed with `python compare.py verify`.
+- **These particular allowed rules protect almost nothing** (P1 about 0.03), because they react one command late. That does not show allowed information cannot reach P1. The privileged levels (current command; goal commands) are references, not policies and not bounds.
+- **Concurrency costs protection.** With goal information, P1 is 0.550 alone and 0.437 together (independent rule).
+- **Primary setting: the gain comes from goal-first slot allocation.** That change alone gives +0.073 P1 (4 of 6 pairs higher, 0 lower) at +0.26 cost. Partner provision adds +0.010 P1 for +3.58 cost. The full joint rule gives +0.067. Margin priority without goal information lowers P1 (−0.026).
+- **Dead-end 0.4: partner provision dominates** (+0.25 P1). It also exists for a single stream, so it is mainly the v.1 lure mechanic, not concurrency.
+- **Not possible yet:** concurrent MAPPO or IPPO training (no training interface).

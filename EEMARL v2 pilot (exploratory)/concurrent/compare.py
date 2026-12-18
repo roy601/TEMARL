@@ -1,24 +1,25 @@
-"""Independent vs coordinated heuristic in the concurrent simulator (engineering check 0.1, 2026-12-18).
+"""Heuristic comparison in the concurrent simulator, version 0.2 (engineering check, 2026-12-18). No learning.
 
-Question: with the same replays, observations and slot budget, does joint allocation of the shared high slot
-(coordinated) protect more than each zone acting alone (independent)? No learning is involved.
+Question: with the same replays, information, local response rule and slot budget, how do E1, P1 and cost change
+when ONE part of the joint rule changes (slot allocation, denied-response handling, partner provision)?
 
 Data: the validation splits of folds S2, S3 and S6, the only splits with more than one run. They hold 4 distinct
-recorded attacks (6 unique pairs). No test split is read. Every result here reuses these 4 traces many times
-(schedules and uniform draws), so it is an ENGINEERING CHECK of the rules and of the workload, not evidence
-about attacks in general. Path C (new run-grouped train / validation / test bundles) is needed for that.
+recorded attacks, giving 6 pairs that share attacks (the pairs are NOT independent samples). No test split is
+read. The schedules that overlap two attacks are synthetic, and the 20 uniform draws per run are simulation
+draws of the same attack, not new attacks. Everything here is descriptive engineering evidence.
 
-Schedules: both orders of every pair, offsets (o1, o2) in 0..8 with the smaller one 0 (17 per pair).
-Draws: 20 pre-drawn uniform sets per run (the same draw r of a run in every schedule, setting and policy).
-Settings: primary K=1, dead-end 0; sensitivities K=2; dead-end 0.4; both (v.1 values).
-Reference "alone": each run replayed alone under the same setting and heuristic.
+Rules: heuristics.factorial(), 3 information levels x 2 x 2 x 2 = 24 rules; settings sim.SETTINGS.
+Reference "alone": each run replayed alone under the same setting and rule.
 
-Run:  python compare.py            (writes results/heuristics.json and results/HEURISTICS.md)
+Run:     python compare.py            -> results/v0.2/ (episodes_<setting>.json.gz, summary.json, HEURISTICS.md)
+Verify:  python compare.py verify     recomputes every saved number from the saved episode rows
+The 0.1 results (results/heuristics.json, results/HEURISTICS.md) are kept unchanged; the 0.1 code is in git
+commit fa969e0c3.
 """
 from __future__ import annotations
 
 import collections
-import hashlib
+import gzip
 import itertools
 import json
 import os
@@ -34,17 +35,40 @@ import heuristics as H
 import sim as S
 
 os.chdir(S.V1)
-from eemarl import cells  # noqa: E402
+from eemarl import cells, paths  # noqa: E402
 
 MAXOFF = 8
 DRAWS = 20
 SEED = 88_000_000
-OUT = HERE / "results"
+OUT = HERE / "results" / "v0.2"
+STREAM_SUMS = ("lure_engagements", "terminal_lures", "exposed_lures", "handoffs_reserved", "redirects",
+               "redirects_engaged", "lure_chains", "dead_ends", "capacity_blocks", "dead_end_exposures")
+POLICY_SUMS = ("high_wants", "high_wants_unserved", "partners_added", "lures_without_partner")
+COLUMNS = (("setting", "rule", "kind", "pair", "o1", "o2", "draw", "ticks", "cost", "high_executed", "env_denied",
+            "same_zone_ticks") + POLICY_SUMS + STREAM_SUMS
+           + ("run_a", "dwell_a", "protected_a", "p1_a", "exposed_a", "run_b", "dwell_b", "protected_b", "p1_b",
+              "exposed_b"))
+METRICS = ("E1", "P1", "joint", "cost", "high_executed")
 
 
-def code_identity():
-    return {p: hashlib.sha256((HERE / p).read_bytes().replace(b"\r\n", b"\n")).hexdigest()
-            for p in ("sim.py", "heuristics.py", "compare.py")}
+def rule_name(c):
+    return "/".join(c)
+
+
+def identity(runs, draws):
+    """Data, configuration, inherited code and local code, so a stale result can be recognised."""
+    cfg, base = cells.config()
+    return {
+        "version": S.VERSION,
+        "local_code_sha256": {p: paths.sha_lf(HERE / p) for p in ("sim.py", "heuristics.py", "compare.py")},
+        "inherited_code_sha256": paths.execution_code_identity(),
+        "data": {r["id"]: paths.fingerprint({k: r[k] for k in ("id", "scenario", "commands", "positions", "goal")})
+                 for r in runs},
+        "draws_sha256": paths.fingerprint([[d.u for d in ds] for ds in draws]),
+        "env_config": cfg.to_dict(), "base_rules": base.to_dict(),
+        "settings": {k: v.to_dict() for k, v in S.SETTINGS.items()},
+        "design": {"max_offset": MAXOFF, "draws": DRAWS, "seed": SEED, "rules": [rule_name(c) for c in H.factorial()],
+                   "folds": ["S2", "S3", "S6"], "split": "val"}}
 
 
 def eligible_runs():
@@ -60,156 +84,270 @@ def schedules():
     return [o for o in itertools.product(range(MAXOFF + 1), repeat=2) if min(o) == 0]
 
 
-def episode_row(env, st, rows, pol):
-    el = [r for r in rows if r["p1"]]
-    return {"E1": float(np.mean([r["dwell"] for r in rows])),
-            "P1": float(np.mean([r["protected"] for r in el])) if el else None,
-            "n_eligible": len(el), "cost": st["cost"], "ticks": st["ticks"],
-            "denied": st["denied_requests"], "binding": st["budget_binding_ticks"],
-            "same_zone": st["same_zone_ticks"], "high_executed": st["high_executed"],
-            "unserved_high_wants": getattr(pol, "_unserved", 0),
-            **{k: float(sum(r[k] for r in rows)) for k in ("lure_engagements", "partners_found", "dead_ends",
-                                                          "capacity_blocks", "handoffs_engaged", "lure_chains",
-                                                          "exposed", "dead_end_exposures")},
-            "streams": [{k: r[k] for k in ("run", "offset", "dwell", "protected", "p1", "exposed")} for r in rows]}
-
-
 class Counting:
-    """Wraps a heuristic and counts high wants that do not get a slot (comparable across both heuristics)."""
-    def __init__(self, pol, env):
-        self.pol, self.env, self._unserved = pol, env, 0
+    """Wraps a rule and sums its per-decision counts (high wants, unserved wants, partners added)."""
+
+    def __init__(self, pol):
+        self.pol, self.sums = pol, dict.fromkeys(POLICY_SUMS, 0)
 
     def __call__(self, view):
         a = self.pol(view)
-        W = self.pol.wants(view) if hasattr(self.pol, "wants") else H.agent_wants(self.env, view, self.pol.privileged)
-        wants = sum(w["high"] for w in W.values())
-        executed = sum(int(x) in S.HIGH for x in self.env.arbitrate(a))
-        self._unserved += max(0, wants - executed)
+        for k in POLICY_SUMS:
+            self.sums[k] += self.pol.last[k]
         return a
 
 
-def run_setting(name, rules, runs, draws):
-    env = S.ConcurrentEnv(cells.config()[0], rules)
-    out = {}
-    for pname, P in H.POLICIES.items():
-        rows = []
+def episode_row(setting, rule, kind, pair, off, draw, st, streams, sums):
+    row = {"setting": setting, "rule": rule, "kind": kind, "pair": pair, "o1": off[0], "o2": off[1], "draw": draw,
+           "ticks": st["ticks"], "cost": st["cost"], "high_executed": st["high_executed"],
+           "env_denied": st["denied_requests"], "same_zone_ticks": st["same_zone_ticks"], **sums}
+    for k in STREAM_SUMS:
+        row[k] = sum(x[k] for x in streams)
+    for tag, x in zip("ab", list(streams) + [None] * (2 - len(streams))):
+        row.update({f"run_{tag}": x and x["run"], f"dwell_{tag}": x and x["dwell"],
+                    f"protected_{tag}": x and x["protected"], f"p1_{tag}": x and x["p1"],
+                    f"exposed_{tag}": x and x["exposed"]})
+    return row
+
+
+def run_setting(name, runs, draws):
+    env = S.ConcurrentEnv(cells.config()[0], S.SETTINGS[name])
+    rows = []
+    for c in H.factorial():
         for ia, ib in itertools.combinations(range(len(runs)), 2):
             for off in schedules():
                 for r in range(DRAWS):
-                    pol = Counting(P(env), env)
+                    pol = Counting(H.Joint(env, *c))
                     st, srows = S.run_episode(env, [draws[ia][r], draws[ib][r]], list(off), pol)
-                    row = episode_row(env, st, srows, pol)
-                    row.update(pair=f"{runs[ia]['id']} + {runs[ib]['id']}", offsets=list(off), draw=r)
-                    rows.append(row)
-        alone = []
+                    if any(not x["completed"] for x in srows):
+                        raise RuntimeError("an episode ended with an unfinished stream")
+                    rows.append(episode_row(name, rule_name(c), "pair", f"{runs[ia]['id']} + {runs[ib]['id']}", off, r,
+                                            st, srows, pol.sums))
         for i in range(len(runs)):
             for r in range(DRAWS):
-                pol = Counting(P(env), env)
+                pol = Counting(H.Joint(env, *c))
                 st, srows = S.run_episode(env, [draws[i][r]], [0], pol)
-                alone.append(dict(episode_row(env, st, srows, pol), run=runs[i]["id"], draw=r))
-        out[pname] = {"pairs": rows, "alone": alone}
-    return out
+                rows.append(episode_row(name, rule_name(c), "alone", runs[i]["id"], (0, 0), r, st, srows, pol.sums))
+    return rows
+
+
+# ── aggregation: pure functions of the saved episode rows ─────────────────────────────────────────────────────
+
+def _streams(x):
+    return [t for t in "ab" if x[f"run_{t}"] is not None]
 
 
 def agg(rows):
-    m = lambda k: float(np.mean([x[k] for x in rows]))
-    p1 = [x["P1"] for x in rows if x["P1"] is not None]
+    st = [(x, t) for x in rows for t in _streams(x)]
+    el = [(x, t) for x, t in st if x[f"p1_{t}"]]
+    joint = [all(x[f"protected_{t}"] for t in _streams(x) if x[f"p1_{t}"]) for x in rows
+             if any(x[f"p1_{t}"] for t in _streams(x))]
     ticks = sum(x["ticks"] for x in rows)
-    per_tick = lambda k: sum(x[k] for x in rows) / ticks
-    n_lure = sum(x["lure_engagements"] for x in rows)
-    return {"episodes": len(rows), "E1_per_stream": m("E1"), "P1": float(np.mean(p1)) if p1 else None,
-            "episodes_with_eligible_stream": len(p1), "cost_per_episode": m("cost"), "cost_per_tick": per_tick("cost"),
-            "ticks_per_episode": m("ticks"), "budget_denials_per_tick": per_tick("denied"),
-            "budget_binding_tick_share": per_tick("binding"), "unserved_high_wants_per_tick": per_tick("unserved_high_wants"),
-            "same_zone_tick_share": per_tick("same_zone"), "high_executed_per_tick": per_tick("high_executed"),
-            "lure_engagements_per_episode": m("lure_engagements"),
-            "partner_found_share_of_lures": sum(x["partners_found"] for x in rows) / n_lure if n_lure else None,
-            "handoffs_engaged_per_episode": m("handoffs_engaged"), "chains_per_episode": m("lure_chains"),
-            "dead_ends_per_episode": m("dead_ends"), "capacity_blocks_per_episode": m("capacity_blocks"),
-            "exposed_streams_per_episode": m("exposed")}
+    n = len(rows)
+    lures = sum(x["lure_engagements"] for x in rows)
+    m = lambda k: sum(x[k] for x in rows) / n
+    return {"episodes": n, "streams": len(st), "eligible_streams": len(el),
+            "E1_per_stream": float(np.mean([x[f"dwell_{t}"] for x, t in st])),
+            "P1_per_eligible_stream": float(np.mean([x[f"protected_{t}"] for x, t in el])) if el else None,
+            "joint_protection": float(np.mean(joint)) if joint else None,
+            "episodes_with_eligible_stream": len(joint),
+            "cost_per_episode": m("cost"), "cost_per_tick": sum(x["cost"] for x in rows) / ticks,
+            "ticks_per_episode": ticks / n, "high_agent_ticks_per_episode": m("high_executed"),
+            "high_wants_unserved_per_tick": sum(x["high_wants_unserved"] for x in rows) / ticks,
+            "env_budget_denials_per_tick": sum(x["env_denied"] for x in rows) / ticks,
+            "same_zone_tick_share": sum(x["same_zone_ticks"] for x in rows) / ticks,
+            **{f"{k}_per_episode": m(k) for k in STREAM_SUMS + ("partners_added", "lures_without_partner")},
+            "handoff_reserved_share_of_lures": sum(x["handoffs_reserved"] for x in rows) / lures if lures else None}
 
 
-def paired(ind, coo, metric):
-    """coordinated - independent, matched by (pair, offsets, draw); per-pair means (6 pairs = the real units)."""
-    key = lambda x: (x["pair"], tuple(x["offsets"]), x["draw"])
-    a = {key(x): x for x in ind}
-    d = [(k[0], coo_x[metric] - a[k][metric]) for k, coo_x in ((key(x), x) for x in coo)
-         if coo_x[metric] is not None and a[k][metric] is not None]
+def _values(x, metric):
+    """The units a metric is averaged over: streams for E1, eligible streams for P1, episodes otherwise. With
+    these units the mean paired difference equals the difference of the aggregates in agg()."""
+    s = _streams(x)
+    if metric == "E1":
+        return [x[f"dwell_{t}"] for t in s]
+    el = [t for t in s if x[f"p1_{t}"]]
+    if metric == "P1":
+        return [x[f"protected_{t}"] for t in el]
+    if metric == "joint":
+        return [float(all(x[f"protected_{t}"] for t in el))] if el else []
+    return [float(x[metric])]
+
+
+def paired(rows_a, rows_b, metric):
+    """b - a, matched by pair, schedule, draw and stream; per-pair means. The 6 pairs share 4 attacks: descriptive."""
+    key = lambda x: (x["pair"], x["o1"], x["o2"], x["draw"])
+    A = {key(x): x for x in rows_a}
+    if set(A) != {key(x) for x in rows_b}:
+        raise ValueError("the two rules were not run on the same episodes")
     by = collections.defaultdict(list)
-    for p, v in d:
-        by[p].append(v)
-    per_pair = {p: float(np.mean(v)) for p, v in sorted(by.items())}
-    return {"episodes": len(d), "mean_diff": float(np.mean([v for _, v in d])),
-            "per_pair": per_pair, "pairs_better": sum(v > 0 for v in per_pair.values()),
-            "pairs_worse": sum(v < 0 for v in per_pair.values()), "pairs": len(per_pair)}
+    for x in rows_b:
+        a = A[key(x)]
+        if (a["run_a"], a["run_b"]) != (x["run_a"], x["run_b"]):
+            raise ValueError("stream order differs between the two rules")
+        by[x["pair"]] += [vb - va for va, vb in zip(_values(a, metric), _values(x, metric), strict=True)]
+    pp = {p: float(np.mean(v)) for p, v in sorted(by.items())}
+    allv = [d for v in by.values() for d in v]
+    return {"mean_diff": float(np.mean(allv)), "units": len(allv), "per_pair": pp,
+            "pairs_higher": sum(v > 0 for v in pp.values()), "pairs_lower": sum(v < 0 for v in pp.values()),
+            "pairs": len(pp)}
 
 
-def main():
-    t0 = time.time()
-    cfg, _ = cells.config()
-    runs = eligible_runs()
-    draws = [cells.R.specs([r], SEED + i, DRAWS, cfg) for i, r in enumerate(runs)]
-    res = {"version": S.VERSION, "code": code_identity(), "runs": [(r["id"], r["scenario"]) for r in runs],
-           "p1_eligible_runs": [r["id"] for r, d in zip(runs, draws) if d[0].p1],
-           "schedules_per_pair": len(schedules()), "draws": DRAWS, "seed": SEED, "settings": {}}
-    for name, rules in S.SETTINGS.items():
-        raw = run_setting(name, rules, runs, draws)
-        res["settings"][name] = {
-            "rules": rules.to_dict(),
-            "together": {p: agg(raw[p]["pairs"]) for p in raw},
-            "alone": {p: agg(raw[p]["alone"]) for p in raw},
-            "coordinated_minus_independent": {m: paired(raw["independent"]["pairs"], raw["coordinated"]["pairs"], m)
-                                              for m in ("E1", "P1", "cost")},
-            "privileged_coordinated_minus_independent": {
-                m: paired(raw["independent_privileged"]["pairs"], raw["coordinated_privileged"]["pairs"], m)
-                for m in ("E1", "P1", "cost")},
-            "protection_first_minus_independent_privileged": {
-                m: paired(raw["independent_privileged"]["pairs"], raw["protection_first_privileged"]["pairs"], m)
-                for m in ("E1", "P1", "cost")},
-        }
-        print(f"{name}: done ({time.time() - t0:.0f}s)", flush=True)
-    res["seconds"] = time.time() - t0
-    OUT.mkdir(exist_ok=True)
-    (OUT / "heuristics.json").write_text(json.dumps(res, indent=1), encoding="utf-8")
-    write_md(res)
+def contrasts(groups):
+    """One part changed at a time, information and local rule held constant; plus the combined rule."""
+    out = {}
+    for info in H.INFO:
+        base = (info, "rotating", "ordinary", "none")
+        for label, other in (("slot allocation only (priority vs rotating)", (info, "priority", "ordinary", "none")),
+                             ("denied handling only (cheap vs ordinary)", (info, "rotating", "cheap", "none")),
+                             ("partner provision only (provide vs none)", (info, "rotating", "ordinary", "provide")),
+                             ("all three parts together (joint rule vs independent)",
+                              (info, "priority", "cheap", "provide"))):
+            a, b = groups[rule_name(base)], groups[rule_name(other)]
+            out[f"{info}: {label}"] = {m: paired(a, b, m) for m in METRICS}
+    for label, (i1, i2) in (("information: current vs allowed (independent rule)", ("allowed", "current")),
+                            ("information + local rule: current_goal vs current (independent rule)",
+                             ("current", "current_goal"))):
+        a = groups[rule_name((i1, "rotating", "ordinary", "none"))]
+        b = groups[rule_name((i2, "rotating", "ordinary", "none"))]
+        out[label] = {m: paired(a, b, m) for m in METRICS}
+    return out
+
+
+def summarise(all_rows):
+    res = {}
+    for setting in S.SETTINGS:
+        rows = [x for x in all_rows if x["setting"] == setting]
+        pairs = collections.defaultdict(list)
+        alone = collections.defaultdict(list)
+        for x in rows:
+            (pairs if x["kind"] == "pair" else alone)[x["rule"]].append(x)
+        res[setting] = {"rules": S.SETTINGS[setting].to_dict(),
+                        "joint_protection_rule": ("episodes with at least one P1-eligible stream; 1 if every "
+                                                  "eligible stream in the episode is protected"),
+                        "together": {r: agg(v) for r, v in pairs.items()},
+                        "alone": {r: agg(v) for r, v in alone.items()},
+                        "contrasts": contrasts(pairs)}
     return res
 
 
-def write_md(res):
+# ── files ─────────────────────────────────────────────────────────────────────────────────────────────────────
+
+def _write_gz(path, obj):
+    tmp = path.with_name(path.name + ".tmp")
+    with open(tmp, "wb") as raw, gzip.GzipFile(filename="", mode="wb", fileobj=raw, mtime=0) as gz:
+        gz.write(json.dumps(obj).encode("utf-8"))
+    tmp.replace(path)
+    return paths.sha_file(path)
+
+
+def _read_rows(path):
+    d = json.loads(gzip.decompress(path.read_bytes()))
+    if d["columns"] != list(COLUMNS):
+        raise ValueError(f"{path.name}: unexpected columns")
+    return [dict(zip(d["columns"], r)) for r in d["rows"]]
+
+
+def _inputs():
+    cfg, _ = cells.config()
+    runs = eligible_runs()
+    return runs, [cells.R.specs([r], SEED + i, DRAWS, cfg) for i, r in enumerate(runs)]
+
+
+def _setting_job(name):
+    return run_setting(name, *_inputs())
+
+
+def main():
+    from concurrent.futures import ProcessPoolExecutor
+    t0 = time.time()
+    runs, draws = _inputs()
+    OUT.mkdir(parents=True, exist_ok=True)
+    ident = identity(runs, draws)
+    files, all_rows = {}, []
+    with ProcessPoolExecutor(max_workers=len(S.SETTINGS)) as ex:     # each setting is independent and seeded
+        results = dict(zip(S.SETTINGS, ex.map(_setting_job, list(S.SETTINGS))))
+    for name in S.SETTINGS:
+        rows = results[name]
+        all_rows += rows
+        f = OUT / f"episodes_{name}.json.gz"
+        files[f.name] = _write_gz(f, {"columns": list(COLUMNS), "rows": [[x[c] for c in COLUMNS] for x in rows]})
+        print(f"{name}: {len(rows)} episodes ({time.time() - t0:.0f}s)", flush=True)
+    out = {"identity": ident, "identity_sha256": paths.fingerprint(ident), "files": files,
+           "runs": [(r["id"], r["scenario"]) for r in runs],
+           "p1_eligible_runs": [r["id"] for r, d in zip(runs, draws) if d[0].p1],
+           "schedules_per_pair": len(schedules()), "draws": DRAWS, "settings": summarise(all_rows),
+           "seconds": time.time() - t0}
+    paths.write_json(OUT / "summary.json", out)
+    write_md(out)
+    return out
+
+
+def verify():
+    """Recompute everything from the saved episode rows; check hashes, counts, labels and the identity."""
+    out = json.loads((OUT / "summary.json").read_text(encoding="utf-8"))
+    runs, draws = _inputs()
+    problems = []
+    if out["identity_sha256"] != paths.fingerprint(identity(runs, draws)):
+        problems.append("identity differs from the current code, data or design (stale results)")
+    all_rows = []
+    n_pairs = len(runs) * (len(runs) - 1) // 2
+    expect = len(H.factorial()) * (n_pairs * len(schedules()) * DRAWS + len(runs) * DRAWS)
+    for name in S.SETTINGS:
+        f = OUT / f"episodes_{name}.json.gz"
+        if not f.exists() or paths.sha_file(f) != out["files"].get(f.name):
+            problems.append(f"{f.name} missing or changed")
+            continue
+        rows = _read_rows(f)
+        keys = [(x["rule"], x["kind"], x["pair"], x["o1"], x["o2"], x["draw"]) for x in rows]
+        if len(rows) != expect or len(set(keys)) != len(keys) or any(x["setting"] != name for x in rows):
+            problems.append(f"{f.name}: {len(rows)} rows (expected {expect}) or duplicated / foreign labels")
+        bad = [x for x in rows for t in _streams(x) if x[f"protected_{t}"] not in (0, 1) or x[f"dwell_{t}"] < 0]
+        if bad:
+            problems.append(f"{f.name}: values out of range")
+        all_rows += rows
+    if not problems and json.loads(json.dumps(paths._clean(summarise(all_rows)))) != out["settings"]:
+        problems.append("summary.json differs from the numbers recomputed from the episode rows")
+    print("verify:", "OK - every saved number was recomputed from the episode rows" if not problems else
+          "FAIL - " + "; ".join(problems))
+    return 0 if not problems else 1
+
+
+def write_md(out):
     f = lambda x, d=2: "-" if x is None else f"{x:.{d}f}"
-    L = ["# Concurrent simulator: independent vs coordinated heuristic (engineering check)", "",
-         f"{res['version']}. Validation runs only: {', '.join(r for r, _ in res['runs'])} "
-         f"(4 distinct attacks, 6 pairs; P1-eligible: {', '.join(res['p1_eligible_runs']) or 'none'}).",
-         f"{res['schedules_per_pair']} schedules per pair, {res['draws']} uniform draws per run. "
-         "These reuse the same 4 traces many times: an engineering check of rules and workload, not evidence.",
-         "The *_privileged rows see the current command (sealed from learned policies): a ceiling reference only.", ""]
-    for name, s in res["settings"].items():
+    L = ["# Concurrent simulator: heuristic comparison, version 0.2 (engineering check)", "",
+         f"{out['identity']['version']}. Validation runs only: {', '.join(r for r, _ in out['runs'])}. "
+         "4 distinct attacks give 6 pairs that share attacks: the pairs are not independent samples. "
+         f"{out['schedules_per_pair']} synthetic overlap schedules per pair and {out['draws']} simulation draws per "
+         "run; these are not new attacks. Response effects are simulated. Descriptive only.", "",
+         "Rules are info/slot/denied/partner (see heuristics.py). `current` and `current_goal` use privileged "
+         "information (the current command; goal commands): privileged-information references, not policies and "
+         "not proven upper bounds. No learned policy is involved.", ""]
+    for name, s in out["settings"].items():
         L += [f"## {s['rules']['name']}", "",
-              "| Heuristic | E1 per stream (together / alone) | P1 (together / alone) | Cost per episode | "
-              "Budget denials per tick | Unserved high wants per tick | Partner found (share of engaged lures) | "
-              "Handoffs engaged | Chains | Dead ends | Capacity blocks | Same-zone ticks |",
-              "|---|---|---|---|---|---|---|---|---|---|---|---|"]
-        for p in H.POLICIES:
-            t, a = s["together"][p], s["alone"][p]
-            L.append(f"| {p} | {f(t['E1_per_stream'])} / {f(a['E1_per_stream'])} | {f(t['P1'], 3)} / {f(a['P1'], 3)} | "
-                     f"{f(t['cost_per_episode'])} | {f(t['budget_denials_per_tick'], 3)} | "
-                     f"{f(t['unserved_high_wants_per_tick'], 3)} | {f(t['partner_found_share_of_lures'], 3)} | "
-                     f"{f(t['handoffs_engaged_per_episode'])} | {f(t['chains_per_episode'])} | "
-                     f"{f(t['dead_ends_per_episode'])} | {f(t['capacity_blocks_per_episode'])} | "
-                     f"{f(t['same_zone_tick_share'], 3)} |")
-        for key, title in (("coordinated_minus_independent", "Allowed information"),
-                           ("privileged_coordinated_minus_independent", "Privileged (ceiling reference)"),
-                           ("protection_first_minus_independent_privileged",
-                            "Privileged, protection-first vs independent")):
-            L += ["", f"{title}: coordinated minus independent, matched by pair, schedule and draw "
-                  "(per-pair means; the 6 pairs are the real units):", ""]
-            for m, d in s[key].items():
-                pp = ", ".join(f"{k}: {v:+.3f}" for k, v in d["per_pair"].items())
-                L.append(f"- {m}: {d['mean_diff']:+.3f} (pairs better {d['pairs_better']}/{d['pairs']}, "
-                         f"worse {d['pairs_worse']}) - {pp}")
+              "| Rule | E1 per stream (together / alone) | P1 per eligible stream (together / alone) | Joint protection "
+              "| Cost per episode | Cost per tick | High agent-ticks per episode | Unserved high wants per tick "
+              "| Capacity blocks | Handoffs reserved | Redirects engaged | Chains | Dead ends | Terminal lures |",
+              "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|"]
+        for r, t in s["together"].items():
+            a = s["alone"][r]
+            L.append(f"| {r} | {f(t['E1_per_stream'])} / {f(a['E1_per_stream'])} | "
+                     f"{f(t['P1_per_eligible_stream'], 3)} / {f(a['P1_per_eligible_stream'], 3)} | "
+                     f"{f(t['joint_protection'], 3)} | {f(t['cost_per_episode'])} | {f(t['cost_per_tick'], 3)} | "
+                     f"{f(t['high_agent_ticks_per_episode'])} | {f(t['high_wants_unserved_per_tick'], 3)} | "
+                     f"{f(t['capacity_blocks_per_episode'])} | {f(t['handoffs_reserved_per_episode'])} | "
+                     f"{f(t['redirects_engaged_per_episode'])} | {f(t['lure_chains_per_episode'])} | "
+                     f"{f(t['dead_ends_per_episode'])} | {f(t['terminal_lures_per_episode'])} |")
+        L += ["", "Paired differences (second minus first, matched by pair, schedule and draw; in brackets the pairs "
+              "higher / lower, out of 6 dependent pairs):", "",
+              "| Comparison | E1 | P1 | Joint protection | Cost per episode | High agent-ticks |", "|---|---|---|---|---|---|"]
+        for label, c in s["contrasts"].items():
+            cell = lambda m, d=3: f"{c[m]['mean_diff']:+.{d}f} ({c[m]['pairs_higher']}/{c[m]['pairs_lower']})"
+            L.append(f"| {label} | {cell('E1', 2)} | {cell('P1')} | {cell('joint')} | {cell('cost', 2)} | "
+                     f"{cell('high_executed', 2)} |")
         L.append("")
     (OUT / "HEURISTICS.md").write_text("\n".join(L) + "\n", encoding="utf-8")
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(verify() if sys.argv[1:] == ["verify"] else (main() and 0))
