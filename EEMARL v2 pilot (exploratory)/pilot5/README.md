@@ -87,7 +87,7 @@ The decision rules are in `CRITERIA.json`, version `0.3-draft`.
 | `preflight --device cuda` | CUDA forward and backward; loads every encoder the plan needs (90) and checks its hashes | any encoder is missing or changed |
 | `smoke --device cuda` | Transformer+MAPPO, 4 updates. It runs once straight through, and once interrupted after update 2 and resumed. Both must give the same decoded rows, usage records and actor tensors. | resume is not identical, or the cell is not complete |
 | `plan` / `verify [--require-actor]` | planned / complete / missing / invalid cells, with the reason for each invalid one; `--require-actor` also checks each `actor.pt` hash | `verify`: the stack or criteria lock is missing, or not every planned cell is complete |
-| `run --workers 12 --device cuda` | refuses draft or changed criteria and another stack; runs missing or invalid cells; complete cells are skipped; an unfinished cell resumes; a lost worker counts as a failure | any cell failed |
+| `run --workers 12 --device cuda` | refuses draft or changed criteria and another stack; runs missing or invalid cells; cells with verified data and actor weights are skipped; an unfinished cell resumes; a lost worker counts as a failure | any cell failed |
 | `summary` | `results/SUMMARY.md` and `summary.json`, decided with the locked criteria | – |
 
 `summary` reports:
@@ -97,7 +97,7 @@ The decision rules are in `CRITERIA.json`, version `0.3-draft`.
 - the MAPPO vs IPPO line for E1 and P1 (descriptive only: mean, folds higher and lower, and whether at least 5 of 6 folds share a sign);
 - the decisions, labelled with the criteria version and whether they are locked. A decision is printed only when all cells it needs are complete; otherwise it reads "not decided".
 
-`python test_pilot.py` runs 16 tests on CPU:
+`python test_pilot.py` runs 17 tests on CPU:
 - `summary` with known answers: synthetic results for all 270 cells give the expected curriculum PASS and FAIL, the MAPPO vs IPPO labels, and the three partner-intervention wordings with the right cell counts;
 - the curriculum schedule and each condition's parts; `neither` gives exactly the v.1 training; `both` changes training and the trainer is restored;
 - a resumed run equals an uninterrupted one; a resume state from another stack is discarded;
@@ -118,14 +118,20 @@ The Transformer smoke and the CUDA checks must run on PC 1.
 ## How to run (PC 1)
 
 ```
-cd C:\Users\user5\TEMARL
-git pull --no-rebase --no-edit
-cd "EEMARL v2 pilot (exploratory)\pilot5"
+Set-Location "C:\Users\user5\TEMARL\EEMARL v2 pilot (exploratory)\pilot5"
+# Use the lab Python environment that has CUDA-enabled PyTorch.
 python test_pilot.py
+if ($LASTEXITCODE) { throw "Pilot tests failed" }
 python pilot.py preflight --device cuda
+if ($LASTEXITCODE) { throw "CUDA or encoder check failed" }
 python pilot.py smoke --device cuda
+if ($LASTEXITCODE) { throw "Transformer resume check failed" }
 python pilot.py plan
-REM the user confirms CRITERIA.json ("status": "CONFIRMED ...") before this point
+```
+
+After these checks pass and the study owner confirms the criteria, run the following stages one at a time. Check each exit code before continuing.
+
+```powershell
 python pilot.py run --workers 12 --device cuda --only-block A
 python pilot.py run --workers 12 --device cuda --only-block B
 python pilot.py verify --require-actor

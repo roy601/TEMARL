@@ -376,14 +376,17 @@ def cell_status(cond, arm_name, fold_id, seed, root=RESULTS, env_steps=ENV_STEPS
         r = paths.read_json(p)
     except Exception as ex:
         return f"invalid: result.json cannot be read ({type(ex).__name__})"
+    if not isinstance(r, dict):
+        return "invalid: result.json must contain an object"
     exp = expected_identity(cond, arm_name, fold_id, seed, env_steps, hp, enc_root, select_repeats, repeats)
     if exp is None:
         return "invalid: encoder not adopted on this PC"
     if r.get("identity_sha256") != exp:
         return "invalid: identity differs (other code, data, encoder or design)"
-    if (r.get("condition"), r.get("arm"), r.get("fold"), r.get("seed")) != (cond, arm_name, fold_id, seed):
+    if ((r.get("condition"), r.get("arm"), r.get("fold"), r.get("seed")) != (cond, arm_name, fold_id, seed)
+            or r.get("scenario") != "S" + fold_id[0]):
         return "invalid: result.json describes another cell"
-    if set(r.get("hashes", {})) != set(DATA_FILES):
+    if not isinstance(r.get("hashes"), dict) or set(r["hashes"]) != set(DATA_FILES):
         return f"invalid: not exactly the {len(DATA_FILES)} expected data files"
     for k in DATA_FILES:
         f = dest / f"{k}.json.gz"
@@ -391,7 +394,10 @@ def cell_status(cond, arm_name, fold_id, seed, root=RESULTS, env_steps=ENV_STEPS
             return f"invalid: {k} missing or changed"
     if stack is not None and r.get("stack") != stack:
         return "invalid: produced on another device/software stack than results/RUN_STACK.json"
-    why = validate_cell(dest, r, fold_id, repeats)
+    try:
+        why = validate_cell(dest, r, fold_id, repeats)
+    except (TypeError, KeyError, ValueError, AttributeError, OverflowError) as ex:
+        return f"invalid: malformed cell data ({type(ex).__name__}: {ex})"
     if why:
         return f"invalid: {why}"
     if require_actor:
@@ -447,7 +453,7 @@ def _job(j):
     _, cond, arm, fold, seed, device, root = j
     root = Path(root)
     DEV.configure(device, threads())
-    st = cell_status(cond, arm, fold, seed, root, stack=locked_stack(root))
+    st = cell_status(cond, arm, fold, seed, root, stack=locked_stack(root), require_actor=True)
     if st == "complete":
         return "skip", f"skip (complete) {cond} {arm} {fold} s{seed}"
     try:
@@ -471,8 +477,8 @@ def status_report(only_block=None, root=RESULTS, require_actor=False):
 
 
 def preflight(device, only_block=None):
-    info = DEV.preflight(device)
     DEV.configure(device, threads())
+    info = DEV.preflight(device)
     need = sorted({(arms.get(arm).encoder, f, s) for _, _, arm, f, s in plan(only_block) if arms.get(arm).encoder})
     bad = []
     for enc, f, s in need:
@@ -677,8 +683,8 @@ def same_outputs(d1, d2):
 def smoke(device, arm):
     """A 4-update cell of `arm`. The same cell is run straight through, and also interrupted after update 2 and
     resumed. Both must give identical row files and actor (deterministic numerics on this stack)."""
-    DEV.preflight(device)
     DEV.configure(device, threads())
+    DEV.preflight(device)
     root = HERE / "results_smoke"
     shutil.rmtree(root, ignore_errors=True)
     hp = dict(trainer.HP, n_envs=4, rollout_len=8, n_evals=4, ppo_epochs=1)
@@ -740,6 +746,7 @@ def main(argv=None):
     if a.cmd == "smoke":
         return smoke(a.device, a.arm)
     # run
+    DEV.configure(a.device, threads())
     DEV.preflight(a.device)
     lock_criteria(root)
     lock_stack(a.device, root)

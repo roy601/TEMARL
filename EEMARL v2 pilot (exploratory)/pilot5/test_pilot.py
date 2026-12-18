@@ -2,6 +2,9 @@
 import copy
 import gzip
 import json
+from functools import partial
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
 import shutil
 import sys
 import types
@@ -293,6 +296,7 @@ def test_criteria_lock(tmp=Path(PL.HERE / "results_test_criteria")):
     shutil.rmtree(tmp, ignore_errors=True)
     tmp.mkdir()
     crit = json.loads(PL.CRITERIA.read_text())
+    crit["status"] = "DRAFT test fixture"
     f = tmp / "c.json"
     f.write_text(json.dumps(crit))
     try:
@@ -394,13 +398,14 @@ def _smoke_cell():
 
 
 def test_summary_decisions(tmp=Path(PL.HERE / "results_test_summary")):
-    """Known-answer test of summary(): synthetic result.json files for all 270 planned cells (built from a real
-    tiny cell), status forced to complete, then every decision is checked."""
-    src, _ = _smoke_cell()
-    base = json.loads((src / "result.json").read_text())
-    un = base["val_fresh"]["partner_usage"]["normal"]
-    assert un["partner_high_ticks"]
-    matched = dict(un, fallback_or_replacement_share=0.0, expected_partner_high_rate=un["partner_high_rate"])
+    """Exercise report decisions with deterministic, known inputs for all 270 cells."""
+    un = _usage([((1, 2),)] * 20)
+    matched = _usage([((1, 2),)] * 20, inner={})
+    base = {"val_fresh": {part: {} for part in PL.PARTS}}
+    base["val_fresh"]["partner_usage"] = {
+        "normal": un, "partner_removed": _usage([]),
+        "rate_matched": matched, "rate_matched_episode": matched,
+    }
     unmatched = dict(matched, partner_high_rate=un["partner_high_rate"] - 0.1,
                      expected_partner_high_rate=un["partner_high_rate"] - 0.1)
     E1 = {("neither", PL.MAIN_ARM): 5.0, ("cost", PL.MAIN_ARM): 5.0, ("exposure", PL.MAIN_ARM): 5.0,
@@ -492,7 +497,7 @@ def test_integrity_tampering(tmp=Path(PL.HERE / "results_test_tamper")):
     (dest / "result.json").write_text(json.dumps(res))
     assert "partner_usage.rate_matched differs" in status()
     res = fresh()
-    res["train_greedy"]["P1"] = 1.0
+    res["train_greedy"]["P1"] = -1.0
     (dest / "result.json").write_text(json.dumps(res))
     assert "train_greedy differs" in status()
 
@@ -535,11 +540,38 @@ def test_integrity_tampering(tmp=Path(PL.HERE / "results_test_tamper")):
     res = fresh()                                                     # result.json not readable
     (dest / "result.json").write_text("{ truncated")
     assert status().startswith("invalid: result.json cannot be read")
+    for malformed in ([], None, "unexpected"):
+        (dest / "result.json").write_text(json.dumps(malformed))
+        assert status() == "invalid: result.json must contain an object"
+    res = fresh()
+    res["hashes"] = None
+    (dest / "result.json").write_text(json.dumps(res))
+    assert status().startswith("invalid:")
     res = fresh()                                                     # actor required
     assert status(require_actor=True) == "complete"
     (dest / "actor.pt").unlink()
     assert status() == "complete" and status(require_actor=True) == "invalid: actor.pt missing or changed"
     shutil.rmtree(tmp, ignore_errors=True)
+
+
+def test_worker_repairs_incomplete_cells():
+    """Exercise the production skip/retry path with a small real CPU cell."""
+    budget = dict(env_steps=64, hp=dict(TINY, n_evals=2), repeats=3, select_repeats=2)
+    with TemporaryDirectory() as folder:
+        root = Path(folder)
+        stack = PL.lock_stack("cpu", root)
+        args = ("both", "NoHistory_MAPPO", "3_ssh_apt", 0)
+        job = ("A", *args, "cpu", folder)
+        dest = PL.cell_dir(*args, root)
+        with patch.object(PL, "cell_status", partial(PL.cell_status, **budget)), patch.object(
+                PL, "run_cell", partial(PL.run_cell, **budget)):
+            assert PL._job(job)[0] == "done"
+            (dest / "actor.pt").unlink()
+            assert PL._job(job)[0] == "done"
+            assert PL.cell_status(*args, root, stack=stack, require_actor=True) == "complete"
+            (dest / "result.json").write_text("[]")
+            assert PL._job(job)[0] == "done"
+            assert PL._job(job)[0] == "skip"
 
 
 def test_resume_state_of_other_stack_is_discarded(tmp=Path(PL.HERE / "results_test_resume_stack")):
