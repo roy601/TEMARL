@@ -122,20 +122,22 @@ How it works:
 
 - **Data.** It uses only the splits that have more than one distinct run. These are the validation splits of folds S2, S3 and S6, each with 3 runs from 3 different scenarios. Every other fold has exactly 1 validation run and 1 test run, so distinct concurrent attacks are not possible there with the old splits.
 - **Start order.** Every start order is enumerated, and each schedule is counted once.
-- **Reservations.** A high-response reservation is held for h ticks; h=1 is today's per-tick rule. A lure that wants a partner needs a high reservation in another zone. Existing reservations are honoured first; new requests are granted in a rotating order.
+- **Reservations.** A high-response reservation is held for h ticks; h=1 is today's per-tick rule. Existing reservations are honoured first; new requests are granted in a rotating order.
+- **One response per zone (fixed 2026-12-18).** When two streams are in the same zone in the same tick, the zone gives one response. It gives high if any stream there wants high; otherwise it gives a lure if any stream wants one. This is the audit's rule, not yet a decision for the simulator.
+- **Granted partners only (fixed 2026-12-18).** A lure counts a partner only if a granted high reservation is held in another zone after arbitration. Otherwise it asks for a new slot, which may be denied.
+- The first version of this audit (commit `5b1639834`) counted pending requests as partners and could count two responses in one zone. That raised the K=1 denial numbers; for example 21.6% instead of 14.8% of ticks with 2 streams, h=1.
 
 Results (mean of the three folds):
 
-| Streams | K | Hold h | Ticks with ≥2 zones active | Ticks with a denied request | Share of new requests denied |
-|---|---|---|---|---|---|
-| 2 | 2 | 1 | 35.0% | 0.0% | 0.0% |
-| 2 | 2 | 2 | 35.0% | 0.0% | 0.1% |
-| 2 | 2 | 3 | 35.0% | 0.3% | 1.6% |
-| 3 | 2 | 1 / 2 / 3 | 57.3% | 1.6% / 3.1% / 4.8% | 1.1% / 8.4% / 17.5% |
-| 2 | 1 | 1 / 2 / 3 | 35.0% | 21.6% / 31.3% / 36.8% | 19.8% / 59.1% / 73.9% |
-| 3 | 1 | 1 / 2 / 3 | 57.3% | 40.0% / 50.2% / 55.2% | 31.0% / 72.3% / 83.8% |
+| Streams | K | Hold h | Ticks with ≥2 zones active | Ticks with ≥2 streams in one zone | Ticks with a denied request | Share of new requests denied | Lures with a granted partner |
+|---|---|---|---|---|---|---|---|
+| 2 | 2 | 1 / 2 / 3 | 35.0% | 24.9% | 0.0% / 0.0% / 0.3% | 0.0% / 0.2% / 1.7% | 100% |
+| 3 | 2 | 1 / 2 / 3 | 57.3% | 47.9% | 1.6% / 3.0% / 4.3% | 1.1% / 7.8% / 15.7% | 100% |
+| 2 | 1 | 1 / 2 / 3 | 35.0% | 24.9% | 14.8% / 24.5% / 29.6% | 13.9% / 52.7% / 69.3% | 99.0% / 73.7% / 64.7% |
+| 3 | 1 | 1 / 2 / 3 | 57.3% | 47.9% | 31.6% / 42.6% / 47.2% | 25.1% / 67.1% / 81.0% | 98.1% / 72.3% / 66.8% |
 
-- **Start order.** It changes the numbers only a little. With 2 streams, K=1 and h=1, all orders give 0.350 / 0.216 against 0.372 / 0.231 with the biased grid.
+- **Same zone.** With 2 streams, both are in the same zone on 24.9% of active ticks, because S1 runs stay in the DMZ and S3 runs start there. The concurrent simulator needs a stated rule for this case before any training.
+- **Start order.** It changes the numbers only a little. With 2 streams, K=1 and h=1, all orders give 0.350 / 0.148 (ticks with ≥2 zones / ticks with a denial), against 0.372 / 0.152 with the biased grid.
 - **Two streams with K=2.** The shared budget almost never binds, even with 3-tick holds. A budget-based coordination test needs K=1, or 3 streams with holds.
 - **Removing the dead-end rule.** The concurrent plan drops the 0.4 dead-end risk. The earlier planner check found that this also removes most of the value of perfect teamwork: E1 +0.2 and P1 +0.02 to +0.03 at K=2.
 - **Coordination in today's environment.** After the curriculum, both learners use lures with a partner in S3 folds:
