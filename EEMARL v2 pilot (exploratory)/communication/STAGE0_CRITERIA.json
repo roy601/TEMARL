@@ -1,5 +1,5 @@
 {
-  "status": "CONFIRMED by the study owner on 2026-12-19 (the proposed defaults were accepted: \"Default চলবে\"), before any Stage 0 result existed; the run copies this file into results/stage0/CRITERIA_LOCK.json and summary decides with that copy",
+  "status": "CONFIRMED by the study owner on 2026-12-19 (the proposed defaults were accepted: \"Default চলবে\"), before any Stage 0 result existed; wording of criterion_2 clarified on 2026-12-19 after a code review and before any Stage 0 run (rule unchanged: a denied, unengaged goal-threatening command counts also when the stream was already exposed, as the definition states); the run copies this file into results/stage0/CRITERIA_LOCK.json and summary decides with that copy",
   "stage": "EEMARL v2 communication plan (COMMUNICATION_MAPPO_PLAN.md rev. 3), Stage 0: arbitration diagnosis, no training",
   "kind": "exploratory screening on validation data only; Part 1 = associations, Part 2 = interventions on the pilot 0.1 policies; no confirmatory claim; no test split is read",
   "inputs": {
@@ -26,7 +26,8 @@
     },
     "criterion_2": {
       "metric": "slot denial-associated loss share under the normal rule",
-      "definition": "lost eligible streams with at least one goal-threatening command that was not engaged while its defending zone had requested high and was denied by the budget arbitration (D_fail) / lost eligible streams",
+      "definition": "lost eligible streams with at least one goal-threatening command that was not engaged while its defending zone had requested high and was denied by the budget arbitration (D_fail), whether or not the stream was already exposed / lost eligible streams",
+      "reported_alongside": "the same share counting only denials on streams not yet exposed (no response can engage a command of an exposed stream); not used by the decision",
       "per_cell": "numerator / denominator; N/A when no eligible stream was lost",
       "aggregation": "mean over seeds within each fold (N/A cells left out), then mean over folds (N/A folds left out); all N/A -> criterion not met",
       "at_least": 0.20
@@ -38,6 +39,8 @@
     "min_pairs_same_sign": 10,
     "use": "descriptive label of the intervention differences only (same rule as pilot 0.1: all 3 fold means of one sign and at least 10 of 15 pairs of that sign)"
   },
+  "partner_events": "reported per command: handoffs, redirects (engaged / not engaged), chains, capacity blocks, nonterminal unexposed lures without any partner zone, and dead ends that needed no handoff (terminal or exposed lure). Only capacity blocks, missing partners and redirected commands that were not engaged count as partner failures",
+  "development_runs": "a run that is not the declared 30-cell design (production folders and design, all folds, seeds and arms) is labelled a development diagnostic and gives no project decision",
   "case_study": "S3 (largest mean MAPPO - IPPO P1 gap in pilot 0.1), same tables as every fold, plus seed-wise MAPPO - IPPO differences and representative traces chosen by a declared rule (normal trace of seed 0; per pathway the first lost eligible stream in bundle order, then slot order)",
   "after_stage0": "Response or partner replays, if Part 1 shows N_fail, G_fail or partner failures are common, are declared post hoc. Stage A criteria are written and locked before any Stage A result exists."
 }

@@ -12,8 +12,9 @@ was lost. Diagnosis only, no training. Nothing in concurrent/ or concurrent_trai
                   rule, and a losing request falls back to response 0, as in the simulator.
   DiagAdapter     concurrent_training's Adapter on an ArbitratedEnv, plus a compact trace of every command and tick
   diag_evaluate   evaluate.evaluate's greedy loop (same batching), with DiagAdapter; returns (rows, traces)
-  classify        events at goal-threatening commands, lost-stream pathways, slot use, slot denial-associated
-                  loss share (association only)
+  check_trace     a saved trace re-checked against its bundle row, the episode specs and the simulator's rules
+  classify        request outcomes and exposure at goal-threatening commands, lost-stream pathways, partner
+                  events, slot use, slot denial-associated loss share (association only)
 
 Goal-threatening command (the simulator's own progress rule in sim.py): the command's goal flag is true AND its
 effective zone, after any pending redirect, is the stream's target. Goal progress grows exactly when such a
@@ -30,8 +31,10 @@ Exposure is deliberately NOT used: a goal-threatening command of an already expo
 """
 from __future__ import annotations
 
+import functools
 import hashlib
 import json
+import math
 import sys
 from collections import defaultdict
 from pathlib import Path
@@ -124,18 +127,30 @@ class ArbitratedEnv(S.ConcurrentEnv):
 
 # ── trace ────────────────────────────────────────────────────────────────────────────────────────────────
 
-CMD_COLUMNS = ("slot", "T", "t", "nz", "ag", "threat", "req", "granted", "prop", "d", "engaged", "exposed",
-               "burned_before", "progress_before", "progress_after", "followed", "wired", "capacity_block",
-               "dead_end", "chain", "objective", "done")
+CMD_COLUMNS = ("slot", "T", "t", "pos", "nz", "target", "goal", "ag", "threat", "req", "granted", "prop", "d",
+               "engaged", "exposed", "engagement_exposure", "burned_before", "progress_before", "progress_after", "followed", "wired",
+               "capacity_block", "dead_end", "dead_end_exposure", "new_technique", "chain", "reward", "objective",
+               "done")
 COL = {c: i for i, c in enumerate(CMD_COLUMNS)}
-TICK_COLUMNS = ("T", "proposed", "base", "executed", "changed", "use")
+TICK_COLUMNS = ("T", "proposed", "base", "executed", "changed", "use", "cost", "inputs_sha")
+TCOL = {c: i for i, c in enumerate(TICK_COLUMNS)}
 USE = ("threat", "command", "exposed_stream", "partner_only", "no_command")
+HIGH_LIST = sorted(HIGH)
 
 
 def random_key(cell_seed: int, bundle_key: dict):
     """Independent of batch size, bundle order and worker: the cell seed + a hash of the full bundle key."""
     raw = hashlib.sha256(json.dumps(bundle_key, sort_keys=True).encode("utf-8")).digest()
     return (int(cell_seed),) + tuple(int.from_bytes(raw[i:i + 4], "little") for i in range(0, 16, 4))
+
+
+def inputs_digest(ad) -> str:
+    """Fingerprint (48 bits) of the actor's pre-action arrays. The arrays themselves are too large to keep for
+    every tick; a deterministic replay regenerates them and must give the same fingerprint."""
+    h = hashlib.sha256()
+    for x in (ad.local, ad.h, ad.mask, ad.sighted, ad.recent):
+        h.update(np.ascontiguousarray(x, np.float32).tobytes())
+    return h.hexdigest()[:12]
 
 
 class DiagAdapter(AD.Adapter):
@@ -155,12 +170,14 @@ class DiagAdapter(AD.Adapter):
         env = self.env
         if self.done:
             raise RuntimeError("step() on a finished bundle; call reset()")
+        digest = inputs_digest(self)                     # the arrays the actor used for this tick
         T = int(env.T)
         slot = {s.key: k for k, s in enumerate(env.streams)}
         pre = {}
         for s in env.active():
             nz, thr = env.next_command(s)
-            pre[s.key] = (s.t, nz, thr, bool(s.burned), int(s.progress), s.st["capacity_blocks"], s.st["dead_ends"])
+            pre[s.key] = (s.t, nz, thr, bool(s.burned), int(s.progress), s.st["capacity_blocks"], s.st["dead_ends"],
+                          s.st["dead_end_exposures"])
         r, done, info, n_cmd = super().step(actions)
         prop, exe = [int(x) for x in info["proposed"]], [int(x) for x in info["executed"]]
         if env.last is None or env.last["T"] != T or env.last["acts"] != exe:
@@ -172,7 +189,7 @@ class DiagAdapter(AD.Adapter):
         for x in recs:
             key = x["s"]
             s = streams[key]
-            t, nz, thr, burned, prog, cb, de = pre[key]
+            t, nz, thr, burned, prog, cb, de, dx = pre[key]
             if x["t"] != t or x["nz"] != nz:
                 raise RuntimeError(f"{key}: expected zone {nz} at command {t}, the simulator executed zone "
                                    f"{x['nz']} at command {x['t']}")
@@ -180,29 +197,21 @@ class DiagAdapter(AD.Adapter):
                 raise RuntimeError(f"{key}: goal progress disagrees with the goal-threatening definition at "
                                    f"command {t}")
             ag = -1 if x["ag"] is None else int(x["ag"])
-            self.cmds.append([slot[key], T, t, nz, ag, int(thr),
-                              int(ag >= 0 and prop[ag] in HIGH), int(ag >= 0 and exe[ag] in HIGH),
-                              prop[ag] if ag >= 0 else -1, int(x["d"]), int(x["engaged"]), int(x["exposed"]),
-                              int(burned), prog, int(s.progress), int(x["followed"]), int(x["wired"]),
-                              s.st["capacity_blocks"] - cb, s.st["dead_ends"] - de, int(x["chain"]),
-                              int(s.objective), int(s.done)])
-        use = []
-        for i, z in enumerate(E.AGENT_ZONE):
-            if exe[i] not in HIGH:
-                use.append(-1)
-                continue
-            here = [x for x in recs if x["nz"] == z]
-            if any(pre[x["s"]][2] for x in here):
-                use.append(0)                            # a goal-threatening command in the zone
-            elif any(not pre[x["s"]][3] for x in here):
-                use.append(1)                            # a command of an unexposed stream, not goal-threatening
-            elif here:
-                use.append(2)                            # only commands of already exposed streams
-            elif any(x["wired"] == z for x in recs):
-                use.append(3)                            # no command; the zone took a partner handoff
-            else:
-                use.append(4)                            # no command and no handoff
-        self.ticks.append([T, prop, env.last["base"], exe, int(env.last["base"] != exe), use])
+            rho = self.cfg.efficacy * env.score(x["labels"], x["d"]) if ag >= 0 and not burned else 0.0
+            eng_exp = bool(x["engaged"]) and s.spec.u[E.U_BURN, t] < self.cfg.beta * (1.0 - rho)
+            row = {"slot": slot[key], "T": T, "t": t, "pos": int(s.spec.positions[t]), "nz": nz,
+                   "target": int(s.spec.target), "goal": int(bool(s.spec.goal_cmd[t])), "ag": ag, "threat": int(thr),
+                   "req": int(ag >= 0 and prop[ag] in HIGH), "granted": int(ag >= 0 and exe[ag] in HIGH),
+                   "prop": prop[ag] if ag >= 0 else -1, "d": int(x["d"]), "engaged": int(x["engaged"]),
+                   "exposed": int(x["exposed"]), "engagement_exposure": int(eng_exp), "burned_before": int(burned), "progress_before": prog,
+                   "progress_after": int(s.progress), "followed": int(x["followed"]), "wired": int(x["wired"]),
+                   "capacity_block": s.st["capacity_blocks"] - cb, "dead_end": s.st["dead_ends"] - de,
+                   "dead_end_exposure": s.st["dead_end_exposures"] - dx, "new_technique": int(x["new_technique"]),
+                   "chain": int(x["chain"]), "reward": float(x["reward"]), "objective": int(s.objective),
+                   "done": int(s.done)}
+            self.cmds.append([row[c] for c in CMD_COLUMNS])
+        self.ticks.append([T, prop, env.last["base"], exe, int(env.last["base"] != exe),
+                           slot_use(self.cmds[-len(recs):], exe), float(info["cost"]), digest])
         return r, done, info, n_cmd
 
     def trace(self) -> dict:
@@ -213,6 +222,27 @@ class DiagAdapter(AD.Adapter):
                              "progress": int(s.progress), "horizon": int(s.spec.horizon)}
                             for k, s in enumerate(self.env.streams)],
                 "changed_decisions": int(self.env.changed_decisions), "cmds": self.cmds, "ticks": self.ticks}
+
+
+def slot_use(tick_cmds, exe):
+    """Per agent: -1 (no high executed) or the index in USE of what its executed high response met this tick."""
+    out = []
+    for i, z in enumerate(E.AGENT_ZONE):
+        if exe[i] not in HIGH:
+            out.append(-1)
+            continue
+        here = [c for c in tick_cmds if c[COL["nz"]] == z]
+        if any(c[COL["threat"]] for c in here):
+            out.append(0)                                # a goal-threatening command in the zone
+        elif any(not c[COL["burned_before"]] for c in here):
+            out.append(1)                                # a command of an unexposed stream, not goal-threatening
+        elif here:
+            out.append(2)                                # only commands of already exposed streams
+        elif any(c[COL["wired"]] == z for c in tick_cmds):
+            out.append(3)                                # no command; the zone took a partner handoff
+        else:
+            out.append(4)                                # no command and no handoff
+    return out
 
 
 @torch.no_grad()
@@ -254,37 +284,260 @@ def diag_evaluate(actor, bundles: Sequence, bank, cfg, crules=S.PRIMARY_RULES, d
     return rows, traces
 
 
+# ── independent check of a saved trace ──────────────────────────────────────────────────────────────────
+
+@functools.lru_cache(maxsize=8)
+def _reference(cfg, crules, base_rules):
+    """A plain simulator used only for its response scores, costs and rules."""
+    return S.ConcurrentEnv(cfg, crules, base_rules)
+
+
+def normal_arbitration(proposed, T, k):
+    acts = list(proposed)
+    requests = [i for i in [(T + j) % A for j in range(A)] if acts[i] in HIGH]
+    for i in requests[k:]:
+        acts[i] = 0
+    return acts
+
+
+def check_trace(tr, row, bundle, cfg, crules=S.PRIMARY_RULES, base_rules=PRIMARY):
+    """None if a saved trace agrees with (a) its bundle row, (b) the bundle's own episode specs and uniforms and
+    (c) the simulator's rules for zones, engagement, exposure, progress, depth, chains, reward, costs, budget and
+    termination; otherwise the first disagreement. Partner events are checked against each tick's executed
+    responses and the partner capacity (which lure needed a partner, whether one existed, whether all were full);
+    only the choice among several open partners (a rotating order plus a uniform) is not re-drawn."""
+    ref = _reference(cfg, crules, base_rules)
+    R, k, gs = ref.rules, crules.k, int(cfg.goal_steps)
+    specs = bundle.specs
+    if tr["goal_steps"] != gs or len(tr["streams"]) != len(specs) or len(row["streams"]) != len(specs):
+        return "trace does not describe this bundle"
+    ticks = tr["ticks"]
+    Ts = [x[0] for x in ticks]
+    if Ts != sorted(set(Ts)) or len(ticks) != row["ticks"] or len(ticks) != row["env_ticks"]:
+        return "tick list disagrees with the row"
+    by_T = {x[0]: x for x in ticks}
+    tot = {"req": 0, "den": 0, "hi": 0, "changed": 0, "cost": 0.0}
+    for T, prop, base, exe, changed, use, cost, digest in ticks:
+        p, b, x = np.asarray(prop), np.asarray(base), np.asarray(exe)
+        if p.shape != (A,) or b.shape != (A,) or x.shape != (A,) or not isinstance(digest, str) or len(digest) != 12:
+            return f"tick {T}: malformed record"
+        rq, hi = np.isin(p, HIGH_LIST), np.isin(x, HIGH_LIST)
+        if ((x != p) & ~(rq & (x == 0))).any() or int(hi.sum()) != min(k, int(rq.sum())):
+            return f"tick {T}: executed responses are not the proposals with denied requests set to 0"
+        if list(base) != normal_arbitration(prop, T, k):
+            return f"tick {T}: normal-rule record is not the simulator's rotating priority"
+        if changed != int(list(base) != list(exe)):
+            return f"tick {T}: changed flag disagrees with the responses"
+        if not math.isclose(cost, float(ref.costs[x].sum()), abs_tol=1e-9):
+            return f"tick {T}: cost disagrees with the executed responses"
+        tot["req"] += int(rq.sum())
+        tot["den"] += int((rq & ~hi).sum())
+        tot["hi"] += int(hi.sum())
+        tot["changed"] += changed
+        tot["cost"] += cost
+    if (tot["req"], tot["den"], tot["hi"], tot["hi"]) != (row["high_requests"], row["denials"], row["grants"],
+                                                          row["env_high_executed"]) \
+            or tot["changed"] != tr["changed_decisions"] or not math.isclose(tot["cost"], row["env_cost"], abs_tol=1e-7):
+        return "request, grant, denial or cost totals disagree with the row"
+    cmds = tr["cmds"]
+    if len(cmds) != row["commands"] or any(len(c) != len(CMD_COLUMNS) for c in cmds):
+        return "command count disagrees with the row"
+    for T, x in by_T.items():
+        here = [c for c in cmds if c[COL["T"]] == T]
+        if not here or x[TCOL["use"]] != slot_use(here, x[TCOL["executed"]]):
+            return f"tick {T}: slot use disagrees with the commands"
+    for slot, (spec, srow, srec) in enumerate(zip(specs, row["streams"], tr["streams"])):
+        cs = sorted((c for c in cmds if c[COL["slot"]] == slot), key=lambda c: c[COL["t"]])
+        if [c[COL["t"]] for c in cs] != list(range(len(cs))) or not cs:
+            return f"slot {slot}: commands are not consecutive"
+        if srec["slot"] != slot or srec["run"] != spec.run_id or srec["horizon"] != spec.horizon \
+                or srec["p1"] != int(bool(spec.p1)) or srow["run"] != spec.run_id:
+            return f"slot {slot}: stream record disagrees with the episode spec"
+        depth, burned, progress, prev = set(), False, 0, None
+        n = {"dwell": 0, "redirects": 0, "redirects_engaged": 0, "lure_chains": 0, "handoffs_reserved": 0,
+             "dead_ends": 0, "capacity_blocks": 0, "dead_end_exposures": 0, "lure_engagements": 0,
+             "terminal_lures": 0, "exposed_lures": 0, "undefended_commands": 0, "reward": 0.0}
+        for i, c in enumerate(cs):
+            g = {col: c[COL[col]] for col in CMD_COLUMNS}
+            t = g["t"]
+            where = f"slot {slot} command {t}"
+            tick = by_T.get(g["T"])
+            if tick is None or g["T"] != bundle.offsets[slot] + t:
+                return f"{where}: tick index disagrees with the stream's offset"
+            if (g["pos"], g["target"], g["goal"]) != (int(spec.positions[t]), int(spec.target),
+                                                      int(bool(spec.goal_cmd[t]))):
+                return f"{where}: recorded zone, target or goal flag disagrees with the episode spec"
+            redirected = prev is not None and prev["wired"] >= 0
+            if g["followed"] != int(redirected) or g["nz"] != (prev["wired"] if redirected else g["pos"]):
+                return f"{where}: executed zone disagrees with the recorded zone and the redirect"
+            ag = E.ZONE_AGENT.get(g["nz"], -1)
+            if g["ag"] != ag or g["threat"] != int(bool(g["goal"]) and g["nz"] == g["target"]):
+                return f"{where}: defending agent or goal-threatening flag is wrong"
+            prop, exe = tick[TCOL["proposed"]], tick[TCOL["executed"]]
+            want = (prop[ag], exe[ag], int(prop[ag] in HIGH), int(exe[ag] in HIGH)) if ag >= 0 else (-1, E.NULL, 0, 0)
+            if (g["prop"], g["d"], g["req"], g["granted"]) != want:
+                return f"{where}: request, grant or response disagrees with the tick record"
+            if (g["burned_before"], g["progress_before"]) != (int(burned), progress):
+                return f"{where}: exposure or progress does not continue from the previous command"
+            labels, u = spec.commands[t], spec.u[:, t]
+            rho = cfg.efficacy * ref.score(labels, g["d"]) if ag >= 0 and not burned else 0.0
+            engaged = ag >= 0 and not burned and u[E.U_ENGAGE] < rho
+            eng_exposed = engaged and u[E.U_BURN] < cfg.beta * (1.0 - rho)
+            lure = engaged and g["d"] in S.LURES
+            terminal = t + 1 >= spec.horizon
+            if g["engaged"] != int(engaged) or g["engagement_exposure"] != int(eng_exposed):
+                return f"{where}: engagement or its exposure disagrees with the uniforms and response scores"
+            if (g["dead_end"] or g["capacity_block"] or g["wired"] >= 0) and not lure:
+                return f"{where}: partner event without an engaged lure"
+            if g["capacity_block"] and not g["dead_end"]:
+                return f"{where}: capacity block that is not a dead end"
+            if g["wired"] >= 0 and (eng_exposed or terminal or g["dead_end"] or g["wired"] == g["nz"]
+                                    or g["wired"] not in E.ZONE_AGENT
+                                    or exe[E.ZONE_AGENT[g["wired"]]] not in HIGH):
+                return f"{where}: handoff to a zone that cannot take it"
+            dx = bool(g["dead_end"]) and u[E.U_DEAD] < R.dead_end_exposure
+            if g["dead_end_exposure"] != int(dx) or g["exposed"] != int(eng_exposed or dx):
+                return f"{where}: exposure disagrees with the uniforms"
+            new = engaged and bool(set(labels) - depth)
+            chain = engaged and redirected and g["d"] in HIGH
+            if g["new_technique"] != int(new) or g["chain"] != int(chain):
+                return f"{where}: new technique or chain is wrong"
+            progress += int(bool(g["threat"]) and not engaged)
+            if g["progress_after"] != progress:
+                return f"{where}: goal progress is wrong"
+            rew = float(engaged)
+            if cfg.reward == "proposal":
+                rew += cfg.depth_bonus * float(new) - cfg.exposure_penalty * float(g["exposed"])
+            rew += R.chain_bonus * float(chain)
+            if not math.isclose(g["reward"], rew, abs_tol=1e-9):
+                return f"{where}: reward disagrees with its components"
+            last = i == len(cs) - 1
+            if g["done"] != int(last) or g["objective"] != int(last and progress >= gs) \
+                    or (not last and progress >= gs) or (last and progress < gs and len(cs) != spec.horizon):
+                return f"{where}: termination is wrong"
+            if engaged:
+                depth.update(labels)
+            burned = burned or bool(g["exposed"])
+            n["dwell"] += int(engaged)
+            n["redirects"] += int(redirected)
+            n["redirects_engaged"] += int(redirected and engaged)
+            n["lure_chains"] += int(chain)
+            n["handoffs_reserved"] += int(g["wired"] >= 0)
+            n["dead_ends"] += g["dead_end"]
+            n["capacity_blocks"] += g["capacity_block"]
+            n["dead_end_exposures"] += g["dead_end_exposure"]
+            n["lure_engagements"] += int(lure)
+            n["terminal_lures"] += int(lure and terminal)
+            n["exposed_lures"] += int(lure and eng_exposed)
+            n["undefended_commands"] += int(ag < 0)
+            n["reward"] += rew
+            prev = g
+        if (srec["progress"], srec["objective"]) != (progress, int(progress >= gs)):
+            return f"slot {slot}: stream record disagrees with its commands"
+        want = dict(n, length=len(cs), depth=len(depth), exposed=int(burned), goal_progress=progress,
+                    protected=int(progress < gs), completed=1)
+        for key, v in want.items():
+            if not math.isclose(float(srow[key]), float(v), abs_tol=1e-7):
+                return f"slot {slot}: row field {key} = {srow[key]} but the trace gives {v}"
+    return check_partners(cmds, by_T, specs, crules.partner_capacity)
+
+
+def check_partners(cmds, by_T, specs, capacity):
+    """Per tick: a terminal or engagement-exposed lure never takes a partner and is a dead end only if no other zone
+    executes high; any other engaged lure takes an open partner, or is a dead end that is a capacity block exactly
+    when partners existed and every one of them was full; no partner zone takes more than its capacity."""
+    for T, x in by_T.items():
+        exe = x[TCOL["executed"]]
+        here = [c for c in cmds if c[COL["T"]] == T]
+        used = defaultdict(int)
+        for c in here:
+            if c[COL["wired"]] >= 0:
+                used[c[COL["wired"]]] += 1
+        if any(v > capacity for v in used.values()):
+            return f"tick {T}: a partner zone took more handoffs than its capacity"
+        for c in here:
+            if not (c[COL["engaged"]] and c[COL["d"]] in S.LURES):
+                continue
+            where = f"tick {T} slot {c[COL['slot']]}"
+            partners = [z for z in E.AGENT_ZONE if z != c[COL["nz"]] and exe[E.ZONE_AGENT[z]] in HIGH]
+            if c[COL["t"]] + 1 >= specs[c[COL["slot"]]].horizon or c[COL["engagement_exposure"]]:
+                if c[COL["wired"]] >= 0 or c[COL["capacity_block"]] or c[COL["dead_end"]] != int(not partners):
+                    return f"{where}: a lure that needed no handoff has a wrong partner event"
+            elif c[COL["wired"]] < 0:
+                full = all(used[z] >= capacity for z in partners)
+                if not c[COL["dead_end"]] or c[COL["capacity_block"]] != int(bool(partners)) or not full:
+                    return f"{where}: a lure without a handoff although a partner zone was open"
+    return None
+
+
 # ── classification (association only) ───────────────────────────────────────────────────────────────────
 
-EVENTS = ("D_fail", "D_success", "N_fail", "N_success", "G_fail", "G_success", "X", "U")
+OUTCOMES = ("D_fail", "D_success", "N_fail", "N_success", "G_fail", "G_success")
+EVENTS = OUTCOMES + ("U", "exposed", "D_fail_exposed", "N_fail_exposed", "G_fail_exposed")
 PATHWAYS = ("D_fail", "N_fail", "G_fail", "X", "U", "multiple")
-COUNTS = ("bundles", "streams", "eligible", "lost", "lost_with_D_fail", "eligible_with_threat",
-          "partner_event_streams", "partner_failure_streams", "lost_partner_event", "lost_partner_failure",
-          "ticks", "high_requests", "denials", "executed_high", "changed_decisions", "bundles_with_changes")
+PARTNER = ("handoffs", "redirects", "redirects_engaged", "chains", "capacity_blocks", "missing_partner",
+           "redirect_not_engaged", "dead_end_no_handoff_needed", "dead_end_exposures")
+COUNTS = ("bundles", "streams", "eligible", "lost", "lost_with_D_fail", "lost_with_D_fail_unexposed",
+          "eligible_with_threat", "partner_event_streams", "partner_failure_streams", "lost_partner_event",
+          "lost_partner_failure", "ticks", "high_requests", "denials", "executed_high", "changed_decisions",
+          "bundles_with_changes")
 
 
-def command_class(c) -> str:
-    """Class of a goal-threatening command record (a CMD_COLUMNS list).
-    U: no agent defends the zone. X: the stream was exposed before this command. Otherwise by the defending
-    zone's request: G granted high, D requested high and was denied, N did not request high; then _success if the
-    command was engaged, _fail if not (a _fail command adds goal progress)."""
+def request_outcome(c):
+    """Request outcome at a defended command, separate from exposure: G granted high, D requested high and was
+    denied, N did not request high; _success if engaged, _fail if not. None for an undefended zone."""
     if c[COL["ag"]] < 0:
-        return "U"
-    if c[COL["burned_before"]]:
-        return "X"
+        return None
     kind = "G" if c[COL["granted"]] else ("D" if c[COL["req"]] else "N")
     return kind + ("_success" if c[COL["engaged"]] else "_fail")
 
 
+def command_class(c) -> str:
+    """Diagnostic pathway class of a goal-threatening command (one label): U undefended zone; X the stream was
+    already exposed (no response could engage it); otherwise the request outcome. The request outcome of an exposed
+    command is still counted in the events (D_fail_exposed, ...) and in the declared share."""
+    if c[COL["ag"]] < 0:
+        return "U"
+    if c[COL["burned_before"]]:
+        return "X"
+    return request_outcome(c)
+
+
+def partner_events(c, horizon):
+    """Partner categories of one command. A dead end of a terminal or already exposed lure needed no handoff and
+    is not a failure; a capacity block, a nonterminal unexposed lure without any partner zone, and a redirected
+    command that was not engaged are failures."""
+    out = dict.fromkeys(PARTNER, 0)
+    out["handoffs"] = int(c[COL["wired"]] >= 0)
+    out["redirects"] = c[COL["followed"]]
+    out["redirects_engaged"] = int(c[COL["followed"]] and c[COL["engaged"]])
+    out["redirect_not_engaged"] = int(c[COL["followed"]] and not c[COL["engaged"]])
+    out["chains"] = c[COL["chain"]]
+    out["dead_end_exposures"] = c[COL["dead_end_exposure"]]
+    if c[COL["dead_end"]]:
+        terminal = c[COL["t"]] + 1 >= horizon
+        if c[COL["capacity_block"]]:
+            out["capacity_blocks"] = 1
+        elif terminal or c[COL["engagement_exposure"]]:
+            out["dead_end_no_handoff_needed"] = 1
+        else:
+            out["missing_partner"] = 1
+    return out
+
+
 def classify(traces: Sequence[dict]) -> dict:
-    """Counts over eligible streams (P1's denominator) and over all ticks (slot use). Overlapping event counts are
-    the main diagnosis; a lost stream's pathway is the class of the commands that added its goal progress
-    ('multiple' if they differ). slot_denial_associated_loss_share = lost eligible streams with at least one
-    D_fail command / lost eligible streams (None when no eligible stream was lost)."""
+    """Counts over eligible streams (P1's denominator) and over all ticks (slot use).
+    events: request outcome at every defended goal-threatening command (exposure counted separately, plus the
+    exposed part of each _fail outcome); U = undefended. lost_pathways: diagnostic class of the commands that added
+    a lost stream's goal progress ('multiple' if they differ). slot_denial_associated_loss_share (declared, the
+    gate): lost eligible streams with at least one goal-threatening command that was requested high, denied and not
+    engaged (exposed or not) / lost eligible streams; None when none was lost. The share counting only unexposed
+    denials is reported alongside."""
     n = {k: 0 for k in COUNTS}
     ev = {k: 0 for k in EVENTS}
     path = {k: 0 for k in PATHWAYS}
     use = {k: 0 for k in USE}
+    part = {k: 0 for k in PARTNER}
     for tr in traces:
         n["bundles"] += 1
         gs = int(tr["goal_steps"])
@@ -302,14 +555,26 @@ def classify(traces: Sequence[dict]) -> dict:
             n["eligible"] += 1
             lost = bool(st["objective"])
             n["lost"] += int(lost)
-            p_event = any(c[COL["wired"]] >= 0 or c[COL["followed"]] or c[COL["chain"]] for c in cmds)
-            p_fail = any(c[COL["capacity_block"]] or c[COL["dead_end"]] for c in cmds)
+            pe = [partner_events(c, st["horizon"]) for c in cmds]
+            for x in pe:
+                for k2, v in x.items():
+                    part[k2] += v
+            p_event = any(x["handoffs"] or x["redirects"] or x["chains"] for x in pe)
+            p_fail = any(x["capacity_blocks"] or x["missing_partner"] or x["redirect_not_engaged"] for x in pe)
             n["partner_event_streams"] += int(p_event)
             n["partner_failure_streams"] += int(p_fail)
             threat = [c for c in cmds if c[COL["threat"]]]
             n["eligible_with_threat"] += int(bool(threat))
             for c in threat:
-                ev[command_class(c)] += 1
+                o = request_outcome(c)
+                if o is None:
+                    ev["U"] += 1
+                    continue
+                ev[o] += 1
+                if c[COL["burned_before"]]:
+                    ev["exposed"] += 1
+                    if o.endswith("_fail"):
+                        ev[o + "_exposed"] += 1
             if lost:
                 n["lost_partner_event"] += int(p_event)
                 n["lost_partner_failure"] += int(p_fail)
@@ -317,20 +582,24 @@ def classify(traces: Sequence[dict]) -> dict:
                 if not pcls:
                     raise ValueError(f"{st['run']}: lost without a goal-progress command")
                 path[pcls.pop() if len(pcls) == 1 else "multiple"] += 1
-                n["lost_with_D_fail"] += int(any(command_class(c) == "D_fail" for c in threat))
+                dfail = [c for c in threat if request_outcome(c) == "D_fail"]
+                n["lost_with_D_fail"] += int(bool(dfail))
+                n["lost_with_D_fail_unexposed"] += int(any(not c[COL["burned_before"]] for c in dfail))
         n["changed_decisions"] += int(tr["changed_decisions"])
         n["bundles_with_changes"] += int(tr["changed_decisions"] > 0)
-        for T, prop, base, exe, changed, u in tr["ticks"]:
+        for x in tr["ticks"]:
+            prop, exe = x[TCOL["proposed"]], x[TCOL["executed"]]
             n["ticks"] += 1
             n["high_requests"] += sum(p in HIGH for p in prop)
-            n["denials"] += sum(p in HIGH and x not in HIGH for p, x in zip(prop, exe))
-            n["executed_high"] += sum(x in HIGH for x in exe)
-            for code in u:
+            n["denials"] += sum(p in HIGH and e not in HIGH for p, e in zip(prop, exe))
+            n["executed_high"] += sum(e in HIGH for e in exe)
+            for code in x[TCOL["use"]]:
                 if code >= 0:
                     use[USE[code]] += 1
-    share = (n["lost_with_D_fail"] / n["lost"]) if n["lost"] else None
-    return {"counts": n, "events": ev, "lost_pathways": path, "slot_use": use,
-            "slot_denial_associated_loss_share": share}
+    lost = n["lost"]
+    return {"counts": n, "events": ev, "lost_pathways": path, "slot_use": use, "partner": part,
+            "slot_denial_associated_loss_share": (n["lost_with_D_fail"] / lost) if lost else None,
+            "slot_denial_associated_loss_share_unexposed": (n["lost_with_D_fail_unexposed"] / lost) if lost else None}
 
 
 def paired(normal_rows: Sequence[dict], rule_rows: Sequence[dict]) -> dict:

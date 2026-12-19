@@ -69,10 +69,10 @@ def spec(run_id, positions, goal, target, tech=None, engage=0.5, p1=True):
                          positions=np.asarray(positions, np.int64), goal_cmd=np.asarray(goal, bool), p1=p1)
 
 
-def drive(rule, specs, props, cfg=CFG, before=None):
+def drive(rule, specs, props, cfg=CFG, before=None, crules=S.PRIMARY_RULES):
     """DiagAdapter on a hand bundle with fixed proposals per tick. Returns (adapter, infos, (granted, denied))."""
     b = B.Bundle(tuple(specs), tuple([0] * len(specs)), {"hand": [s.run_id for s in specs]})
-    ad = AR.DiagAdapter(cfg, rule=rule).reset(b)
+    ad = AR.DiagAdapter(cfg, crules, rule=rule).reset(b)
     if before:
         before(ad.env)
     infos, fb = [], []
@@ -256,7 +256,7 @@ class TestGoalPriority(unittest.TestCase):
         self.assertEqual(infos[0]["executed"], [0, 2, 0, 0])               # the exposed stream still ranks first
         self.assertEqual(objectives(ad), [True, False])
         d = AR.classify([ad.trace()])
-        self.assertEqual((d["events"]["X"], d["lost_pathways"]["X"], d["slot_denial_associated_loss_share"]),
+        self.assertEqual((d["events"]["G_fail_exposed"], d["lost_pathways"]["X"], d["slot_denial_associated_loss_share"]),
                          (1, 1, 0.0))
 
     def test_goal_priority_ties_follow_rotating_order(self):
@@ -286,6 +286,107 @@ class TestGoalPriority(unittest.TestCase):
         self.assertEqual([i["executed"] for i in ni], [[0, 2, 0, 0], [2, 0, 0, 0]])
         self.assertEqual(objectives(ref), [True, False])                   # P1 1/2
         self.assertEqual(objectives(new), [True, True])                    # P1 0/2
+
+
+class TestEvents(unittest.TestCase):
+    def test_exposed_denial_counts_in_the_declared_share(self):
+        """An exposed stream's goal-threatening command, high requested and denied: counted as D_fail (exposed) and
+        in the declared share; the unexposed-only share and the diagnostic pathway (X) keep it apart."""
+        a_ = spec("A", [2], [True], target=2)
+        b_ = spec("B", [1], [False], target=4)
+        ad, infos, _ = drive("normal", [a_, b_], [[2, 2, 0, 0]],
+                             before=lambda env: setattr(env.streams[0], "burned", True))
+        self.assertEqual(infos[0]["executed"], [2, 0, 0, 0])
+        d = AR.classify([ad.trace()])
+        self.assertEqual((d["events"]["D_fail"], d["events"]["D_fail_exposed"], d["events"]["exposed"]), (1, 1, 1))
+        self.assertEqual((d["lost_pathways"]["X"], d["counts"]["lost_with_D_fail"],
+                          d["counts"]["lost_with_D_fail_unexposed"]), (1, 1, 0))
+        self.assertEqual((d["slot_denial_associated_loss_share"], d["slot_denial_associated_loss_share_unexposed"]),
+                         (1.0, 0.0))
+
+    def test_partner_events_are_separated(self):
+        # two lures need a handoff; one partner zone with capacity 1: a handoff and a capacity block; the handed-off
+        # command is then not engaged
+        l1 = spec("L1", [1, 1], [False, False], target=4, tech=[LURE, HI], engage=[0.5, 0.999])
+        l2 = spec("L2", [3, 3], [False, False], target=4, tech=[LURE, HI])
+        ad, infos, _ = drive("normal", [l1, l2], [[3, 2, 3, 0], [0, 0, 0, 0]])
+        self.assertIsNone(AR.check_trace(ad.trace(), ad.row(), ad.bundle, CFG))
+        p = AR.classify([ad.trace()])["partner"]
+        self.assertEqual((p["handoffs"], p["redirects"], p["redirects_engaged"], p["redirect_not_engaged"],
+                          p["capacity_blocks"], p["missing_partner"], p["dead_end_no_handoff_needed"]),
+                         (1, 1, 0, 1, 1, 0, 0))
+        self.assertEqual(AR.classify([ad.trace()])["counts"]["partner_failure_streams"], 2)
+        # relabelling the capacity block as a missing partner (row adjusted too) is caught: a partner zone existed
+        tr, row = copy.deepcopy(ad.trace()), copy.deepcopy(ad.row())
+        c = next(c for c in tr["cmds"] if c[AR.COL["capacity_block"]])
+        c[AR.COL["capacity_block"]] = 0
+        row["streams"][c[AR.COL["slot"]]]["capacity_blocks"] -= 1
+        self.assertIn("partner zone was open", AR.check_trace(tr, row, ad.bundle, CFG))
+        # a lure on the last command needs no handoff (not a failure); a nonterminal lure with no partner zone is
+        tl = spec("TL", [1], [False], target=4, tech=[LURE])
+        ml = spec("ML", [3, 3], [False, False], target=4, tech=[LURE, HI])
+        ad, _, _ = drive("normal", [tl, ml], [[3, 0, 3, 0], [0, 0, 0, 0]])
+        self.assertIsNone(AR.check_trace(ad.trace(), ad.row(), ad.bundle, CFG))
+        d = AR.classify([ad.trace()])
+        self.assertEqual((d["partner"]["dead_end_no_handoff_needed"], d["partner"]["missing_partner"],
+                          d["partner"]["capacity_blocks"], d["counts"]["partner_failure_streams"]), (1, 1, 0, 1))
+        # a nonterminal lure exposed by its engagement, no partner, and the dead end also exposes it (dead-end
+        # exposure 0.4): still a dead end that needed no handoff, not a missing partner
+        cr = S.SETTINGS["K1_dead0.4"]
+        xl = spec("XL", [1, 1], [False, False], target=4, tech=[LURE, HI])
+        xl.u[E.U_BURN, 0] = 0.0
+        xl.u[E.U_DEAD, 0] = 0.0
+        ad, _, _ = drive("normal", [xl], [[3, 0, 0, 0], [0, 0, 0, 0]], crules=cr)
+        c = ad.trace()["cmds"][0]
+        self.assertEqual((c[AR.COL["engagement_exposure"]], c[AR.COL["dead_end"]], c[AR.COL["dead_end_exposure"]]),
+                         (1, 1, 1))
+        self.assertIsNone(AR.check_trace(ad.trace(), ad.row(), ad.bundle, CFG, cr))
+        p = AR.classify([ad.trace()])["partner"]
+        self.assertEqual((p["dead_end_no_handoff_needed"], p["missing_partner"], p["dead_end_exposures"]), (1, 0, 1))
+
+    def test_trace_must_agree_with_rows_specs_and_rules(self):
+        fb = final_bundles()
+        for setting in (SET, "K1_dead0.4"):
+            for rule in AR.RULES:
+                rng = np.random.default_rng(11)
+                rows, traces = AR.diag_evaluate(None, fb, None, CFG, S.SETTINGS[setting],
+                                                policy=lambda ad: rng.choice([0, 2, 3, 4, 5], 4).astype(np.int64),
+                                                setting=setting, rule=rule, cell_seed=2)
+                for tr, row, b in zip(traces, rows, fb):
+                    self.assertIsNone(AR.check_trace(tr, row, b, CFG, S.SETTINGS[setting]))
+        i = next(j for j, tr in enumerate(traces) if any(c[AR.COL["ag"]] >= 0 and c[AR.COL["engaged"]]
+                                                        for c in tr["cmds"]))
+        tr, row, b = traces[i], rows[i], fb[i]
+        j = next(n for n, c in enumerate(tr["cmds"]) if c[AR.COL["ag"]] >= 0 and c[AR.COL["engaged"]])
+        cr = S.SETTINGS["K1_dead0.4"]
+
+        def broken(col=None, value=None, tick=None, row_field=None):
+            t2, r2 = copy.deepcopy(tr), copy.deepcopy(row)
+            if col:
+                t2["cmds"][j][AR.COL[col]] = value(t2["cmds"][j][AR.COL[col]])
+            if tick:
+                tick(t2["ticks"])
+            if row_field:
+                r2["streams"][tr["cmds"][j][AR.COL["slot"]]][row_field] += 1.0
+            return AR.check_trace(t2, r2, b, CFG, cr)
+        flip = lambda v: 1 - v
+        for col in ("req", "granted", "engaged", "goal", "threat", "burned_before", "new_technique", "chain",
+                    "exposed", "engagement_exposure", "followed", "done"):
+            self.assertIsNotNone(broken(col, flip), col)
+        self.assertIsNotNone(broken("reward", lambda v: v + 0.5))
+        self.assertIsNotNone(broken("nz", lambda v: (v % 4) + 1))
+        self.assertIsNotNone(broken(row_field="dwell"))
+        self.assertIsNotNone(broken(row_field="redirects"))
+        self.assertIsNotNone(broken(tick=lambda ts: ts[0][AR.TCOL["use"]].__setitem__(0, 4)))
+        self.assertIsNotNone(broken(tick=lambda ts: ts[0].__setitem__(AR.TCOL["cost"], ts[0][AR.TCOL["cost"]] + 1)))
+        self.assertIsNotNone(broken(tick=lambda ts: ts[0][AR.TCOL["proposed"]].__setitem__(
+            0, 2 if ts[0][AR.TCOL["proposed"]][0] != 2 else 0)))
+
+    def test_stage0_code_change_is_refused(self):
+        self.assertEqual(SC.stage0_code(), SC._disk_stage0_code())
+        with patch.object(SC, "_disk_stage0_code", lambda: {"arbitration.py": "changed"}):
+            with self.assertRaises(RuntimeError):
+                SC.stage0_code()
 
 
 # ── rules change only the slot ──────────────────────────────────────────────────────────────────────────
@@ -361,17 +462,20 @@ class TestAnalysis(Tmp):
         t1 = trace([stream(0, 1), stream(1, 0)],
                    [cmd(0, 0, threat=0), cmd(0, 1, req=1),                                  # lost via D_fail
                     cmd(1, 0, req=1, engaged=1), cmd(1, 1, engaged=1), cmd(1, 2, threat=0, wired=2)],
-                   ticks=[[0, [2, 2, 0, 0], [2, 0, 0, 0], [2, 0, 0, 0], 0, [0, -1, -1, -1]],
-                          [1, [2, 5, 0, 0], [2, 0, 0, 0], [0, 5, 0, 0], 1, [-1, 3, -1, -1]]], changed=1)
+                   ticks=[[0, [2, 2, 0, 0], [2, 0, 0, 0], [2, 0, 0, 0], 0, [0, -1, -1, -1], 0.5, "0" * 12],
+                          [1, [2, 5, 0, 0], [2, 0, 0, 0], [0, 5, 0, 0], 1, [-1, 3, -1, -1], 0.5, "0" * 12]], changed=1)
         t2 = trace([stream(0, 1), stream(1, 1, p1=0)], [cmd(0, 0, burned=1), cmd(1, 0)])      # X; ineligible
         t3 = trace([stream(0, 1), stream(1, 1)], [cmd(0, 0, ag=-1), cmd(1, 0, req=1, granted=1, de=1)])  # U; G_fail
         t4 = trace([stream(0, 2, gs=2), stream(1, 0, gs=2)],
                    [cmd(0, 0, req=1), cmd(0, 1, pb=1), cmd(1, 0, req=1, granted=1, engaged=1)], gs=2)  # multiple
         d = AR.classify([t1, t2, t3, t4])
         n = d["counts"]
-        self.assertEqual((n["bundles"], n["streams"], n["eligible"], n["lost"], n["lost_with_D_fail"]), (4, 8, 7, 5, 2))
-        self.assertEqual(d["events"], {"D_fail": 2, "D_success": 1, "N_fail": 1, "N_success": 1, "G_fail": 1,
-                                       "G_success": 1, "X": 1, "U": 1})
+        self.assertEqual((n["bundles"], n["streams"], n["eligible"], n["lost"], n["lost_with_D_fail"],
+                          n["lost_with_D_fail_unexposed"]), (4, 8, 7, 5, 2, 2))
+        self.assertEqual((d["partner"]["handoffs"], d["partner"]["missing_partner"]), (1, 1))
+        self.assertEqual(d["events"], {"D_fail": 2, "D_success": 1, "N_fail": 2, "N_success": 1, "G_fail": 1,
+                                       "G_success": 1, "U": 1, "exposed": 1, "D_fail_exposed": 0,
+                                       "N_fail_exposed": 1, "G_fail_exposed": 0})
         self.assertEqual(d["lost_pathways"], {"D_fail": 1, "N_fail": 0, "G_fail": 1, "X": 1, "U": 1, "multiple": 1})
         self.assertEqual((n["partner_event_streams"], n["partner_failure_streams"], n["lost_partner_failure"],
                           n["lost_partner_event"], n["eligible_with_threat"]), (1, 1, 1, 0, 7))
@@ -379,6 +483,7 @@ class TestAnalysis(Tmp):
                           n["bundles_with_changes"]), (2, 4, 2, 2, 1, 1))
         self.assertEqual((d["slot_use"]["threat"], d["slot_use"]["partner_only"]), (1, 1))
         self.assertAlmostEqual(d["slot_denial_associated_loss_share"], 0.4)
+        self.assertAlmostEqual(d["slot_denial_associated_loss_share_unexposed"], 0.4)
         self.assertIsNone(AR.classify([trace([stream(0, 0)], [cmd(0, 0, engaged=1)])])
                           ["slot_denial_associated_loss_share"])
         with self.assertRaises(ValueError):                    # progress record disagrees with the commands
@@ -463,12 +568,65 @@ class TestEndToEnd(Tmp):
             self.assertEqual(diagnose.main(["summary", "--root", str(root), *dev]), 0)
             self.assertEqual(diagnose.main(["verify", "--root", str(root), *dev]), 0)
         s = C.paths.read_json(root / "stage0_summary.json")
-        self.assertTrue(s["decision"].startswith(("CONTINUE", "STOP")), s["decision"])
+        self.assertTrue(s["decision"].startswith("DEVELOPMENT DIAGNOSTIC"), s["decision"])
+        self.assertFalse(s["declared_design"])
         self.assertEqual(s["replay"]["equal"], 2)
         self.assertIn("Decision:", (root / "STAGE0_SUMMARY.md").read_text(encoding="utf-8"))
         with quiet() as out:                                   # resume: complete cells are skipped
             self.assertEqual(diagnose.main(["run", "--root", str(root), *dev]), 0)
         self.assertEqual(out.getvalue().count("skip (complete)"), 2)
+        # a lock whose threshold or hash was edited: no decision is reported
+        lock = root / "CRITERIA_LOCK.json"
+        good = lock.read_bytes()
+        bad_lock = json.loads(good)
+        bad_lock["criteria"]["gate"]["criterion_2"]["at_least"] = 0
+        bad_lock["sha256"] = "fake"
+        lock.write_text(json.dumps(bad_lock), encoding="utf-8")
+        with quiet(), self.assertRaises(SystemExit):
+            diagnose.main(["summary", "--root", str(root), *dev])
+        lock.write_bytes(good)
+        # an invalid pilot 0.1 control makes its Stage 0 cell invalid and the summary incomplete
+        cf = CL.cell_dir("allpos_IPPO", "S2", 0, ctrl) / "rows_K2_dead0.json.gz"
+        keep = cf.read_bytes()
+        cf.write_bytes(keep + b"x")
+        self.assertIn("control cell", SC.cell_status("allpos_IPPO", "S2", 0, root, ctrl, design, stack))
+        with quiet():
+            self.assertEqual(diagnose.main(["summary", "--root", str(root), *dev]), 1)
+        self.assertTrue(C.paths.read_json(root / "stage0_summary.json")["decision"].startswith("INCOMPLETE"))
+        cf.write_bytes(keep)
+        # a trace edited and re-hashed, with its diagnosis rewritten, is still caught by the trace check
+        cdir = SC.cell_dir("allpos_IPPO", "S2", 0, root)
+        tf = cdir / "trace_normal.json.gz"
+        keep_trace, keep_json = tf.read_bytes(), (cdir / "stage0.json").read_bytes()
+        traces = CL.read_rows(tf)
+        c0 = next(c for tr in traces for c in tr["cmds"] if c[AR.COL["ag"]] >= 0)
+        c0[AR.COL["req"]] = 1 - c0[AR.COL["req"]]
+        s0 = json.loads(keep_json)
+        s0["rules"]["normal"]["trace_sha256"] = CL.write_rows(tf, traces)
+        s0["rules"]["normal"]["diagnosis"] = json.loads(json.dumps(C.paths._clean(AR.classify(traces))))
+        C.paths.write_json(cdir / "stage0.json", s0)
+        self.assertIn("trace_normal: bundle", SC.cell_status("allpos_IPPO", "S2", 0, root, ctrl, design, stack))
+        tf.write_bytes(keep_trace)
+        (cdir / "stage0.json").write_bytes(keep_json)
+        self.assertEqual(SC.cell_status("allpos_IPPO", "S2", 0, root, ctrl, design, stack), "complete")
+        # re-running both cells from their actors gives identical rows and traces, fingerprints included
+        with quiet() as out:
+            self.assertEqual(diagnose.main(["verify", "--root", str(root), *dev]), 1)   # summary still INCOMPLETE
+            self.assertEqual(diagnose.main(["summary", "--root", str(root), *dev]), 0)
+            self.assertEqual(diagnose.main(["verify", "--root", str(root), "--rerun", "2", *dev]), 0)
+        self.assertEqual(out.getvalue().count(": identical"), 2)
+        # a changed actor-input fingerprint (trace re-hashed, so the file checks pass) is caught by the re-run
+        traces = CL.read_rows(tf)
+        traces[0]["ticks"][0][AR.TCOL["inputs_sha"]] = "0" * 12
+        s0 = json.loads(keep_json)
+        s0["rules"]["normal"]["trace_sha256"] = CL.write_rows(tf, traces)
+        C.paths.write_json(cdir / "stage0.json", s0)
+        self.assertEqual(SC.cell_status("allpos_IPPO", "S2", 0, root, ctrl, design, stack), "complete")
+        with quiet() as out:
+            self.assertEqual(diagnose.main(["verify", "--root", str(root), "--rerun", "2", *dev]), 1)
+        self.assertIn("only the actor-input fingerprints differ", out.getvalue())
+        tf.write_bytes(keep_trace)
+        (cdir / "stage0.json").write_bytes(keep_json)
         # tampering with a Stage 0 file is caught
         f = SC.cell_dir("allpos_MAPPO", "S2", 0, root) / "rows_goal_priority.json.gz"
         rows = CL.read_rows(f)
@@ -480,10 +638,10 @@ class TestEndToEnd(Tmp):
             self.assertEqual(diagnose.main(["verify", "--root", str(root), *dev]), 1)
         # criteria changed after the lock; production folder with development options
         crit = self.tmp / "crit.json"
-        c = json.loads(diagnose.CRITERIA.read_text(encoding="utf-8"))
+        c = json.loads(SA.CRITERIA.read_text(encoding="utf-8"))
         c["gate"]["criterion_2"]["at_least"] = 0.1
         crit.write_text(json.dumps(c), encoding="utf-8")
-        with patch.object(diagnose, "CRITERIA", crit), quiet(), self.assertRaises(SystemExit):
+        with patch.object(SA, "CRITERIA", crit), quiet(), self.assertRaises(SystemExit):
             diagnose.main(["run", "--root", str(root), *dev])
         for argv in (["run", "--tiny"], ["plan", "--ctrl-root", str(ctrl)], ["summary", "--folds", "S2"]):
             with quiet(), self.assertRaises(SystemExit):
@@ -501,8 +659,9 @@ class TestEndToEnd(Tmp):
         root2 = self.tmp / "stage0_mismatch"
         saved = SC.saved_control_rows("allpos_MAPPO", "S2", 0, ctrl)
         saved[0]["streams"][0]["dwell"] += 1.0
-        with patch.object(SC, "saved_control_rows", lambda *a, **k: copy.deepcopy(saved)), quiet():
-            self.assertEqual(diagnose.main(["run", "--root", str(root2), *dev]), 0)
+        with patch.object(SC, "saved_control_rows", lambda *a, **k: copy.deepcopy(saved)), quiet() as out2:
+            self.assertEqual(diagnose.main(["run", "--root", str(root2), *dev]), 1)
+            self.assertIn("evaluation finished, but the normal replay FAILED", out2.getvalue())
             self.assertEqual(diagnose.main(["summary", "--root", str(root2), *dev]), 1)
             s2 = C.paths.read_json(root2 / "stage0_summary.json")
             self.assertTrue(s2["decision"].startswith("WITHHELD"))

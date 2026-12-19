@@ -1,4 +1,4 @@
-# Plan: communication for MAPPO in the concurrent pilot (EEMARL v2, exploratory, 2026-12-19, rev. 3)
+# Plan: communication for MAPPO in the concurrent pilot (EEMARL v2, exploratory, 2026-12-19, rev. 3.1)
 
 **Status.**
 - **Stage 0 is implemented and tested on CPU** in `communication/` (see its README). It has not run yet: the
@@ -17,6 +17,10 @@
   P1 with E1 guards on both comparisons; a Stage B message-branch capacity control; per-cell donor coverage and a
   message-difference rule; three separate interpretations; the wording "communication-enabled"; per-stage locks.
   Stage 0 is now code.
+- **Rev. 3.1** (code review of the Stage 0 commit, §9): exposed-stream denials counted in the declared share;
+  criteria-lock integrity; trace re-checked against rows, specs and rules; partner categories; more trace fields
+  and a re-run check; controls re-validated; code-change guard; development runs give no decision; a failed
+  replay exits nonzero. Stage 0 has still not run.
 
 ## 1. Why this, and the honest risk
 
@@ -67,10 +71,14 @@ definition. Tests include a target-zone command with the goal flag false, and re
 target.
 
 ### 2.3 Part 1: how protection was lost (association only)
-**Trace:** per command: tick, stream, zone, defending agent, goal-threatening, request, grant, proposed and
-executed response, engagement, exposure (before and now), goal progress before/after, redirect, wire, capacity
-block, dead end, chain, objective, end. Per tick: proposed, normal-rule, and executed responses, and the slot use
-of every executed high response. Privileged fields are used only in the diagnosis, never by an actor.
+**Trace:** per command: tick, stream, recorded zone, executed zone, target, raw goal flag, defending agent,
+goal-threatening, request, grant, proposed and executed response, engagement, exposure (from engagement, before
+and now), goal progress before/after, redirect, wire, capacity block, dead end, dead-end exposure, new technique,
+chain, reward, objective, end. Per tick: proposed, normal-rule and executed responses, slot use, cost and a 48-bit
+fingerprint of the actor's input arrays (the arrays are too large to keep; `verify --rerun` regenerates them).
+Every saved trace is re-checked against its row, the bundle's episode specs and uniforms, and the simulator's
+rules (budget, engagement, exposure, partners and capacity, progress, reward, termination). Privileged fields are
+used only in the diagnosis, never by an actor.
 
 **Events** at goal-threatening commands of eligible streams (overlapping counts are the main diagnosis):
 
@@ -79,19 +87,23 @@ of every executed high response. Privileged fields are used only in the diagnosi
 | D_fail / D_success | the defending zone requested high and was denied; not engaged / engaged |
 | N_fail / N_success | the defending zone did not request high; not engaged / engaged |
 | G_fail / G_success | high was granted; not engaged / engaged |
-| X | the stream was already exposed |
+| exposed (separate flag) | the stream was already exposed; the request outcome above is still counted, and the exposed part of each `_fail` is shown |
 | U | no agent defends the zone |
-| partner event / failure (per stream) | handoff, redirect or chain / capacity block or dead end |
+| partner events | handoff; redirect (engaged / not engaged); chain; capacity block; nonterminal unexposed lure without any partner; dead end that needed no handoff (terminal or engagement-exposed lure) |
+| partner failure (per stream) | capacity block, missing partner, or redirected command not engaged |
 
 - `N_fail` is not called a policy mistake: other responses have their own payoff and risk.
 - A lost stream's **pathway** is the class of the commands that added its goal progress (`multiple` if they
-  differ). Pathways are not causal attributions.
+  differ): the request outcome, or `X` if the stream was already exposed, or `U`. Pathways are diagnostic labels,
+  kept apart from the events and the share; they are not causal attributions.
 - **Slot use** of every executed high response: goal-threatening command / other command of an unexposed stream /
   only exposed streams / partner-only (no command, took a handoff) / nothing. A non-goal high request is not
   called unnecessary: it can bring engagement, depth or partner support.
-- **Slot denial-associated protection loss share:** lost eligible streams with at least one `D_fail` command /
-  lost eligible streams. Per cell (N/A when no eligible stream was lost), then mean over seeds and over folds
-  (N/A left out). Association only: a denied high response is not known to have engaged the command.
+- **Slot denial-associated protection loss share:** lost eligible streams with at least one `D_fail` command
+  (requested high, denied, not engaged; exposed or not, as confirmed) / lost eligible streams. Per cell (N/A when
+  no eligible stream was lost), then mean over seeds and over folds (N/A left out). The share counting only
+  denials on unexposed streams is reported beside it, not used. Association only: a denied high response is not
+  known to have engaged the command.
 
 ### 2.4 Part 2: arbitration interventions
 A subclass of `ConcurrentEnv` overrides **only** `arbitrate(proposed)`; `sim.py` is not edited. The simulator's
@@ -265,14 +277,17 @@ never produces a PASS.
 
 ## 7. Tests
 
-**Stage 0 (done, 16 tests, all pass on CPU):** normal rule = pilot 0.1 tick by tick (world, observations, critic
+**Stage 0 (done, 20 tests, all pass on CPU; rev. 3.1 added 4 tests and extended the end-to-end test):** normal rule = pilot 0.1 tick by tick (world, observations, critic
 inputs, rows, two settings); `diag_evaluate` = pilot 0.1's `evaluate`; goal-threatening definition = simulator
 progress on every command (3 rules × 2 settings); target without goal flag, redirect away from and into the
 target; hand examples (two requests with denial feedback, same-zone streams, zone without stream, partner-only
 request, exposed stream, ties, counter-example lowering protection); only the slot changes; random rule
 independent of batch and order; classification and gate known answers (N/A, withheld); replay comparison; real
 entry point on two tiny cells (2 workers, summary, verify, resume, tampering, criteria lock, production refusal,
-replay mismatch). Three planted bugs were each caught.
+replay mismatch with a nonzero exit, criteria-lock tampering, an invalid control, a re-hashed tampered trace,
+development label, re-run check); exposed-stream denials; partner categories; trace tampering (13 fields, ticks,
+row fields, partner relabelling); code-change guard. Three planted bugs (rev. 3) and ten more (rev. 3.1) were
+each caught.
 
 **Stages A and B (to write):** actor equivalence at zero projection and unchanged base RNG; full-training
 equivalence with new paths frozen and outside the optimiser and clipping; leakage (future commands, goal flags,
@@ -324,6 +339,20 @@ equivalence; donor bank specified; P1 + mean E1 + fold E1 in one coded rule.
 | 13 | success and failure events; non-goal high not "unnecessary"; per-cell shares with N/A and equal weights | adopted | §2.3 |
 | 14 | P1 from full trajectories; same-actor donors excluding the same bundle; raw exposure vs observed compromise | adopted | §3, §5.3 |
 | 15 | random-rule RNG key; replay on the original stack; declared representative traces | adopted (coded) | §2.1, §2.4, §2.5 |
+
+**Code review of the Stage 0 commit 21ee35da7 (rev. 3.1):**
+
+| # | Point | Decision |
+|---|---|---|
+| 1 | an exposed stream's denied request was hidden in `X`, so the share's numerator was incomplete | request outcome and exposure are separate flags; the share counts every requested + denied + unengaged threat command (the confirmed wording); unexposed-only share reported beside it; `X` kept only as a diagnostic pathway |
+| 2 | the summary accepted an edited criteria lock | no decision unless the lock's hash and content equal `STAGE0_CRITERIA.json` and it is confirmed |
+| 3 | a trace could disagree with its row | every trace re-checked against its row, the bundle's specs and uniforms and the simulator's rules, at the run and at every validation |
+| 4 | every dead end counted as a partner failure | separate categories; only capacity blocks, missing partners and unengaged redirects are failures |
+| 5 | missing trace fields | target, raw goal flag, reward components, engagement exposure, tick cost and an actor-input fingerprint; `verify --rerun N` re-runs cells and requires identical files |
+| 6 | the summary did not re-check the controls | each Stage 0 cell re-validates its pilot 0.1 control; Stage 0 stack must equal the controls' stack |
+| 7 | Stage 0 code could change during a run | startup fingerprint compared with the disk at every cell and before the end of a run |
+| 8 | a development subset gave CONTINUE/STOP | "DEVELOPMENT DIAGNOSTIC" unless the declared 30-cell design |
+| 9 | a failed normal replay still exited 0 | "evaluation finished, but the normal replay FAILED", exit 1 |
 
 ## 10. Decisions
 

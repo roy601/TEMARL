@@ -54,13 +54,27 @@ def control_status(arm, fold_id, seed, ctrl_root, design, require_actor=True):
                           stack=locked_stack(ctrl_root))
 
 
+def _disk_stage0_code():
+    return {f: paths.sha_lf(HERE / f) for f in IDENTITY_FILES}
+
+
+_LOADED_STAGE0_CODE = _disk_stage0_code()
+
+
+def stage0_code():
+    """Hashes of the Stage 0 numerical files as loaded by this process; raises if the files on disk changed."""
+    if _disk_stage0_code() != _LOADED_STAGE0_CODE:
+        raise RuntimeError("Stage 0 code changed while this process was running. Restart the command.")
+    return dict(_LOADED_STAGE0_CODE)
+
+
 def expected_identity(arm, fold_id, seed, ctrl_root, design):
     r = paths.read_json(CL.cell_dir(arm, fold_id, seed, ctrl_root) / "result.json")
     return paths.fingerprint({"stage0": STAGE0, "cell": [arm, fold_id, seed],
                               "control_identity": r["identity_sha256"], "control_actor": r["actor_pt_sha256"],
                               "control_rows": r["hashes"][f"rows_{SETTING}"],
                               "numerical": C.code_identity(),
-                              "stage0_code": {f: paths.sha_lf(HERE / f) for f in IDENTITY_FILES},
+                              "stage0_code": stage0_code(),
                               "rules": AR.RULES, "random_seed": AR.RANDOM_SEED, "setting": SETTING,
                               "design": CL.design_of(design)})
 
@@ -128,7 +142,7 @@ def run_cell(arm, fold_id, seed, device="cpu", root=RESULTS, ctrl_root=CL.RESULT
         hb(phase=f"rule {rule}")
         rows, traces = AR.diag_evaluate(actor, fb, bank, cfg, S.SETTINGS[SETTING], device, setting=SETTING,
                                         rule=rule, cell_seed=seed)
-        why = CL.check_rows(_json(rows), keys, SETTING, fb, cfg.goal_steps)
+        why = CL.check_rows(_json(rows), keys, SETTING, fb, cfg.goal_steps) or check_traces(traces, rows, fb, cfg)
         if why:
             raise RuntimeError(f"{name} {rule}: {why}")
         per_rule[rule] = {"rows_sha256": CL.write_rows(dest / f"rows_{rule}.json.gz", rows),
@@ -151,12 +165,57 @@ def run_cell(arm, fold_id, seed, device="cpu", root=RESULTS, ctrl_root=CL.RESULT
     return out
 
 
+def _without_digests(traces):
+    return [dict(t, ticks=[x[:AR.TCOL["inputs_sha"]] for x in t["ticks"]]) for t in traces]
+
+
+def rerun_check(arm, fold_id, seed, device="cpu", root=RESULTS, ctrl_root=CL.RESULTS, design=None):
+    """Re-runs a finished cell from the saved actor (deterministic mode) and requires every rule's rows and traces
+    to equal the saved files: this re-derives the actor's pre-action arrays (their per-tick fingerprint is in the
+    trace), targets, goal flags and reward components. Run it after cell_status says 'complete'. None if equal."""
+    d = CL.design_of(design)
+    dest = cell_dir(arm, fold_id, seed, root)
+    cfg, _ = C.cells.config()
+    actor, bank = load_actor(arm, fold_id, seed, device, ctrl_root, d)
+    fb = CL.final_bundles(CL.pilot_fold(fold_id), seed, d["final_repeats"])
+    for rule in AR.RULES:
+        rows, traces = AR.diag_evaluate(actor, fb, bank, cfg, S.SETTINGS[SETTING], device, setting=SETTING,
+                                        rule=rule, cell_seed=seed)
+        if _json(rows) != CL.read_rows(dest / f"rows_{rule}.json.gz"):
+            return f"{rule}: re-run rows differ from the saved rows"
+        new, saved = _json(traces), CL.read_rows(dest / f"trace_{rule}.json.gz")
+        if new != saved:
+            only = _without_digests(new) == _without_digests(saved)
+            return f"{rule}: re-run trace differs from the saved trace" + (
+                " (only the actor-input fingerprints differ)" if only else "")
+    return None
+
+
+def check_traces(traces, rows, bundles, cfg):
+    """None if every trace agrees with its row, its bundle's specs and the simulator's rules (arbitration.check_trace)."""
+    if len(traces) != len(rows) or len(rows) != len(bundles):
+        return "traces, rows and bundles differ in number"
+    crules = S.SETTINGS[SETTING]
+    for i, (tr, row, b) in enumerate(zip(traces, rows, bundles)):
+        if tr["key"] != _json(b.key):
+            return f"trace {i} belongs to another bundle"
+        why = AR.check_trace(tr, row, b, cfg, crules)
+        if why:
+            return f"bundle {i}: {why}"
+    return None
+
+
 def cell_status(arm, fold_id, seed, root=RESULTS, ctrl_root=CL.RESULTS, design=None, stack=None):
-    """'complete', 'missing' or 'invalid: <reason>'. Recomputes every stored number from the saved files."""
+    """'complete', 'missing' or 'invalid: <reason>'. Re-checks the pilot 0.1 control cell with its own validator,
+    then recomputes every stored number from the saved files and re-checks every trace against its row, the
+    bundle's episode specs and the simulator's rules."""
     dest = cell_dir(arm, fold_id, seed, root)
     p = dest / "stage0.json"
     if not p.exists():
         return "missing"
+    cst = control_status(arm, fold_id, seed, ctrl_root, design, require_actor=False)
+    if cst != "complete":
+        return f"invalid: control cell {cst}"
     try:
         s0 = paths.read_json(p)
         exp = expected_identity(arm, fold_id, seed, ctrl_root, design)
@@ -188,6 +247,9 @@ def cell_status(arm, fold_id, seed, root=RESULTS, ctrl_root=CL.RESULTS, design=N
             traces = CL.read_rows(dest / f"trace_{rule}.json.gz")
             if [t["key"] for t in traces] != _json(keys) or any(t["rule"] != rule for t in traces):
                 return f"invalid: trace_{rule} covers other bundles or another rule"
+            why = check_traces(traces, rows, fb, cfg)
+            if why:
+                return f"invalid: trace_{rule}: {why}"
             if not CL.close(rec["diagnosis"], _json(AR.classify(traces))):
                 return f"invalid: stored {rule} diagnosis differs from its trace"
             rows_of[rule] = rows
@@ -196,6 +258,6 @@ def cell_status(arm, fold_id, seed, root=RESULTS, ctrl_root=CL.RESULTS, design=N
                 return f"invalid: stored pairing for {rule} differs from the rows"
         if s0["replay"] != compare_rows(rows_of["normal"], saved_control_rows(arm, fold_id, seed, ctrl_root)):
             return "invalid: stored replay check differs from the control's saved rows"
-    except (OSError, ValueError, KeyError, TypeError, AttributeError) as ex:
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, IndexError) as ex:
         return f"invalid: malformed Stage 0 data ({type(ex).__name__}: {ex})"
     return "complete"

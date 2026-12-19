@@ -9,6 +9,8 @@ this file is part of a cell's identity (see stage0_cell.py and arbitration.py).
   python diagnose.py summary                      results/stage0/STAGE0_SUMMARY.md + stage0_summary.json
   python diagnose.py verify                       every cell complete and valid, controls still valid, criteria
                                                   and stack locks, summary reproduces; exit 1 if not
+  python diagnose.py verify --device cuda --rerun 3   also re-run 3 cells from their actors (same stack only) and
+                                                  require byte-identical rows and traces
   python diagnose.py plan                         planned / complete / missing / invalid
 
 Inputs: the 30 Transformer cells (allpos_MAPPO, allpos_IPPO; S2/S3/S6; seeds 0-4) of
@@ -43,7 +45,6 @@ from eemarl.encoders import registry  # noqa: E402
 
 C, CL = AR.C, SC.CL
 paths = C.paths
-CRITERIA = HERE / "STAGE0_CRITERIA.json"
 
 
 def threads():
@@ -55,7 +56,7 @@ def heartbeat_path(root, name):
 
 
 def lock_criteria(root):
-    crit, sha = paths.read_json(CRITERIA), paths.sha_lf(CRITERIA)
+    crit, sha = paths.read_json(SA.CRITERIA), paths.sha_lf(SA.CRITERIA)
     if not str(crit.get("status", "")).upper().startswith("CONFIRMED"):
         raise SystemExit("STAGE0_CRITERIA.json is not confirmed; the study owner confirms it before the first run")
     lock = Path(root) / "CRITERIA_LOCK.json"
@@ -188,6 +189,20 @@ def cmd_run(a, design):
                         heartbeat_of=lambda i: heartbeat_path(root, names[i]), status_every=a.status_every,
                         stall_seconds=a.stall_seconds, extra_paths=[str(HERE)])
         C.code_identity()
+        SC.stage0_code()
+        mism = []
+        for arm, f, s in cells_:
+            p = SC.cell_dir(arm, f, s, root) / "stage0.json"
+            try:
+                rep = paths.read_json(p).get("replay") or {}
+            except (OSError, ValueError):
+                continue
+            if rep.get("equal") is not True:
+                mism.append(f"{CL.cell_name(arm, f, s)} ({rep.get('first_difference')})")
+        if mism:
+            report("failed", f"evaluation finished, but the normal replay FAILED in {len(mism)} cell(s): it does not "
+                             "reproduce the saved pilot 0.1 rows, so every Stage 0 comparison is withheld. "
+                             + "; ".join(mism[:10]))
         report("status", f"run finished: {dict(tally)}")
         return 1 if tally.get("failed") else 0
 
@@ -218,8 +233,8 @@ def cmd_preflight(a, design):
     for b in ctrl_bad[:30]:
         print("   ", b)
     bad += ctrl_bad
-    crit = paths.read_json(CRITERIA)
-    print(f"criteria: {str(crit.get('status'))[:70]}  (sha256 {paths.sha_lf(CRITERIA)[:12]})")
+    crit = paths.read_json(SA.CRITERIA)
+    print(f"criteria: {str(crit.get('status'))[:70]}  (sha256 {paths.sha_lf(SA.CRITERIA)[:12]})")
     if not str(crit.get("status", "")).upper().startswith("CONFIRMED"):
         bad.append("STAGE0_CRITERIA.json is not confirmed")
     st, n = status_lines(a, design)
@@ -256,13 +271,25 @@ def cmd_verify(a, design):
     lock = Path(a.root) / "CRITERIA_LOCK.json"
     if not lock.exists():
         bad.append("CRITERIA_LOCK.json missing (criteria were never locked)")
-    elif (paths.read_json(lock)["sha256"] != paths.sha_lf(CRITERIA)
-          or paths.read_json(lock)["criteria"] != paths.read_json(CRITERIA)):
+    elif (paths.read_json(lock)["sha256"] != paths.sha_lf(SA.CRITERIA)
+          or paths.read_json(lock)["criteria"] != paths.read_json(SA.CRITERIA)):
         bad.append("STAGE0_CRITERIA.json differs from the locked copy (criteria changed after the run)")
     if SC.locked_stack(a.root) is None:
         bad.append("RUN_STACK.json missing")
     elif SC.locked_stack(a.ctrl_root) not in (None, SC.locked_stack(a.root)):
         bad.append("Stage 0 stack differs from the controls' stack")
+    if not bad and a.rerun:
+        DEV.configure(a.device, threads())
+        if SC.locked_stack(a.root) != CL.run_stack(a.device, threads()):
+            bad.append("re-run refused: this machine's stack differs from the Stage 0 RUN_STACK.json")
+            a.rerun = 0
+        pl = plan_of(a)
+        step = max(1, len(pl) // a.rerun)
+        for arm, f, s in pl[::step][:a.rerun]:
+            why = SC.rerun_check(arm, f, s, a.device, a.root, a.ctrl_root, design)
+            print(f"re-run {CL.cell_name(arm, f, s)}: {'identical' if why is None else why}")
+            if why:
+                bad.append(f"re-run {CL.cell_name(arm, f, s)}: {why}")
     if not bad:
         ok, why = SA.reproduces(a.root, a.ctrl_root, design, a.folds, a.seeds, a.arms)
         if not ok:
@@ -294,7 +321,13 @@ CHECKS = {
     "test_classification_known_answers": "wrong event counts, pathways or share",
     "test_gate_known_answers": "wrong continuation decision (incl. N/A and withheld)",
     "test_replay_comparison": "a changed row passes the replay check",
-    "test_end_to_end_tiny_cells_run_summary_verify": "normal entry point; replay; resume; tampering; locks",
+    "test_exposed_denial_counts_in_the_declared_share": "a denial on an exposed stream hidden from the share",
+    "test_partner_events_are_separated": "harmless dead ends counted as partner failures",
+    "test_trace_must_agree_with_rows_specs_and_rules": "an inconsistent trace accepted as complete",
+    "test_stage0_code_change_is_refused": "Stage 0 code changed while a run was going on",
+    "test_end_to_end_tiny_cells_run_summary_verify": "normal entry point; replay; resume; tampering; criteria "
+                                                     "lock; invalid control; development label; replay exit "
+                                                     "code; re-run check",
 }
 
 
@@ -331,6 +364,9 @@ def _iter_tests(suite):
 
 
 def main(argv=None):
+    for stream in (sys.stdout, sys.stderr):              # a piped Windows console is cp1252: never crash on "−", "≥"
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(errors="replace")
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("cmd", choices=["selftest", "preflight", "plan", "run", "summary", "verify"])
     ap.add_argument("--device", choices=("cpu", "cuda"), default="cpu")
@@ -338,6 +374,8 @@ def main(argv=None):
     ap.add_argument("--status-every", type=float, default=60.0)
     ap.add_argument("--stall-seconds", type=float, default=900.0)
     ap.add_argument("--require-actor", action="store_true", help="verify: also check each control's actor.pt")
+    ap.add_argument("--rerun", type=int, default=0,
+                    help="verify: re-run this many cells (spread over the plan) and require identical rows and traces")
     ap.add_argument("--root", default=str(SC.RESULTS))
     ap.add_argument("--ctrl-root", default=str(CL.RESULTS))
     ap.add_argument("--budget", type=int)

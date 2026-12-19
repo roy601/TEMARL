@@ -1,8 +1,13 @@
 # -*- coding: utf-8 -*-
 """Stage 0 tables and the continuation decision, from the saved cells only (results/stage0/).
 
-The decision uses the criteria copy locked at the first run (CRITERIA_LOCK.json). If any cell's normal replay does
-not reproduce its pilot 0.1 rows exactly, every comparison is withheld and only the mismatching cells are listed.
+- The decision uses the criteria copy locked at the first run (CRITERIA_LOCK.json), and only if that lock still
+  equals STAGE0_CRITERIA.json (hash and content) and is confirmed; otherwise nothing is reported.
+- Every Stage 0 cell and its pilot 0.1 control are re-validated first; the Stage 0 stack must equal the controls'.
+- If any cell's normal replay does not reproduce its pilot 0.1 rows exactly, every comparison is withheld and only
+  the mismatching cells are listed.
+- A project decision is given only for the declared 30-cell design; any other plan is labelled a development
+  diagnostic.
 """
 from __future__ import annotations
 
@@ -20,6 +25,7 @@ paths = C.paths
 CL = SC.CL
 METRICS = ("E1", "P1", "joint_protection", "exposed", "cost_per_bundle", "denial_rate")
 CASE_FOLD = "S3"
+CRITERIA = AR.HERE / "STAGE0_CRITERIA.json"
 
 
 def _mean(xs):
@@ -34,11 +40,29 @@ def _f(x, sign=False, nd=3):
 
 
 def criteria(root):
+    """The locked criteria, only if the lock is intact: the lock's hash equals the current STAGE0_CRITERIA.json, its
+    content equals that file and the status is confirmed. Otherwise no decision is computed (SystemExit)."""
     lock = Path(root) / "CRITERIA_LOCK.json"
     if not lock.exists():
         raise SystemExit(f"{lock} missing: the criteria are locked by the first run")
-    lk = paths.read_json(lock)
+    try:
+        lk = paths.read_json(lock)
+        cur, sha = paths.read_json(CRITERIA), paths.sha_lf(CRITERIA)
+    except (OSError, ValueError) as ex:
+        raise SystemExit(f"criteria lock or STAGE0_CRITERIA.json cannot be read ({ex}): no decision is reported")
+    if not isinstance(lk, dict) or lk.get("sha256") != sha or lk.get("criteria") != cur:
+        raise SystemExit(f"{lock} does not match STAGE0_CRITERIA.json (hash or content differs): no decision is "
+                         "reported. Restore the criteria or use a new results folder.")
+    if not str(cur.get("status", "")).upper().startswith("CONFIRMED"):
+        raise SystemExit("STAGE0_CRITERIA.json is not confirmed: no decision is reported")
     return lk["criteria"], lk["sha256"]
+
+
+def declared(root, ctrl_root, design, folds, seeds, arms):
+    """True only for the declared 30-cell Stage 0 (production folders, production design, all folds/seeds/arms)."""
+    return (tuple(folds) == SC.FOLDS and tuple(int(x) for x in seeds) == SC.SEEDS and tuple(arms) == SC.ARMS
+            and CL.design_of(design) == CL.design_of() and Path(root).resolve() == SC.RESULTS.resolve()
+            and Path(ctrl_root).resolve() == CL.RESULTS.resolve())
 
 
 def load(root, ctrl_root, design, folds, seeds, arms):
@@ -77,10 +101,14 @@ def gate_numbers(data, arm, folds, seeds, g):
     sfm = {f: _mean(v) for f, v in sh.items()}
     m2 = _mean(list(sfm.values()))
     met2 = m2 is not None and m2 >= c2g["at_least"]
+    ux = {f: _mean([data[arm, f, s]["rules"]["normal"]["diagnosis"].get(
+        "slot_denial_associated_loss_share_unexposed") for s in seeds]) for f in folds}
     return {"criterion_1": {"fold_means": fm, "mean_of_fold_means": m1, "per_seed": p1, "met": bool(met1)},
             "criterion_2": {"fold_means": sfm, "mean_of_fold_means": m2, "per_seed": sh, "met": bool(met2),
                             "na_cells": sum(v is None for vs in sh.values() for v in vs),
-                            "na_folds": [f for f, v in sfm.items() if v is None]}}
+                            "na_folds": [f for f, v in sfm.items() if v is None],
+                            "unexposed_only_fold_means": ux,
+                            "unexposed_only_mean_of_fold_means": _mean(list(ux.values()))}}
 
 
 def decide(numbers):
@@ -90,7 +118,7 @@ def decide(numbers):
 
 def _sum_diag(cells_):
     out = {"counts": defaultdict(int), "events": defaultdict(int), "lost_pathways": defaultdict(int),
-           "slot_use": defaultdict(int)}
+           "slot_use": defaultdict(int), "partner": defaultdict(int)}
     for c in cells_:
         dg = c["rules"]["normal"]["diagnosis"]
         for part in out:
@@ -123,11 +151,17 @@ def compute(root, ctrl_root, design, folds, seeds, arms):
     crit, crit_sha = criteria(root)
     folds, seeds, arms = tuple(folds), tuple(int(s) for s in seeds), tuple(arms)
     status, data = load(root, ctrl_root, design, folds, seeds, arms)
+    dec = declared(root, ctrl_root, design, folds, seeds, arms)
+    root_stack, ctrl_stack = SC.locked_stack(root), SC.locked_stack(ctrl_root)
     out = {"stage0": SC.STAGE0, "criteria_sha256": crit_sha, "criteria_status": crit.get("status"),
-           "plan": {"folds": folds, "seeds": seeds, "arms": arms}, "status": status,
-           "stack": SC.locked_stack(root)}
+           "plan": {"folds": folds, "seeds": seeds, "arms": arms}, "declared_design": dec, "status": status,
+           "stack": root_stack}
     if len(data) != len(status):
-        out["decision"] = "INCOMPLETE: not every cell is complete and valid"
+        out["decision"] = "INCOMPLETE: not every cell (or its pilot 0.1 control) is complete and valid"
+        return out
+    if root_stack is None or (ctrl_stack is None and dec) or (ctrl_stack is not None and ctrl_stack != root_stack):
+        out["decision"] = ("WITHHELD: the Stage 0 RUN_STACK.json is missing or differs from the pilot 0.1 controls' "
+                           "RUN_STACK.json")
         return out
     bad = {CL.cell_name(*k): c["replay"]["first_difference"] for k, c in data.items() if not c["replay"]["equal"]}
     out["replay"] = {"cells": len(data), "equal": len(data) - len(bad), "mismatches": bad}
@@ -139,8 +173,10 @@ def compute(root, ctrl_root, design, folds, seeds, arms):
     min_pairs = crit["consistency"]["min_pairs_same_sign"]
     out["gate"] = {a: gate_numbers(data, a, folds, seeds, g) for a in arms}
     out["gate_arm"] = g["learner_arm"]
-    out["decision"] = decide(out["gate"][g["learner_arm"]]) if g["learner_arm"] in arms else \
+    verdict_ = decide(out["gate"][g["learner_arm"]]) if g["learner_arm"] in arms else \
         "N/A: the gate's learner arm is not in this plan"
+    out["decision"] = verdict_ if dec else ("DEVELOPMENT DIAGNOSTIC (not the declared 30-cell Stage 0; no project "
+                                            "decision). The declared rule would read: " + verdict_)
     inter, levels = {}, {}
     for a in arms:
         inter[a] = {}
@@ -175,7 +211,7 @@ def compute(root, ctrl_root, design, folds, seeds, arms):
             dm, di = cm["rules"]["normal"]["diagnosis"], ci["rules"]["normal"]["diagnosis"]
             row = {"seed": s, "P1": val(cm, "normal", "P1") - val(ci, "normal", "P1"),
                    "lost": dm["counts"]["lost"] - di["counts"]["lost"]}
-            for k in ("D_fail", "N_fail", "G_fail", "X"):
+            for k in ("D_fail", "N_fail", "G_fail", "exposed"):
                 row[k] = dm["events"][k] - di["events"][k]
             row["denials"] = dm["counts"]["denials"] - di["counts"]["denials"]
             sm, si = share(cm), share(ci)
@@ -192,27 +228,41 @@ def compute(root, ctrl_root, design, folds, seeds, arms):
 
 DIAG_ROWS = (
     ("eligible streams", ("counts", "eligible")), ("lost eligible streams", ("counts", "lost")),
-    ("D_fail commands (denied, not engaged)", ("events", "D_fail")),
-    ("D_success commands (denied, engaged)", ("events", "D_success")),
-    ("N_fail commands (no high request, not engaged)", ("events", "N_fail")),
-    ("N_success commands (no high request, engaged)", ("events", "N_success")),
-    ("G_fail commands (high granted, not engaged)", ("events", "G_fail")),
-    ("G_success commands (high granted, engaged)", ("events", "G_success")),
-    ("X commands (stream already exposed)", ("events", "X")), ("U commands (undefended zone)", ("events", "U")),
+    ("D_fail: requested high, denied, not engaged", ("events", "D_fail")),
+    ("D_fail on an already exposed stream", ("events", "D_fail_exposed")),
+    ("D_success: requested high, denied, engaged", ("events", "D_success")),
+    ("N_fail: no high request, not engaged", ("events", "N_fail")),
+    ("N_fail on an already exposed stream", ("events", "N_fail_exposed")),
+    ("N_success: no high request, engaged", ("events", "N_success")),
+    ("G_fail: high granted, not engaged", ("events", "G_fail")),
+    ("G_fail on an already exposed stream", ("events", "G_fail_exposed")),
+    ("G_success: high granted, engaged", ("events", "G_success")),
+    ("exposed before the command (any outcome)", ("events", "exposed")),
+    ("U: undefended zone", ("events", "U")),
     ("lost via D_fail", ("lost_pathways", "D_fail")), ("lost via N_fail", ("lost_pathways", "N_fail")),
-    ("lost via G_fail", ("lost_pathways", "G_fail")), ("lost via X", ("lost_pathways", "X")),
+    ("lost via G_fail", ("lost_pathways", "G_fail")), ("lost via X (already exposed)", ("lost_pathways", "X")),
     ("lost via U", ("lost_pathways", "U")), ("lost via multiple pathways", ("lost_pathways", "multiple")),
-    ("lost with >= 1 D_fail command", ("counts", "lost_with_D_fail")),
+    ("lost with >= 1 D_fail command (share numerator)", ("counts", "lost_with_D_fail")),
+    ("lost with >= 1 D_fail command on an unexposed stream", ("counts", "lost_with_D_fail_unexposed")),
+    ("handoffs reserved", ("partner", "handoffs")), ("redirected commands", ("partner", "redirects")),
+    ("redirected commands engaged", ("partner", "redirects_engaged")),
+    ("redirected commands not engaged (partner failure)", ("partner", "redirect_not_engaged")),
+    ("lure chains", ("partner", "chains")),
+    ("capacity blocks (partner failure)", ("partner", "capacity_blocks")),
+    ("nonterminal lure without any partner (partner failure)", ("partner", "missing_partner")),
+    ("dead end that needed no handoff (terminal or exposed lure; not a failure)",
+     ("partner", "dead_end_no_handoff_needed")),
+    ("dead-end exposures", ("partner", "dead_end_exposures")),
     ("eligible streams with a partner event", ("counts", "partner_event_streams")),
     ("eligible streams with a partner failure", ("counts", "partner_failure_streams")),
     ("lost streams with a partner failure", ("counts", "lost_partner_failure")),
     ("high requests", ("counts", "high_requests")), ("denials", ("counts", "denials")),
     ("executed high responses", ("counts", "executed_high")),
-    ("  used at a goal-threatening command", ("slot_use", "threat")),
-    ("  used at another command (unexposed stream)", ("slot_use", "command")),
-    ("  used only at exposed streams", ("slot_use", "exposed_stream")),
-    ("  partner-only (no command, took a handoff)", ("slot_use", "partner_only")),
-    ("  no command and no handoff", ("slot_use", "no_command")),
+    ("executed high at a goal-threatening command", ("slot_use", "threat")),
+    ("executed high at another command (unexposed stream)", ("slot_use", "command")),
+    ("executed high only at exposed streams", ("slot_use", "exposed_stream")),
+    ("executed high, partner-only (no command, took a handoff)", ("slot_use", "partner_only")),
+    ("executed high, no command and no handoff", ("slot_use", "no_command")),
 )
 
 
@@ -253,9 +303,14 @@ def markdown(s):
              + " | ".join(_f(g[a]["criterion_2"]["mean_of_fold_means"]) for a in arms) + " |")
     L.append("| fold means " + " / ".join(folds) + " | "
              + " | ".join(" / ".join(_f(g[a]["criterion_2"]["fold_means"][f]) for f in folds) for a in arms) + " |")
+    L.append("| reported only: the share counting only denials on unexposed streams | "
+             + " | ".join(_f(g[a]["criterion_2"]["unexposed_only_mean_of_fold_means"]) for a in arms) + " |")
     L.append("| criterion 2 met (≥ 0.20) | "
              + " | ".join("yes" if g[a]["criterion_2"]["met"] else "no" for a in arms) + " |")
     L += ["", f"**Decision: {s['decision']}.**", "",
+          "Criterion 2 counts a denied high request at an unengaged goal-threatening command also when the stream "
+          "was already exposed (the declared definition); no response could engage such a command, so the share "
+          "counting only unexposed denials is shown beside it.", "",
           "The gate is a time-saving screening rule. A STOP is not evidence against communication: Stage 0 only "
           "reassigns the slot among the current policy's own requests. The share is an association: a denied high "
           "response is not known to have engaged the command.", ""]
@@ -294,10 +349,11 @@ def markdown(s):
             L.append(f"| {label} | " + " | ".join(str(s["diagnosis"][a][f][part].get(key, 0))
                                                   for a in ("allpos_MAPPO", "allpos_IPPO")) + " |")
         L += ["", "Seed-wise MAPPO − IPPO (normal rule):", "",
-              "| seed | P1 | lost | D_fail | N_fail | G_fail | X | denials | share |", "|---|---|---|---|---|---|---|---|---|"]
+              "| seed | P1 | lost | D_fail | N_fail | G_fail | exposed | denials | share |",
+              "|---|---|---|---|---|---|---|---|---|"]
         for r in cs["seedwise_mappo_minus_ippo"]:
             L.append(f"| {r['seed']} | {_f(r['P1'], True)} | {r['lost']:+d} | {r['D_fail']:+d} | {r['N_fail']:+d} | "
-                     f"{r['G_fail']:+d} | {r['X']:+d} | {r['denials']:+d} | {_f(r['share'], True)} |")
+                     f"{r['G_fail']:+d} | {r['exposed']:+d} | {r['denials']:+d} | {_f(r['share'], True)} |")
         L += ["", f"Representative traces ({cs['representative_rule']}). Columns: T tick, t command, zone, agent, "
               "threat, req, granted, prop(osed), d (executed), engaged, burned_before, progress before→after.", ""]
         for a, reps in cs["representative"].items():
