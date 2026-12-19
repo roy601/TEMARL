@@ -282,14 +282,14 @@ def cmd_verify(a, design):
         DEV.configure(a.device, threads())
         if SC.locked_stack(a.root) != CL.run_stack(a.device, threads()):
             bad.append("re-run refused: this machine's stack differs from the Stage 0 RUN_STACK.json")
-            a.rerun = 0
-        pl = plan_of(a)
-        step = max(1, len(pl) // a.rerun)
-        for arm, f, s in pl[::step][:a.rerun]:
-            why = SC.rerun_check(arm, f, s, a.device, a.root, a.ctrl_root, design)
-            print(f"re-run {CL.cell_name(arm, f, s)}: {'identical' if why is None else why}")
-            if why:
-                bad.append(f"re-run {CL.cell_name(arm, f, s)}: {why}")
+        else:
+            pl = plan_of(a)
+            step = max(1, len(pl) // a.rerun)
+            for arm, f, s in pl[::step][:a.rerun]:
+                why = SC.rerun_check(arm, f, s, a.device, a.root, a.ctrl_root, design)
+                print(f"re-run {CL.cell_name(arm, f, s)}: {'identical' if why is None else why}")
+                if why:
+                    bad.append(f"re-run {CL.cell_name(arm, f, s)}: {why}")
     if not bad:
         ok, why = SA.reproduces(a.root, a.ctrl_root, design, a.folds, a.seeds, a.arms)
         if not ok:

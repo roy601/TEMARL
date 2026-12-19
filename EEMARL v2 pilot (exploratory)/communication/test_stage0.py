@@ -615,6 +615,15 @@ class TestEndToEnd(Tmp):
             self.assertEqual(diagnose.main(["summary", "--root", str(root), *dev]), 0)
             self.assertEqual(diagnose.main(["verify", "--root", str(root), "--rerun", "2", *dev]), 0)
         self.assertEqual(out.getvalue().count(": identical"), 2)
+        # A mismatched verification stack must fail before running actors or checking the summary.
+        with patch.object(CL, "run_stack", return_value=dict(stack, torch_threads=999)), \
+                patch.object(SC, "rerun_check") as rerun, \
+                patch.object(SA, "reproduces") as reproduce, quiet() as out:
+            self.assertEqual(diagnose.main(["verify", "--root", str(root), "--rerun", "2", *dev]), 1)
+        self.assertIn("VERIFY FAIL", out.getvalue())
+        self.assertIn("re-run refused", out.getvalue())
+        rerun.assert_not_called()
+        reproduce.assert_not_called()
         # a changed actor-input fingerprint (trace re-hashed, so the file checks pass) is caught by the re-run
         traces = CL.read_rows(tf)
         traces[0]["ticks"][0][AR.TCOL["inputs_sha"]] = "0" * 12
