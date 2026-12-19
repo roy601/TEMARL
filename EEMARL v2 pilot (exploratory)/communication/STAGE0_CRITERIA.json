@@ -1,0 +1,43 @@
+{
+  "status": "CONFIRMED by the study owner on 2026-12-19 (the proposed defaults were accepted: \"Default চলবে\"), before any Stage 0 result existed; the run copies this file into results/stage0/CRITERIA_LOCK.json and summary decides with that copy",
+  "stage": "EEMARL v2 communication plan (COMMUNICATION_MAPPO_PLAN.md rev. 3), Stage 0: arbitration diagnosis, no training",
+  "kind": "exploratory screening on validation data only; Part 1 = associations, Part 2 = interventions on the pilot 0.1 policies; no confirmatory claim; no test split is read",
+  "inputs": {
+    "controls": "concurrent_training/results (coordination pilot 0.1): allpos_MAPPO and allpos_IPPO, folds S2 S3 S6, seeds 0-4 (30 cells), each with its actor.pt",
+    "setting": "primary_K1_dead0 (K=1, 1-tick hold, dead-end 0, partner capacity 1)",
+    "bundles": "each control cell's own final bundles: 10 repeats x 3 pairs x 17 schedules = 510 (seed 62,000,000)"
+  },
+  "replay": "under the normal rule each cell must reproduce its control's saved rows_primary_K1_dead0 exactly, on the controls' device/software stack and thread count (concurrent_training/results/RUN_STACK.json); if any cell does not, every Stage 0 comparison and the decision are withheld and the mismatching cells are listed",
+  "goal_threatening_command": "the command's goal flag is true AND its effective zone after any pending redirect is the stream's target (the simulator's progress rule); requesting or getting high is not part of it",
+  "rules": {
+    "normal": "the simulator's rotating zone-ID priority (unchanged)",
+    "goal_priority": "privileged goal-priority heuristic: requesting zones ranked by (a goal-threatening command in the zone, then its stream's goal progress); zones with only non-threatening streams next; requests with no stream in the zone last; ties by the rotating order; exposure not used; not an oracle and not a bound",
+    "random": "seeded uniform choice of K winners among the requesting zones; seed [64,000,000, cell seed, 4 words of SHA-256(bundle key), tick]",
+    "common": "only arbitrate() is overridden; proposals, K, the 1-tick hold and every other rule unchanged; a losing request falls back to response 0; denial feedback follows the original request"
+  },
+  "gate": {
+    "learner_arm": "allpos_MAPPO",
+    "reported_alongside": "allpos_IPPO, with the same numbers; not used by the decision",
+    "criterion_1": {
+      "metric": "P1, goal_priority - normal, per cell",
+      "aggregation": "mean over seeds within each fold, then mean of the 3 fold means",
+      "mean_of_fold_means_at_least": 0.03,
+      "every_fold_mean_above": 0.0
+    },
+    "criterion_2": {
+      "metric": "slot denial-associated loss share under the normal rule",
+      "definition": "lost eligible streams with at least one goal-threatening command that was not engaged while its defending zone had requested high and was denied by the budget arbitration (D_fail) / lost eligible streams",
+      "per_cell": "numerator / denominator; N/A when no eligible stream was lost",
+      "aggregation": "mean over seeds within each fold (N/A cells left out), then mean over folds (N/A folds left out); all N/A -> criterion not met",
+      "at_least": 0.20
+    },
+    "decision": "CONTINUE to Stage A if criterion 1 OR criterion 2 is met; otherwise STOP the communication training line for this project",
+    "reading": "a project time-saving screening rule. A STOP is not evidence against communication: Stage 0 only reassigns the slot among the current policy's own requests, while a communicating policy could learn new requests and responses. Criterion 2 is an association: a denied high response is not known to have engaged the command."
+  },
+  "consistency": {
+    "min_pairs_same_sign": 10,
+    "use": "descriptive label of the intervention differences only (same rule as pilot 0.1: all 3 fold means of one sign and at least 10 of 15 pairs of that sign)"
+  },
+  "case_study": "S3 (largest mean MAPPO - IPPO P1 gap in pilot 0.1), same tables as every fold, plus seed-wise MAPPO - IPPO differences and representative traces chosen by a declared rule (normal trace of seed 0; per pathway the first lost eligible stream in bundle order, then slot order)",
+  "after_stage0": "Response or partner replays, if Part 1 shows N_fail, G_fail or partner failures are common, are declared post hoc. Stage A criteria are written and locked before any Stage A result exists."
+}

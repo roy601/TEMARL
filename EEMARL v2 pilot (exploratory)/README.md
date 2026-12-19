@@ -168,7 +168,7 @@ Results (fold-equal mean: S2, S3 and S6 each weigh 1/3; h = 1 / 2 / 3):
 - **Dead-end 0.4: partner provision dominates** (+0.25 P1). It also exists for a single stream, so it is mainly the v.1 lure mechanic, not concurrency.
 - **Training interface added on 2026-12-19:** see section 10.
 
-## 10. Concurrent training: the coordination pilot (added 2026-12-19, not yet run)
+## 10. Concurrent training: the coordination pilot (added 2026-12-19, run on PC 1 on 2026-12-19; results in `concurrent_training/results/SUMMARY.md`)
 
 `concurrent_training/` trains the four arms (Transformer or NoHistory × MAPPO or IPPO) on two attacks at once.
 Details, commands and table definitions are in `concurrent_training/README.md`; the interface is in
@@ -189,3 +189,18 @@ Details, commands and table definitions are in `concurrent_training/README.md`; 
 - **Tested on CPU here:** 33 hand-made tests (leakage, mixed histories, budget, P1, optimisation, fusion,
   resume, corrupt results, locks, workers), the real `run` entry point, and one full-size cell.
 - **CUDA and the real encoders are checked on PC 1:** `preflight` and `smoke`.
+
+## 11. Communication plan, Stage 0 (added 2026-12-19, not yet run)
+
+`COMMUNICATION_MAPPO_PLAN.md` (rev. 3) plans communication for MAPPO in three stages. Only Stage 0 is written, in
+`communication/` (details in its README).
+
+- **No training.** The 30 Transformer actors of the coordination pilot are re-evaluated on their own final
+  bundles under three slot rules: the simulator's own (must reproduce the saved rows exactly), a privileged
+  goal-priority heuristic, and a random control. Only the simulator's `arbitrate` step is overridden.
+- **Part 1** counts how eligible streams lost protection (associations); **Part 2** measures the rule changes
+  (interventions on these policies).
+- **Gate (confirmed 2026-12-19):** Stage A only if, for Transformer MAPPO, goal priority raises P1 by ≥ 0.03 on
+  the mean with every fold positive, or ≥ 20% of lost streams had a denied high request at an unengaged
+  goal-threatening command.
+- **Tested on CPU here:** 16 tests. The run needs PC 1, where the actors are.
