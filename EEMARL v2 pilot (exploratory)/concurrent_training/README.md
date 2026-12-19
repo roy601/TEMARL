@@ -40,7 +40,7 @@ The full interface (observations, two-stream gate, critic inputs, budget, outcom
 | `analysis.py` | summary, contrasts and verdicts from the saved cells | no (its hash is in `summary.json`) |
 | `pilot.py` | command line: selftest, preflight, smoke, plan, run, verify, summary | no |
 | `pool.py` | persistent spawned workers, liveness, heartbeats, progress lines | no |
-| `CRITERIA.json` | design, engineering pass, contrasts and verdict rule (**DRAFT** until the study owner confirms it) | locked at the first run |
+| `CRITERIA.json` | design, engineering pass, contrasts and verdict rule (**CONFIRMED** by the study owner on 2026-12-19, unchanged from the draft) | locked at the first run |
 | `test_coordination.py`, `testjobs.py` | CPU regression tests | – |
 
 ## Commands

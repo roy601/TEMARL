@@ -185,7 +185,7 @@ Details, commands and table definitions are in `concurrent_training/README.md`; 
 - **Training:** existing reward + cost ramp, 1,024,000 processed commands per cell.
 - **Pilot:** S2/S3/S6 × 5 seeds × 4 arms = 60 cells, validation only.
   - Only 4 distinct attacks and 6 distinct pairs: an engineering pilot.
-  - The criteria are a DRAFT until the study owner confirms them.
-- **Tested on CPU here:** 27 hand-made tests (leakage, mixed histories, budget, P1, optimisation, fusion,
+  - The criteria were confirmed by the study owner on 2026-12-19, unchanged from the draft, before any production cell.
+- **Tested on CPU here:** 33 hand-made tests (leakage, mixed histories, budget, P1, optimisation, fusion,
   resume, corrupt results, locks, workers), the real `run` entry point, and one full-size cell.
 - **CUDA and the real encoders are checked on PC 1:** `preflight` and `smoke`.
