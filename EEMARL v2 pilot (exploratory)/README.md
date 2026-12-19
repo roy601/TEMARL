@@ -166,4 +166,26 @@ Results (fold-equal mean: S2, S3 and S6 each weigh 1/3; h = 1 / 2 / 3):
 - **Concurrency costs protection.** With goal information, P1 is 0.550 alone and 0.437 together (independent rule).
 - **Primary setting: the gain comes from goal-first slot allocation.** That change alone gives +0.073 P1 (4 of 6 pairs higher, 0 lower) at +0.26 cost. Partner provision adds +0.010 P1 for +3.58 cost. The full joint rule gives +0.067. Margin priority without goal information lowers P1 (−0.026).
 - **Dead-end 0.4: partner provision dominates** (+0.25 P1). It also exists for a single stream, so it is mainly the v.1 lure mechanic, not concurrency.
-- **Not possible yet:** concurrent MAPPO or IPPO training (no training interface).
+- **Training interface added on 2026-12-19:** see section 10.
+
+## 10. Concurrent training: the coordination pilot (added 2026-12-19, not yet run)
+
+`concurrent_training/` trains the four arms (Transformer or NoHistory × MAPPO or IPPO) on two attacks at once.
+Details, commands and table definitions are in `concurrent_training/README.md`; the interface is in
+`concurrent_training/INTERFACE.md`.
+
+- **The world is sim 0.2, unchanged.**
+- **The same actor information in all four arms:**
+  - own local state;
+  - the public zone occupancy after the last tick;
+  - its own last grant or denial;
+  - for history arms only, one past-only history per attack.
+- **Two-stream gate:** v.1's gate is applied per attack and averaged over active attacks. With one attack it
+  is exactly v.1's formula (tested).
+- **Training:** existing reward + cost ramp, 1,024,000 processed commands per cell.
+- **Pilot:** S2/S3/S6 × 5 seeds × 4 arms = 60 cells, validation only.
+  - Only 4 distinct attacks and 6 distinct pairs: an engineering pilot.
+  - The criteria are a DRAFT until the study owner confirms them.
+- **Tested on CPU here:** 27 hand-made tests (leakage, mixed histories, budget, P1, optimisation, fusion,
+  resume, corrupt results, locks, workers), the real `run` entry point, and one full-size cell.
+- **CUDA and the real encoders are checked on PC 1:** `preflight` and `smoke`.
