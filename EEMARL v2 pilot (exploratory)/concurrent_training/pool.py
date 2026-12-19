@@ -14,6 +14,8 @@ This module decides nothing about results: what a job computes is the caller's (
 """
 from __future__ import annotations
 
+from contextlib import contextmanager
+import errno
 import importlib
 import json
 import multiprocessing as mp
@@ -24,6 +26,27 @@ import time
 import traceback
 from pathlib import Path
 from typing import Callable, Dict, List, Optional, Sequence
+
+
+@contextmanager
+def single_writer(path):
+    """Nonblocking OS lock, released automatically if the owning process exits."""
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("a+b") as fh:
+        fh.seek(0)
+        try:
+            if os.name == "nt":
+                import msvcrt
+                msvcrt.locking(fh.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+                fcntl.flock(fh.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError as exc:
+            if exc.errno in (errno.EACCES, errno.EAGAIN, errno.EDEADLK):
+                raise RuntimeError(f"Another training process owns {path}") from exc
+            raise
+        yield  # closing the handle releases the lock; keep the path stable across retries
 
 
 def _worker(wid, fn_ref, extra_paths, jobs_q, results_q):
@@ -64,6 +87,8 @@ def write_heartbeat(path, **fields):
             tmp.replace(path)
             return
         except PermissionError:                     # Windows: a reader holds the file for a moment
+            if _ == 19:
+                raise
             time.sleep(0.05)
 
 
@@ -77,6 +102,7 @@ def run_jobs(jobs: Sequence, fn_ref: str, workers: int, report: Callable[[str, s
     names = list(names) if names is not None else [str(i) for i in range(len(jobs))]
     ctx = mp.get_context("spawn")
     jq, rq = ctx.Queue(), ctx.Queue()
+    jq.cancel_join_thread()  # workers can all fail while unconsumed jobs remain in the pipe
     for i, j in enumerate(jobs):
         jq.put((i, j))
     n_w = min(workers, max(1, len(jobs)))
@@ -146,7 +172,7 @@ def run_jobs(jobs: Sequence, fn_ref: str, workers: int, report: Callable[[str, s
                                  f"running {len(running)}, waiting {waiting} (of {len(jobs)})")
                 for w, (idx, t_start, pid) in sorted(running.items()):
                     hbd = read_heartbeat(heartbeat_of(idx)) if heartbeat_of else None
-                    if hbd:
+                    if hbd and hbd.get("pid") == pid and hbd.get("time", 0) >= t_start - poll:
                         age = time.time() - hbd.get("time", 0)
                         frac = (f" {100 * hbd['commands'] / hbd['budget']:.0f}%"
                                 if hbd.get("budget") and hbd.get("commands") is not None else "")

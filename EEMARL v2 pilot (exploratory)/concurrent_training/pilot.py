@@ -25,6 +25,7 @@ import time
 import traceback
 from pathlib import Path
 
+INVOCATION_DIR = Path.cwd()
 HERE = Path(__file__).resolve().parent
 if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
@@ -55,7 +56,7 @@ def locked_stack(root):
 
 
 def lock_stack(device, root):
-    cur = DEV.stack(device)
+    cur = CL.run_stack(device, threads())
     lock = Path(root) / "RUN_STACK.json"
     if lock.exists():
         old = paths.read_json(lock)["stack"]
@@ -70,11 +71,13 @@ def lock_stack(device, root):
 
 
 def lock_criteria(root, allow_draft=False):
-    crit, sha = paths.read_json(CRITERIA), paths.sha_file(CRITERIA)
+    crit, sha = paths.read_json(CRITERIA), paths.sha_lf(CRITERIA)
     lock = Path(root) / "CRITERIA_LOCK.json"
     if lock.exists():
         old = paths.read_json(lock)
-        if old["sha256"] != sha:
+        if not str(crit.get("status", "")).upper().startswith("CONFIRMED"):
+            raise SystemExit("existing criteria lock must contain confirmed criteria")
+        if old["sha256"] != sha or old["criteria"] != crit:
             raise SystemExit(f"CRITERIA.json changed after the first run in {root} (locked {old['sha256'][:12]}, now "
                              f"{sha[:12]}). Restore it or use a new results folder.")
         return old
@@ -96,6 +99,12 @@ def _fmt(x):
 
 def _job(j):
     """One cell in a worker (or in the main process with --workers 1)."""
+    arm, fold, seed, _, root, _ = j
+    with PL.single_writer(CL.cell_dir(arm, fold, seed, root) / "resume" / "writer.lock"):
+        return _run_job(j)
+
+
+def _run_job(j):
     arm, fold, seed, device, root, design = j
     root = Path(root)
     DEV.configure(device, threads())
@@ -129,7 +138,7 @@ def design_from(a):
     if a.final_repeats is not None:
         d["final_repeats"] = a.final_repeats
     if a.enc_root:
-        d["enc_root"] = str(Path(a.enc_root).resolve())
+        d["enc_root"] = str((INVOCATION_DIR / a.enc_root).resolve())
     return CL.design_of(d)
 
 
@@ -178,7 +187,7 @@ def cmd_preflight(a, design):
     enc_bad = []
     for enc, f, s in need:
         try:
-            _, rec = registry.load(enc, C.cells.fold_by_id(f), s, a.device,
+            _, rec = registry.load(enc, CL.pilot_fold(f), s, a.device,
                                    out_root=Path(design["enc_root"]) if design["enc_root"] else None)
             want = CL.encoder_sha(C.arms.get("allpos_MAPPO"), f, s, design["enc_root"])
             if rec["checkpoint_sha256"] != want:
@@ -190,15 +199,11 @@ def cmd_preflight(a, design):
         print("   ", b)
     bad += enc_bad
     for f in a.folds:
-        fold = C.cells.fold_by_id(f)
-        val = [r["id"] for r in C.cells.P.runs(fold, "val")]
-        tr = [r["id"] for r in C.cells.P.runs(fold, "train")]
-        test = [r["id"] for r in C.cells.P.runs(fold, "test")]
-        if len(set(val)) < 2 or set(val) & set(tr) or set(val) & set(test):
-            bad.append(f"{f}: validation runs missing, duplicated or shared with train/test")
+        fold = CL.pilot_fold(f)
+        tr, val = fold["train_runs"], fold["val_runs"]
         print(f"data {f}: {len(tr)} training runs, validation {val} ({CL.B.pair_count(fold)} pairs)")
     crit = paths.read_json(CRITERIA)
-    print(f"criteria: {str(crit.get('status'))[:60]}  (sha256 {paths.sha_file(CRITERIA)[:12]})")
+    print(f"criteria: {str(crit.get('status'))[:60]}  (sha256 {paths.sha_lf(CRITERIA)[:12]})")
     print(f"plan: {len(plan_of(a))} cells, budget {design['budget']:,} processed commands per cell")
     print("PREFLIGHT " + ("PASS" if not bad else "FAIL"))
     for b in bad:
@@ -219,7 +224,7 @@ def ensure_smoke_encoder(fold_id, seed):
     128-update cap). Never used by the production folder."""
     root = SMOKE_ROOT / "encoders"
     if not registry.record_path("allpos", fold_id, seed, root).exists():
-        registry.adopt("allpos", C.cells.fold_by_id(fold_id), seed, "cpu", train_missing=True, out_root=root,
+        registry.adopt("allpos", CL.pilot_fold(fold_id), seed, "cpu", train_missing=True, out_root=root,
                        train_root=SMOKE_ROOT / "encoders_trained", max_updates=128)
     return root
 
@@ -278,6 +283,11 @@ def cmd_smoke(a, design):
 def cmd_run(a, design):
     check_dev(a, design)
     root = Path(a.root)
+    with PL.single_writer(root / "run.lock"):
+        return _run_locked(a, design, root)
+
+
+def _run_locked(a, design, root):
     if a.device != "cpu":
         DEV.configure(a.device, threads())
         DEV.preflight(a.device)
@@ -309,6 +319,7 @@ def cmd_run(a, design):
         PL.run_jobs(jobs, "pilot:_job", a.workers, report, names=names,
                     heartbeat_of=lambda i: heartbeat_path(root, names[i]), status_every=a.status_every,
                     stall_seconds=a.stall_seconds, extra_paths=[str(HERE)])
+    C.code_identity()  # workers may have started on opposite sides of an edit
     report("status", f"run finished: {dict(tally)}")
     return 1 if tally.get("failed") else 0
 
@@ -324,7 +335,8 @@ def cmd_verify(a, design):
     if is_production(a, design):
         if not lock.exists():
             bad.append("results/CRITERIA_LOCK.json missing (criteria were never locked)")
-        elif paths.read_json(lock)["sha256"] != paths.sha_file(CRITERIA):
+        elif (paths.read_json(lock)["sha256"] != paths.sha_lf(CRITERIA) or
+              paths.read_json(lock)["criteria"] != paths.read_json(CRITERIA)):
             bad.append("CRITERIA.json differs from the locked copy (criteria changed after the run)")
         if locked_stack(a.root) is None:
             bad.append("results/RUN_STACK.json missing")
@@ -348,7 +360,11 @@ def cmd_summary(a, design):
     return 0
 
 
-CHECKS = {   # test -> the failure it guards against (Step 9 list)
+CHECKS = {
+    "test_fold_contents_and_encoder_contract": "split isolation, stale data and wrong encoder",
+    "test_loaded_numerical_code_must_match_disk": "code changed while workers were running",
+    "test_damaged_resume_is_recovered": "truncated checkpoint blocks retries",
+    "test_exclusive_writer_and_duplicate_jobs": "overlapping writers and duplicate jobs",
     "test_adapter_does_not_change_the_world": "wrapper changes the world (heuristic + pattern vs sim 0.2)",
     "test_counters_match_simulator_and_rows_validate": "corrupt or inconsistent bundle rows",
     "test_grant_denial_and_occupancy_are_from_the_previous_tick": "grant/denial or occupancy from the wrong tick",
@@ -359,6 +375,7 @@ CHECKS = {   # test -> the failure it guards against (Step 9 list)
     "test_validation_bundles": "validation bundles: wrong runs, schedules or draws",
     "test_training_bundles_same_sequence_for_every_arm_and_no_partner_history": "unmatched training draws",
     "test_future_and_current_commands_never_reach_the_actor": "history leakage (future/current command)",
+    "test_critic_cannot_see_unobserved_stream_length": "critic sees the future length of the replay",
     "test_each_slot_has_its_own_stream_history": "mixed histories",
     "test_mappo_and_ippo_actors_get_identical_inputs": "critic information reaching the actor",
     "test_one_active_stream_is_the_v1_formula": "fusion failure (not the v.1 gate)",
@@ -395,11 +412,13 @@ def cmd_selftest(a, design):
         status = "FAIL" if n in bad else "PASS"
         print(f"{status}  {n}  [{CHECKS.get(n, '-')}]")
         if n in bad:
-            print("      " + bad[n].strip().splitlines()[-1])
+            print(bad[n].rstrip())
     missing = sorted(set(CHECKS) - set(names))
     for n in missing:
         print(f"FAIL  {n}  [{CHECKS[n]}]  test not found")
-    ok = not bad and not missing and res.testsRun == len(names)
+    for test, reason in res.skipped:
+        print(f"SKIPPED {test}: {reason}")
+    ok = res.wasSuccessful() and not res.skipped and not missing and res.testsRun == len(names)
     print(f"SELFTEST {'PASS' if ok else 'FAIL'}: {res.testsRun - len(bad)}/{res.testsRun} tests passed "
           f"({time.time() - t0:.0f}s, CPU)")
     return 0 if ok else 1
@@ -416,7 +435,7 @@ def _iter_tests(suite):
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("cmd", choices=["selftest", "preflight", "smoke", "plan", "run", "verify", "summary"])
-    ap.add_argument("--device", default="cpu")
+    ap.add_argument("--device", choices=("cpu", "cuda"), default="cpu")
     ap.add_argument("--workers", type=int, default=1)
     ap.add_argument("--status-every", type=float, default=60.0)
     ap.add_argument("--stall-seconds", type=float, default=1800.0)
@@ -434,7 +453,13 @@ def main(argv=None):
     ap.add_argument("--arms", nargs="+", default=list(CL.ARMS))
     ap.add_argument("--allow-draft", action="store_true")
     a = ap.parse_args(argv)
-    a.root = str(Path(a.root).resolve())
+    for label, values, valid in (("arms", a.arms, CL.ARMS), ("folds", a.folds, CL.FOLDS),
+                                 ("seeds", a.seeds, [str(s) for s in CL.SEEDS])):
+        if len(values) != len(set(values)) or not set(values).issubset(valid):
+            ap.error(f"{label} must contain unique values from {valid}")
+    if a.workers < 1 or a.status_every <= 0 or a.stall_seconds <= 0 or threads() < 1:
+        ap.error("workers, threads and monitoring intervals must be positive")
+    a.root = str((INVOCATION_DIR / a.root).resolve())
     design = design_from(a)
     if a.cmd in ("plan", "verify", "summary"):
         check_dev(a, design)

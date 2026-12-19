@@ -16,7 +16,7 @@ CONTRASTS = (("MAPPO - IPPO | Transformer", "allpos_MAPPO", "allpos_IPPO"),
              ("MAPPO - IPPO | NoHistory", "NoHistory_MAPPO", "NoHistory_IPPO"),
              ("Transformer - NoHistory | MAPPO", "allpos_MAPPO", "NoHistory_MAPPO"),
              ("Transformer - NoHistory | IPPO", "allpos_IPPO", "NoHistory_IPPO"))
-TABLE = ("E1", "P1", "joint_protection", "cost_per_bundle", "cost_per_command", "denial_rate",
+TABLE = ("E1", "P1", "joint_protection", "cost_per_bundle", "cost_per_tick", "cost_per_command", "denial_rate",
          "high_agent_ticks_per_bundle", "handoffs_reserved_per_bundle", "redirects_engaged_per_bundle",
          "lure_chains_per_bundle", "capacity_blocks_per_bundle", "useful_high_share", "exposed", "depth",
          "reward_per_bundle")
@@ -24,12 +24,16 @@ TABLE = ("E1", "P1", "joint_protection", "cost_per_bundle", "cost_per_command", 
 
 def criteria(root, criteria_path=HERE / "CRITERIA.json"):
     lock = Path(root) / "CRITERIA_LOCK.json"
-    cur = paths.sha_file(criteria_path)
+    cur = paths.sha_lf(criteria_path)
     if lock.exists():
         L = paths.read_json(lock)
-        return L["criteria"], L["sha256"], ("locked at the first production run" if L["sha256"] == cur else
-                                            "locked at the first production run; CRITERIA.json changed since and "
-                                            "is NOT used")
+        if not str(L["criteria"].get("status", "")).upper().startswith("CONFIRMED"):
+            raise ValueError("unconfirmed criteria in run lock")
+        if L["sha256"] != cur or L["criteria"] != paths.read_json(criteria_path):
+            raise ValueError("criteria lock differs from CRITERIA.json")
+        return L["criteria"], L["sha256"], "confirmed and locked at the first run"
+    if Path(root).resolve() == CL.RESULTS.resolve():
+        raise ValueError("missing production criteria lock")
     return paths.read_json(criteria_path), cur, "NOT locked (no production run in this folder)"
 
 
@@ -46,7 +50,7 @@ def _mean(xs):
 def verdict(diffs_by_fold, min_pairs):
     allp = [d for ds in diffs_by_fold.values() for d in ds if d is not None]
     fm = [_mean(ds) for ds in diffs_by_fold.values()]
-    if not allp or any(m is None for m in fm):
+    if not allp or any(d is None for ds in diffs_by_fold.values() for d in ds) or any(m is None for m in fm):
         return "n/a"
     pos, neg = sum(d > 0 for d in allp), sum(d < 0 for d in allp)
     if pos == 0 and neg == 0:
@@ -62,14 +66,20 @@ def compute(root=CL.RESULTS, design=None, folds=CL.FOLDS, seeds=CL.SEEDS, arm_na
     root = Path(root)
     crit, crit_sha, crit_note = criteria(root)
     min_pairs = crit["contrasts"]["min_pairs_same_sign"]
+    stack_lock = root / "RUN_STACK.json"
+    if not stack_lock.exists():
+        raise ValueError("missing run stack")
+    stack = paths.read_json(stack_lock)["stack"]
+    if not isinstance(stack, dict) or stack.get("device") not in ("cpu", "cuda") or not stack.get("torch_threads"):
+        raise ValueError("invalid run stack")
     res = {}
     for a, f, s in CL.plan(folds, seeds, arm_names):
-        st = CL.cell_status(a, f, s, root, design)
+        st = CL.cell_status(a, f, s, root, design, stack=stack)
         if st != "complete":
             raise RuntimeError(f"{CL.cell_name(a, f, s)}: {st}; summary needs every planned cell complete")
         res[a, f, s] = paths.read_json(CL.cell_dir(a, f, s, root) / "result.json")
     out = {"pilot": CL.PILOT, "criteria_sha256": crit_sha, "criteria_note": crit_note,
-           "analysis_code_sha256": paths.sha_lf(HERE / "analysis.py"),
+           "stack": stack, "analysis_code_sha256": paths.sha_lf(HERE / "analysis.py"),
            "cells": {CL.cell_name(*k): r["identity_sha256"] for k, r in sorted(res.items())},
            "settings": {}}
     for setting in CL.SETTINGS:
@@ -77,6 +87,13 @@ def compute(root=CL.RESULTS, design=None, folds=CL.FOLDS, seeds=CL.SEEDS, arm_na
                            "by_fold": {f: _mean([_v(res[a, f, s]["final"][setting], m) for s in seeds])
                                        for f in folds}}
                        for m in TABLE} for a in arm_names}
+        def decision(metric, differences):
+            if set(folds) != set(CL.FOLDS) or set(seeds) != set(CL.SEEDS):
+                return "descriptive"
+            if setting == crit["contrasts"]["setting_decided"] and metric in crit["contrasts"]["metrics_decided"]:
+                return verdict(differences, min_pairs)
+            return "descriptive"
+
         con = {}
         for name, x, y in CONTRASTS:
             if x not in arm_names or y not in arm_names:
@@ -93,7 +110,7 @@ def compute(root=CL.RESULTS, design=None, folds=CL.FOLDS, seeds=CL.SEEDS, arm_na
                 allp = [d for ds in by_fold.values() for d in ds if d is not None]
                 con[name][m] = {"mean": _mean(allp), "by_fold": {f: _mean(ds) for f, ds in by_fold.items()},
                                 "pairs_positive": sum(d > 0 for d in allp), "pairs_negative": sum(d < 0 for d in allp),
-                                "pairs": len(allp), "verdict": verdict(by_fold, min_pairs)}
+                                "pairs": len(allp), "verdict": decision(m, by_fold)}
         if all(a in arm_names for a in CL.ARMS):
             inter = {}
             for m in ("E1", "P1", "joint_protection"):
@@ -107,7 +124,7 @@ def compute(root=CL.RESULTS, design=None, folds=CL.FOLDS, seeds=CL.SEEDS, arm_na
                 allp = [d for ds in by_fold.values() for d in ds if d is not None]
                 inter[m] = {"mean": _mean(allp), "by_fold": {f: _mean(ds) for f, ds in by_fold.items()},
                             "pairs_positive": sum(d > 0 for d in allp), "pairs_negative": sum(d < 0 for d in allp),
-                            "verdict": verdict(by_fold, min_pairs)}
+                            "verdict": decision(m, by_fold)}
             con["interaction (TM - TI) - (NM - NI)"] = inter
         out["settings"][setting] = {"arms": arm_tab, "contrasts": con}
 
@@ -117,14 +134,14 @@ def compute(root=CL.RESULTS, design=None, folds=CL.FOLDS, seeds=CL.SEEDS, arm_na
     for a in arm_names:
         cells_ = [res[a, f, s] for f in folds for s in seeds]
         learned = sum(_v(r["selected_validation"], "E1") > _v(r["untrained_validation"], "E1") for r in cells_)
-        eng[a] = {"learned_cells": learned, "cells": len(cells_), "pass": learned >= min(need, len(cells_)),
+        eng[a] = {"learned_cells": learned, "cells": len(cells_), "pass": learned >= need if len(cells_) == crit["engineering_pass"]["of_cells_per_arm"] else None,
                   "mean_wall_seconds": _mean([r["wall_seconds"] for r in cells_]),
                   "mean_updates": _mean([r["n_updates"] for r in cells_]),
                   "mean_commands_achieved": _mean([r["commands_achieved"] for r in cells_]),
                   "mean_best_update": _mean([r["best_update"] for r in cells_]),
                   "training_denied_share": _mean([r["denied_share_training"] for r in cells_])}
     out["engineering"] = {"arms": eng, "all_cells_complete_and_valid": True,
-                          "pass": all(e["pass"] for e in eng.values())}
+                          "pass": (all(e["pass"] for e in eng.values()) if set(res) == set(CL.plan()) else None)}
 
     # attack pairs: the same pair appears in several folds (reused attacks), primary setting, E1 and P1
     primary = CL.SETTINGS[0]

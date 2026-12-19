@@ -15,7 +15,7 @@ EEMARL actors, trained while **two recorded attacks run at the same time** again
 | `NoHistory_IPPO` | none | IPPO |
 
 - **Pilot:** 3 folds (S2, S3, S6) × 5 seeds (0–4) × 4 arms = **60 cells**. Validation data only. No test
-  split is read.
+  episode enters training, checkpoint selection, calibration or evaluation. Preflight checks split membership by run ID.
 
 The full interface (observations, two-stream gate, critic inputs, budget, outcomes) is in
 [INTERFACE.md](INTERFACE.md).
@@ -41,19 +41,19 @@ The full interface (observations, two-stream gate, critic inputs, budget, outcom
 | `pilot.py` | command line: selftest, preflight, smoke, plan, run, verify, summary | no |
 | `pool.py` | persistent spawned workers, liveness, heartbeats, progress lines | no |
 | `CRITERIA.json` | design, engineering pass, contrasts and verdict rule (**DRAFT** until the study owner confirms it) | locked at the first run |
-| `test_coordination.py`, `testjobs.py` | 27 hand-made tests | – |
+| `test_coordination.py`, `testjobs.py` | CPU regression tests | – |
 
 ## Commands
 
-From any folder:
+From the `concurrent_training` folder, using the lab Python environment:
 ```
-python pilot.py selftest                       27 tests, one PASS/FAIL line each; exit 1 on any FAIL
+python pilot.py selftest                       one PASS/FAIL line each; exit 1 on any FAIL
 python pilot.py preflight --device cuda        device, every encoder the plan needs, data, criteria
 python pilot.py smoke --device cuda            4 tiny cells + interrupt/resume equivalence (Transformer and NoHistory)
 python pilot.py plan                           complete / missing / invalid per cell
 python pilot.py run --device cuda --workers 12 the 60 cells; resumable; progress every 60 s; results/logs/run_*.log
-python pilot.py verify                         every cell complete and valid, and the summary reproduces; exit 1 if not
 python pilot.py summary                        results/SUMMARY.md + results/summary.json
+python pilot.py verify --require-actor         check the saved actors, rows and regenerated summary on the training PC
 ```
 
 How `run` behaves:
@@ -61,6 +61,11 @@ How `run` behaves:
 - It refuses another device or software stack than the one already in `results/RUN_STACK.json`.
 - Run it again after any stop: complete cells are skipped, and an unfinished cell continues from its last
   validation check.
+- Each worker checks the numerical source against its startup fingerprint. A source change during a cell
+  causes publication to fail and requires a fresh process.
+- A results folder accepts one training controller at a time. Each cell also has a process-held lock.
+  Retrying a cell checks the saved state digest, code, data, encoder and device stack, including thread count.
+  An incomplete checkpoint save restarts that cell. Encoder records must also match the training and validation windows of the requested fold.
 - Each worker writes a heartbeat (`results/heartbeat/`): PID, phase, update, processed commands. A heartbeat
   older than `--stall-seconds` (default 1800) is printed as a WARNING.
 - A worker that dies is reported as "worker lost". The others continue, and the exit code is 1.
@@ -110,6 +115,8 @@ How contrasts are reported:
 - For each contrast the table shows the mean, the three fold means, and the number of positive and
   negative differences.
 - Verdict rule (`CRITERIA.json`):
+  - Applies to E1, P1 and joint protection in the primary setting across the declared folds and seeds.
+    Sensitivity settings, resource metrics and smaller development plans report descriptive differences.
   - **CONSISTENT +/−**: all 3 fold means have that sign, and at least 10 of the 15 differences have it.
   - **NO DIFFERENCE**: every difference is 0.
   - **MIXED**: anything else.
@@ -117,8 +124,9 @@ How contrasts are reported:
 
 The engineering pass needs every cell complete and valid. It also needs at least 12 of 15 cells per arm whose
 selected checkpoint beats the untrained actor's E1 on the same selection bundles.
+Checkpoint selection and final pilot evaluation reuse the same source validation attacks with different draws.
 
-## Tested here (CPU only, 2026-12-19)
+## Initial CPU checks (before the integrity review)
 
 - `python pilot.py selftest`: 27/27 PASS. This includes the real `run` entry point with 3 persistent
   spawned workers, then `summary` and `verify`.

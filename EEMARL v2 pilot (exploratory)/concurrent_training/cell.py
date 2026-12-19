@@ -57,15 +57,52 @@ def cell_dir(arm_name, fold_id, seed, root=RESULTS):
     return Path(root) / "cells" / arm_name / fold_id / f"s{seed}"
 
 
+def run_stack(device, threads=None):
+    n = torch.get_num_threads() if threads is None else int(threads)
+    return dict(DEV.stack(device), torch_threads=n)
+
+
 def cell_name(arm_name, fold_id, seed):
     return f"{arm_name}/{fold_id}/s{seed}"
 
 
-def encoder_sha(arm, fold_id, seed, enc_root=None):
+def pilot_fold(fold_id):
+    fold = cells.fold_by_id(fold_id)
+    train, val, test = (fold[k + "_runs"] for k in ("train", "val", "test"))
+    if any(len(set(ids)) != len(ids) for ids in (train, val, test)) or min(len(train), len(val)) < 2:
+        raise ValueError(f"{fold_id}: split has duplicate or insufficient runs")
+    if set(train) & set(val) or set(train) & set(test) or set(val) & set(test):
+        raise ValueError(f"{fold_id}: overlapping split membership")
+    allowed = set(train) | set(val)
+    steps = [row for row in fold["_steps"] if row["run"] in allowed]
+    if {row["run"] for row in steps} != allowed:
+        raise ValueError(f"{fold_id}: training or validation run is missing commands")
+    # Shared encoder utilities materialise every split passed to them.
+    return dict(fold, _steps=steps, test_runs=[])
+
+
+def encoder_sha(arm, fold_id, seed, enc_root=None, fold=None):
     if arm.encoder is None:
         return None
     rp = registry.record_path(arm.encoder, fold_id, seed, Path(enc_root) if enc_root else None)
-    return paths.read_json(rp)["checkpoint_sha256"] if rp.exists() else False
+    if not rp.exists():
+        return False
+    rec = paths.read_json(rp)
+    key = (arm.encoder, fold_id, seed)
+    ck = (paths.REPO / rec["checkpoint"]).resolve()
+    suffix = ("variants", arm.encoder, fold_id, f"s{seed}", "encoder.pt")
+    if (rec["arch"], rec["fold"], rec["seed"]) != key or ck.parts[-5:] != suffix:
+        raise ValueError(f"{rp}: encoder record belongs to another cell")
+    if enc_root is None and (not ck.is_relative_to(registry.TRAINED_ROOT.resolve())
+                             or rec["update_cap"] != cells.R.ENCODER_BUDGET[arm.encoder]):
+        raise ValueError(f"{rp}: production requires the full-budget encoder")
+    data = cells.data.fold_data(pilot_fold(fold_id) if fold is None else fold)
+    trained_on = paths.fingerprint({"arch": arm.encoder, "fold": fold_id, "seed": seed,
+                                    "cap": rec["update_cap"], "train": data["train"], "val": data["val"],
+                                    "code": paths.execution_code_identity()})
+    if rec["training_identity"] != trained_on:
+        raise ValueError(f"{rp}: encoder training windows, code or settings differ from this pilot")
+    return rec["checkpoint_sha256"]
 
 
 def expected_identity(arm_name, fold_id, seed, design=None):
@@ -74,8 +111,8 @@ def expected_identity(arm_name, fold_id, seed, design=None):
     d = design_of(design)
     arm = arms.get(arm_name)
     cfg, _ = cells.config()
-    fold = cells.fold_by_id(fold_id)
-    enc = encoder_sha(arm, fold_id, seed, d["enc_root"])
+    fold = pilot_fold(fold_id)
+    enc = encoder_sha(arm, fold_id, seed, d["enc_root"], fold)
     if enc is False:
         return None
     tr = TR.run_identity(arm, seed, d["budget"], d["hp"], cfg, S.PRIMARY_RULES, fold, d["select_repeats"], enc,
@@ -113,21 +150,22 @@ def run_cell(arm_name, fold_id, seed, device="cpu", root=RESULTS, design=None, s
     hb = heartbeat or (lambda **kw: None)
     arm = arms.get(arm_name)
     cfg, _ = cells.config()
-    fold = cells.fold_by_id(fold_id)
+    fold = pilot_fold(fold_id)
     dest = cell_dir(arm_name, fold_id, seed, root)
     ident = expected_identity(arm_name, fold_id, seed, d)
     if ident is None:
         raise RuntimeError(f"{cell_name(arm_name, fold_id, seed)}: encoder not adopted on this PC")
     resume = dest / "resume" / "state.pkl"
     marker = dest / "resume" / "cell_identity.json"
-    want = {"identity": ident, "stack": DEV.stack(device)}
+    want = {"identity": ident, "stack": run_stack(device)}
     if resume.exists():
         try:
             same = paths.read_json(marker) == want
         except Exception:
             same = False
-        if not same:                                      # another configuration or device/software stack
-            resume.unlink()
+        digest = resume.with_suffix(".sha256")
+        if not same or not digest.exists() or digest.read_bytes().strip() != paths.sha_file(resume).encode("ascii"):
+            resume.unlink()  # incomplete save, damaged bytes or incompatible run: restart only this cell
     paths.write_json(marker, want)
     hb(phase="load", update=0)
     model, rec = registry.load(arm.encoder, fold, seed, device,
@@ -165,10 +203,13 @@ def run_cell(arm_name, fold_id, seed, device="cpu", root=RESULTS, design=None, s
            "history_augmentation": res["history_augmentation"], "parameter_change": res["parameter_change"],
            "hashes": hashes, "actor_pt_sha256": paths.sha_file(dest / "actor.pt"),
            "train_seconds": res["seconds"], "wall_seconds": time.time() - t0, "device": str(device),
-           "stack": DEV.stack(device), "software": paths.software()}
+           "stack": run_stack(device), "software": paths.software()}
+    if expected_identity(arm_name, fold_id, seed, d) != ident:
+        raise RuntimeError(f"{dest}: inputs changed during training; retry with stable inputs")
     paths.write_json(dest / "result.json", out)
     if resume.exists():
         resume.unlink()
+        resume.with_suffix(".sha256").unlink(missing_ok=True)
     hb(phase="done", update=res["n_updates"])
     return out
 
@@ -192,7 +233,7 @@ def close(a, b, tol=1e-9):
 KEY_FIELDS = ("fold", "run_a", "run_b", "offset_a", "offset_b", "schedule", "repeat", "draw_seed")
 
 
-def check_rows(rows, expected_keys, setting):
+def check_rows(rows, expected_keys, setting, bundles=None, goal_steps=None):
     """None if the bundle rows are complete and consistent, else the reason."""
     if not isinstance(rows, list) or len(rows) != len(expected_keys):
         return f"rows_{setting}: {len(rows) if isinstance(rows, list) else 'no'} rows, expected {len(expected_keys)}"
@@ -213,16 +254,29 @@ def check_rows(rows, expected_keys, setting):
         if [s.get("run") for s in st] != [k["run_a"], k["run_b"]] or \
                 [s.get("offset") for s in st] != [k["offset_a"], k["offset_b"]]:
             return f"rows_{setting}: row {i} streams do not match the bundle key"
-        for s in st:
+        for slot, s in enumerate(st):
+            if bundles is not None:
+                spec = bundles[i].specs[slot]
+                progress = s.get("goal_progress")
+                if (not isinstance(progress, int) or isinstance(progress, bool) or not 0 <= progress <= goal_steps
+                        or s["scenario"] != spec.scenario or s["p1"] != int(spec.p1)
+                        or s["horizon"] != spec.horizon or s["protected"] != int(progress < goal_steps)
+                        or (progress < goal_steps and s["length"] != spec.horizon)):
+                    return f"rows_{setting}: row {i} protection or goal metadata disagrees with the episode"
             if any(not _num(s.get(f)) for f in STREAM_FIELDS):
                 return f"rows_{setting}: row {i} stream {s.get('run')} has missing or non-finite fields"
             if any(s[f] not in (0.0, 1.0) for f in BINARY) or any(s[f] < 0 for f in STREAM_FIELDS if f != "reward"):
                 return f"rows_{setting}: row {i} stream {s['run']} has a value out of range"
+            if not (0 <= s["dwell"] <= s["length"] <= s["horizon"]) or not (
+                    s["lure_chains"] <= s["redirects_engaged"] <= s["redirects"] <= s["handoffs_reserved"]):
+                return f"rows_{setting}: row {i} stream event counts are inconsistent"
             if s["completed"] != 1.0 or s["protected"] > s["completed"]:
                 return f"rows_{setting}: row {i} stream {s['run']} unfinished or protected without ending"
         if x["grants"] + x["denials"] != x["high_requests"] or x["high_requests"] != x["env_high_requests"] \
                 or x["denials"] != x["env_denied_requests"] or x["ticks"] != x["env_ticks"] \
                 or x["useful_high"] + x["idle_high"] != x["env_high_executed"] \
+                or x["grants"] != x["env_high_executed"] or x["grants"] > S.SETTINGS[setting].k * x["ticks"] \
+                or not math.isclose(x["env_reward"], sum(s["reward"] for s in st) - x["env_cost"], abs_tol=1e-7) \
                 or x["commands"] != sum(s["length"] for s in st):
             return f"rows_{setting}: row {i} counters are inconsistent with the simulator totals"
     return None
@@ -230,8 +284,10 @@ def check_rows(rows, expected_keys, setting):
 
 def validate_cell(dest, r, fold_id, seed, design):
     d = design_of(design)
-    fold = cells.fold_by_id(fold_id)
-    keys = [b.key for b in final_bundles(fold, seed, d["final_repeats"])]
+    fold = pilot_fold(fold_id)
+    bundles = final_bundles(fold, seed, d["final_repeats"])
+    keys = [b.key for b in bundles]
+    cfg, _ = cells.config()
     if not isinstance(r.get("final"), dict) or set(r["final"]) != set(SETTINGS):
         return "final summaries are not exactly the declared settings"
     for name in SETTINGS:
@@ -239,13 +295,36 @@ def validate_cell(dest, r, fold_id, seed, design):
             rows = read_rows(dest / f"rows_{name}.json.gz")
         except Exception as ex:
             return f"rows_{name} cannot be decoded ({type(ex).__name__})"
-        why = check_rows(rows, keys, name)
+        why = check_rows(rows, keys, name, bundles, cfg.goal_steps)
         if why:
             return why
         if not close(r["final"][name], EV.summarise(rows)):
             return f"stored final.{name} differs from its bundle rows"
-    if r.get("commands_achieved", -1) < d["budget"]:
-        return "training stopped before the processed-command budget"
+    commands = r["commands_achieved"]
+    max_batch = N_SLOTS * d["hp"]["rollout_len"] * d["hp"]["n_envs"]
+    if not isinstance(commands, int) or not d["budget"] <= commands < d["budget"] + max_batch:
+        return "training ended outside the allowed final rollout"
+    curve = r["curve"]
+    if not curve or curve[0]["update"] != 0 or curve[0]["selectable"] or len(curve) < 2:
+        return "missing untrained baseline or selected checkpoint"
+    if (r["budget_commands"] != d["budget"] or curve[-1]["commands"] != commands
+            or curve[-1]["update"] != r["n_updates"]):
+        return "training budget or final curve point is inconsistent"
+    points = curve[1:]
+    if any(not c["selectable"] or c["update"] <= prev["update"] or c["commands"] <= prev["commands"]
+           or not _num(c["val_E1"]) or not _num(c["val_P1"])
+           for prev, c in zip(curve, points)):
+        return "invalid checkpoint selection curve"
+    best = max(points, key=lambda c: (c["val_E1"], c["val_P1"]))
+    if r["selection"]["update"] != best["update"] or r["best_update"] != best["update"]:
+        return "selected checkpoint disagrees with the declared selection rule"
+    for field, point in (("selected_validation", best), ("untrained_validation", curve[0])):
+        if any(not close(r[field][m]["value"], point[f"val_{m}"]) for m in ("E1", "P1")):
+            return f"{field} disagrees with the checkpoint curve"
+    if any(not _num(r[f]) or r[f] < 0 for f in ("wall_seconds", "train_seconds", "denied_share_training")):
+        return "invalid training diagnostics"
+    if r["denied_share_training"] > 1:
+        return "invalid fraction of denied requests"
     return None
 
 
@@ -261,7 +340,10 @@ def cell_status(arm_name, fold_id, seed, root=RESULTS, design=None, require_acto
         return f"invalid: result.json cannot be read ({type(ex).__name__})"
     if not isinstance(r, dict):
         return "invalid: result.json must contain an object"
-    exp = expected_identity(arm_name, fold_id, seed, design)
+    try:
+        exp = expected_identity(arm_name, fold_id, seed, design)
+    except (OSError, ValueError, KeyError, TypeError) as ex:
+        return f"invalid: cannot verify input identity ({ex})"
     if exp is None:
         return "invalid: encoder not adopted on this PC"
     if r.get("identity_sha256") != exp:

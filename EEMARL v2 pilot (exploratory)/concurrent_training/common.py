@@ -26,11 +26,20 @@ VERSION = "concurrent training 0.1 (2026-12-19)"
 N_SLOTS = 2                                     # streams per bundle
 H_DIM = M.H_DIM
 MAX_STEPS = cells.MAX_STEPS                     # 64: tick normaliser, as v.1's step feature
-LOCAL_FILES = ("common.py", "bundles.py", "adapter.py", "actor.py", "train.py", "evaluate.py")
+LOCAL_FILES = ("common.py", "bundles.py", "adapter.py", "actor.py", "train.py", "evaluate.py", "cell.py")
 
 
-def code_identity():
+def _disk_code_identity():
     """Local code that changes numbers + the wrapped simulator + v.1's execution identity."""
     return paths.fingerprint({"local": {p: paths.sha_lf(HERE / p) for p in LOCAL_FILES},
                               "concurrent_sim": paths.sha_lf(SIM_DIR / "sim.py"),
                               "sim_version": S.VERSION, "v1": paths.execution_code_identity()})
+
+
+_LOADED_IDENTITY = _disk_code_identity()
+
+
+def code_identity():
+    if _disk_code_identity() != _LOADED_IDENTITY:
+        raise RuntimeError("Numerical code changed while this process was running. Restart the command.")
+    return _LOADED_IDENTITY

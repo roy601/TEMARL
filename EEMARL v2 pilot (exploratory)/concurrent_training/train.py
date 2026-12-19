@@ -105,8 +105,9 @@ def run_identity(arm, seed, budget, hp, cfg, crules, fold, select_repeats, encod
     return paths.fingerprint({
         "arm": arm.to_dict(), "seed": int(seed), "budget_commands": int(budget), "hp": dict(hp),
         "env_config": cfg.to_dict(), "concurrent_rules": crules.to_dict(), "fold": fold["fold"],
-        "train_runs": [r["id"] for r in cells.P.runs(fold, "train")],
-        "val_runs": [r["id"] for r in cells.P.runs(fold, "val")],
+        "train_runs": paths.fingerprint(cells.P.runs(fold, "train")),
+        "val_runs": paths.fingerprint(cells.P.runs(fold, "val")),
+        "scenario_metadata": B.E.scenario_metadata(cfg.goals),
         "select": {"repeats": int(select_repeats), "seed": B.SELECT_SEED, "max_offset": int(max_offset)},
         "bundles": {"train_seed": B.TRAIN_BUNDLE_SEED, "borrow_seed": B.BORROW_SEED,
                     "borrow_share": trainer.BORROWED_SHARE if arm.encoder else 0.0},
@@ -280,9 +281,9 @@ def train(arm, encoder, cfg, fold, seed: int, budget: int = BUDGET, device: str 
                     ratio = torch.exp(new_lp - LPb[ix])
                     kl_sum += float((LPb[ix] - new_lp).mean())
                     cf_sum += float(((ratio - 1.0).abs() > hp["clip"]).float().mean())
-                lp_sum += float(loss_pi)
-                lv_sum += float(loss_v)
-                ent_sum += float(ent.mean())
+                lp_sum += float(loss_pi.detach())
+                lv_sum += float(loss_v.detach())
+                ent_sum += float(ent.detach().mean())
                 gna_sum += float(gna)
                 gnc_sum += float(gnc)
                 n_mb += 1
@@ -335,6 +336,10 @@ def train(arm, encoder, cfg, fold, seed: int, budget: int = BUDGET, device: str 
                 with open(tmp, "wb") as fh:
                     pickle.dump(blob, fh, protocol=pickle.HIGHEST_PROTOCOL)
                 tmp.replace(resume_path)
+                digest = Path(resume_path).with_suffix(".sha256")
+                tmp_digest = digest.with_suffix(".sha256.tmp")
+                tmp_digest.write_text(paths.sha_file(resume_path), encoding="ascii")
+                tmp_digest.replace(digest)
                 hb(phase="checkpoint", update=upd, commands=state["commands"], budget=budget)
             if stop_after_update is not None and upd >= stop_after_update:
                 raise Interrupted(f"stopped after update {upd} (test)")

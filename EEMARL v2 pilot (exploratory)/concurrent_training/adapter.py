@@ -39,8 +39,8 @@ B_CMD = B_ZONE + NP
 B_BURNED = B_CMD + NT
 B_PROGRESS = B_BURNED + 1
 B_PENDING = B_PROGRESS + 1
-B_REMAIN = B_PENDING + NP
-B_ACTIVE = B_REMAIN + 1
+B_PROCESSED = B_PENDING + NP
+B_ACTIVE = B_PROCESSED + 1
 B_DONE = B_ACTIVE + 1
 B_STARTED = B_DONE + 1
 SLOT_DIM = B_STARTED + 1                        # 99
@@ -168,7 +168,7 @@ class Adapter:
             G[b + B_PROGRESS] = s.progress / self.cfg.goal_steps
             if s.pending >= 0:
                 G[b + B_PENDING + s.pending] = 1.0
-            G[b + B_REMAIN] = (s.spec.horizon - s.t) / self.max_steps
+            G[b + B_PROCESSED] = s.t / self.max_steps
             G[b + B_ACTIVE] = float(started and not s.done)
             G[b + B_DONE] = float(s.done)
             G[b + B_STARTED] = float(started)
@@ -229,7 +229,8 @@ class Adapter:
         out.update({f"env_{k}": float(self.env.st[k]) for k in ENV_FIELDS})
         out.update({k: int(v) for k, v in self.ct.items()})
         out["streams"] = [{"run": s["run"], "scenario": s["scenario"], "offset": int(s["offset"]),
-                           **{k: float(s[k]) for k in STREAM_FIELDS}} for s in streams]
+                           "goal_progress": int(stream.progress),
+                           **{k: float(s[k]) for k in STREAM_FIELDS}} for s, stream in zip(streams, self.env.streams)]
         if extra:
             out.update(extra)
         return out

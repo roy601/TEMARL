@@ -14,6 +14,7 @@ import shutil
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 from dataclasses import replace
 from pathlib import Path
 
@@ -48,7 +49,7 @@ def smoke_encoder():
     if "m" not in _ENC:
         root = pilot.ensure_smoke_encoder("S2", 0)
         _ENC["root"] = root
-        _ENC["m"], _ = registry.load("allpos", FOLD, 0, "cpu", out_root=root)
+        _ENC["m"], _ = registry.load("allpos", CL.pilot_fold("S2"), 0, "cpu", out_root=root)
     return _ENC["m"], _ENC["root"]
 
 
@@ -139,6 +140,9 @@ class TestAdapterWorld(unittest.TestCase):
         bad[1]["denials"] += 1
         self.assertIn("inconsistent", CL.check_rows(bad, keys, "primary_K1_dead0"))
         self.assertIsNotNone(CL.check_rows(rows[:-1], keys, "primary_K1_dead0"))
+        bad = copy.deepcopy(rows)
+        bad[0]["streams"][0]["protected"] = 1 - bad[0]["streams"][0]["protected"]
+        self.assertIn("protection", CL.check_rows(bad, keys, "primary_K1_dead0", bnd, CFG.goal_steps))
 
     def test_grant_denial_and_occupancy_are_from_the_previous_tick(self):
         sp = val_specs()
@@ -363,6 +367,18 @@ class TestLeakage(unittest.TestCase):
                 y.step(act)
             self.assertGreater(checked, t0)
 
+    def test_critic_cannot_see_unobserved_stream_length(self):
+        a, b = list(val_specs().values())[:2]
+        short = replace(b, commands=b.commands[:-1], u=b.u[:, :-1], positions=b.positions[:-1],
+                        goal_cmd=b.goal_cmd[:-1])
+        x = AD.Adapter(CFG).reset(bundle(a, b, (0, 2)))
+        y = AD.Adapter(CFG).reset(bundle(a, short, (0, 2)))
+        for _ in range(4):
+            for centralised in (True, False):
+                np.testing.assert_array_equal(x.critic_input(centralised), y.critic_input(centralised))
+            x.step(pattern(x.env.T))
+            y.step(pattern(y.env.T))
+
     def test_each_slot_has_its_own_stream_history(self):
         enc, _ = smoke_encoder()
         sp = val_specs()
@@ -549,6 +565,66 @@ class TestOptimisation(unittest.TestCase):
 # ── cells, resume, verify ───────────────────────────────────────────────────────────────────────────────
 
 class TestCells(Tmp):
+    def test_fold_contents_and_encoder_contract(self):
+        fold = CL.pilot_fold("S2")
+        self.assertEqual(fold["test_runs"], [])
+        self.assertFalse(set(FOLD["test_runs"]) & {x["run"] for x in fold["_steps"]})
+        val = C.cells.data.fold_data(fold)
+        self.assertTrue(val["val_owners"])
+        self.assertEqual(val["test_owners"], [])
+        with patch.object(C.cells, "fold_by_id", return_value=dict(FOLD, test_runs=FOLD["train_runs"])):
+            with self.assertRaisesRegex(ValueError, "overlap"):
+                CL.pilot_fold("S2")
+        arm = C.arms.get("NoHistory_IPPO")
+        args = (arm, 0, 300, CL.TINY_HP, CFG, S.PRIMARY_RULES, fold, 1, None, 8)
+        original = TR.run_identity(*args)
+        runs = C.cells.P.runs
+        def other(f, split):
+            rr = runs(f, split)
+            rr[0]["commands"][0] = (9, 10, 11)
+            return rr
+        with patch.object(C.cells.P, "runs", side_effect=other):
+            self.assertNotEqual(TR.run_identity(*args), original)
+        _, enc = smoke_encoder()
+        record = registry.record_path("allpos", "S2", 0, enc)
+        wrong = json.loads(record.read_bytes())
+        wrong["training_identity"] = "another training dataset"
+        mismatched = self.tmp / "encoder_record.json"
+        C.paths.write_json(mismatched, wrong)
+        with patch.object(registry, "record_path", return_value=mismatched):
+            with self.assertRaisesRegex(ValueError, "training windows"):
+                CL.encoder_sha(C.arms.get("allpos_MAPPO"), "S2", 0, enc)
+        with patch.object(registry, "record_path", return_value=record):
+            with self.assertRaisesRegex(ValueError, "full-budget"):
+                CL.encoder_sha(C.arms.get("allpos_MAPPO"), "S2", 0)
+            with self.assertRaisesRegex(ValueError, "another cell"):
+                CL.encoder_sha(C.arms.get("allpos_MAPPO"), "S2", 1, enc)
+
+    def test_loaded_numerical_code_must_match_disk(self):
+        with patch.object(C, "_disk_code_identity", return_value="changed"):
+            with self.assertRaisesRegex(RuntimeError, "changed"):
+                C.code_identity()
+
+    def test_damaged_resume_is_recovered(self):
+        arm, d = "NoHistory_IPPO", tiny_design()
+        with self.assertRaises(TR.Interrupted):
+            CL.run_cell(arm, "S2", 0, root=self.tmp, design=d, stop_after_update=1)
+        state = CL.cell_dir(arm, "S2", 0, self.tmp) / "resume" / "state.pkl"
+        state.write_bytes(b"truncated")
+        CL.run_cell(arm, "S2", 0, root=self.tmp, design=d)
+        self.assertEqual(CL.cell_status(arm, "S2", 0, self.tmp, d, require_actor=True), "complete")
+
+    def test_exclusive_writer_and_duplicate_jobs(self):
+        path = self.tmp / "run.lock"
+        with PL.single_writer(path):
+            with self.assertRaisesRegex(RuntimeError, "Another training process"):
+                with PL.single_writer(path):
+                    self.fail("overlapping writer")
+        with PL.single_writer(path):
+            self.assertTrue(path.exists())
+        with self.assertRaises(SystemExit):
+            pilot.main(["plan", "--root", str(self.tmp), "--seeds", "0", "0"])
+
     def test_resume_equals_uninterrupted_history_and_nohistory(self):
         _, root = smoke_encoder()
         d = tiny_design(root)
@@ -591,6 +667,11 @@ class TestCells(Tmp):
         C.paths.write_json(dest / "result.json", r)
         self.assertIn("differs from its bundle rows", CL.cell_status(arm, "S2", 0, root, d))
         (dest / "result.json").write_text(keep, encoding="utf-8")
+        r = json.loads(keep)
+        r["best_update"] = 0
+        C.paths.write_json(dest / "result.json", r)
+        self.assertIn("checkpoint", CL.cell_status(arm, "S2", 0, root, d))
+        (dest / "result.json").write_text(keep)
         # rows file changed
         p = dest / "rows_K2_dead0.json.gz"
         raw = p.read_bytes()
@@ -619,6 +700,7 @@ class TestCells(Tmp):
         orig = pilot.CRITERIA
         try:
             crit = json.loads(orig.read_text(encoding="utf-8"))
+            crit["status"] = "DRAFT (test fixture)"
             draft = self.tmp / "CRITERIA.json"
             draft.write_text(json.dumps(crit), encoding="utf-8")
             pilot.CRITERIA = draft
@@ -630,6 +712,16 @@ class TestCells(Tmp):
             pilot.lock_criteria(self.tmp / "r")
             self.assertTrue((self.tmp / "r" / "CRITERIA_LOCK.json").exists())
             pilot.lock_criteria(self.tmp / "r")
+            lock = self.tmp / "r" / "CRITERIA_LOCK.json"
+            original = lock.read_bytes()
+            bad = json.loads(original)
+            bad["criteria"]["contrasts"]["min_pairs_same_sign"] = 1
+            C.paths.write_json(lock, bad)
+            with self.assertRaisesRegex(ValueError, "criteria lock"):
+                AN.criteria(lock.parent, draft)
+            with self.assertRaises(SystemExit):
+                pilot.lock_criteria(lock.parent)
+            lock.write_bytes(original)
             crit["contrasts"]["min_pairs_same_sign"] = 8
             draft.write_text(json.dumps(crit), encoding="utf-8")
             with self.assertRaises(SystemExit):
@@ -673,6 +765,17 @@ class TestEntryPoint(Tmp):
         self.assertEqual(pilot.main(["verify"] + dev), 0)
         s = json.loads((self.tmp / "summary.json").read_text())
         self.assertEqual(s["data"]["distinct_pairs"], 3)
+        self.assertIsNone(s["engineering"]["pass"])
+        self.assertEqual(s["settings"]["K2_dead0"]["contrasts"]["MAPPO - IPPO | Transformer"]["P1"]["verdict"],
+                         "descriptive")
+        lock = self.tmp / "RUN_STACK.json"
+        raw = lock.read_bytes()
+        altered = json.loads(raw)
+        altered["stack"]["torch_threads"] += 1
+        C.paths.write_json(lock, altered)
+        with self.assertRaisesRegex(RuntimeError, "stack"):
+            pilot.main(["summary"] + dev)
+        lock.write_bytes(raw)
         self.assertIn("MAPPO - IPPO | Transformer", s["settings"]["primary_K1_dead0"]["contrasts"])
         s["settings"]["primary_K1_dead0"]["arms"]["allpos_MAPPO"]["E1"]["mean"] += 1.0
         (self.tmp / "summary.json").write_text(json.dumps(s))

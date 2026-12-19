@@ -1,7 +1,8 @@
 # Concurrent training interface, version 0.1 (EEMARL v2, exploratory, 2026-12-19)
 
 This folder trains EEMARL actors while **two recorded attacks run at the same time**. It is an
-engineering pilot on validation data only. No test split is read.
+engineering pilot with training and validation rollouts. The split manifest supplies IDs for disjointness checks.
+Only training and validation runs enter the encoder and simulator paths.
 
 ## 1. What is reused, unchanged
 
@@ -109,8 +110,8 @@ logits = head(f)                                            v.1 head
 ## 6. Critic inputs (training only)
 
 - **MAPPO:**
-  - for each slot: zone one-hot, the last command, exposed, goal progress, pending redirect zone, remaining
-    commands, active, ended, started;
+  - for each slot: zone one-hot, the last command, exposed, goal progress, pending redirect zone, commands
+    processed so far, active, ended, started;
   - shared: last executed responses, compromised zones, load and tick;
   - `h_1`, `h_2` and the agent one-hot.
   - 362 inputs.
@@ -148,7 +149,9 @@ logits = head(f)                                            v.1 head
   - The metric, the repeats and the update are stored.
 - **Resume:** state is saved at every validation check (models, optimisers, value normaliser, RNGs,
   in-flight bundles, bundle generator). A resumed run equals an uninterrupted run (tested for both a
-  history arm and a NoHistory arm).
+  history arm and a NoHistory arm). A digest detects interrupted writes and damaged state.
+  The cell identity fingerprints the commands, ordered source rows, recorded zones and goal flags as well as code.
+  Production checks the encoder record against its requested architecture, fold, seed, location, update cap and the identity of its original training and validation windows.
 
 ## 8. Outcomes (per evaluated bundle row; summaries show numerators and denominators)
 
