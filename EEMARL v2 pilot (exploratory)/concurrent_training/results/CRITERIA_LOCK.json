@@ -1,0 +1,80 @@
+{
+ "criteria": {
+  "status": "CONFIRMED by the study owner on 2026-12-19, unchanged from the draft, before any production cell was run; the run copies this file into results/CRITERIA_LOCK.json and summary decides with that copy",
+  "pilot": "EEMARL v2 concurrent coordination pilot 0.1 (2026-12-19)",
+  "kind": "engineering pilot on validation data only; exploratory; no confirmatory claim; no test split is read",
+  "question": "With two recorded attacks at the same time (K=1, 1-tick hold, dead-end 0), does MAPPO train a better joint response than IPPO, with and without history, under identical actor information?",
+  "design": {
+   "folds": [
+    "S2",
+    "S3",
+    "S6"
+   ],
+   "seeds": [
+    0,
+    1,
+    2,
+    3,
+    4
+   ],
+   "arms": [
+    "allpos_MAPPO",
+    "allpos_IPPO",
+    "NoHistory_MAPPO",
+    "NoHistory_IPPO"
+   ],
+   "cells": 60,
+   "budget_processed_commands": 1024000,
+   "hp": "EEMARL v.1 trainer.HP (mappo_cmd): lr 5e-4, 10 PPO epochs, 1 minibatch, clip 0.2, gamma 0.99, lambda 0.95, entropy 0.01, 64 bundles x 64 ticks",
+   "curriculum": "cost ramp 0 -> 1 over the first half of the processed-command budget; exposure ramp not applied (no-op at dead-end exposure 0)",
+   "checkpoint": "10 checks evenly spaced in processed commands; highest per-stream E1, then P1, earliest wins ties; 2 repeats x 3 pairs x 17 schedules = 102 bundles per check (seed 61,000,000)",
+   "final_evaluation": "10 repeats x 3 pairs x 17 schedules = 510 bundles per setting (seed 62,000,000); settings primary_K1_dead0 (primary), K2_dead0, K1_dead0.4, K2_dead0.4 (sensitivity, evaluation only)",
+   "schedules": "(0,0) and (0,d), (d,0) for d = 1..8",
+   "training_bundles": "two different training runs of the fold, gap 0..8, fair coin for which starts first (seed 910,000 + cell seed); history borrowing 0.2 per stream for history arms (seed 710,000 + cell seed)",
+   "limitation": "4 distinct validation attacks in total; 9 fold-pairs but only 6 distinct pairs; pairs share attacks and repeats are simulation draws, so no outcome here is an independent sample"
+  },
+  "engineering_pass": {
+   "all_cells_complete_and_valid": true,
+   "learning_check": "selected-checkpoint validation E1 is higher than the untrained actor's E1 on the same selection bundles",
+   "learning_check_min_cells_per_arm": 12,
+   "of_cells_per_arm": 15
+  },
+  "contrasts": {
+   "primary": "MAPPO - IPPO | Transformer (allpos_MAPPO - allpos_IPPO)",
+   "secondary": [
+    "MAPPO - IPPO | NoHistory (NoHistory_MAPPO - NoHistory_IPPO)",
+    "Transformer - NoHistory | MAPPO (allpos_MAPPO - NoHistory_MAPPO)",
+    "Transformer - NoHistory | IPPO (allpos_IPPO - NoHistory_IPPO)",
+    "interaction ((TM - TI) - (NM - NI))"
+   ],
+   "pairing": "by fold and seed (15 pairs per contrast), on identical bundle keys",
+   "metrics_decided": [
+    "E1",
+    "P1",
+    "joint_protection"
+   ],
+   "metrics_reported_only": [
+    "cost_per_bundle",
+    "cost_per_command",
+    "denial_rate",
+    "high_agent_ticks_per_bundle",
+    "handoffs_reserved_per_bundle",
+    "redirects_engaged_per_bundle",
+    "lure_chains_per_bundle",
+    "capacity_blocks_per_bundle",
+    "useful_high_share",
+    "exposed",
+    "depth",
+    "reward_per_bundle"
+   ],
+   "setting_decided": "primary_K1_dead0",
+   "consistency_rule": "a contrast on a metric is CONSISTENT (+ or -) when all 3 fold means have that sign AND at least min_pairs_same_sign of the 15 (fold, seed) differences have that sign; otherwise MIXED",
+   "min_pairs_same_sign": 10,
+   "reading": "CONSISTENT is a direction worth a matched follow-up experiment, not evidence of a general effect (4 attacks, synthetic overlap)"
+  },
+  "resource_reporting": "per arm: mean wall seconds per cell, mean PPO updates, processed commands achieved; device and software stack from results/RUN_STACK.json"
+ },
+ "sha256": "4dd76e608b3d168e9914663cdf7caf0f5440157907f5e63c2d46699659962b7e",
+ "locked": "2026-12-19T21:42:38",
+ "note": "copied at the first production run; summary decides with this copy"
+}
