@@ -1,0 +1,49 @@
+{
+ "criteria": {
+  "version": "0.3-draft",
+  "status": "CONFIRMED by study owner on 2026-12-19",
+  "curriculum": {
+   "contrast": "both - neither, paired by fold and seed (30 pairs)",
+   "arm": "allpos_MAPPO",
+   "min_P1_diff": 0.1,
+   "min_E1_diff": 0.0,
+   "min_folds_P1_better": 4,
+   "S3_P1_both_above": 0.0,
+   "report": "paired by fold and seed, with E1, P1 and cost side by side; 0.10 means 10 percentage points"
+  },
+  "mappo_vs_ippo": {
+   "contrast": "allpos_MAPPO - allpos_IPPO under both, paired by fold and seed",
+   "descriptive_only": true,
+   "consistent_if_same_sign_in_folds": 5
+  },
+  "nature": "Exploratory continuation rules: practical thresholds for deciding whether to continue the curriculum line and how to word the partner result. They are not statistical tests. Folds and seeds are not independent attacks, and the final v.1 test was seen before this exploration began.",
+  "partner_intervention": {
+   "scenario": "S3",
+   "name": "zone-stratified partner intervention (not a pure timing test)",
+   "comparison": "normal - rate_matched, per cell, executed actions; rate_matched_episode is descriptive only",
+   "min_P1_gap": 0.05,
+   "min_E1_gap": 1.0,
+   "chains_higher": true,
+   "min_cells": 7,
+   "of_cells": 10,
+   "usage_tolerance": {
+    "partner_high_rate_abs": 0.02,
+    "agent_ticks_per_step_rel": 0.1,
+    "partner_cost_per_step_rel": 0.1,
+    "agent_mix_tv": 0.1,
+    "class_mix_tv": 0.1,
+    "set_mix_tv": 0.15,
+    "context_rate_abs": 0.03,
+    "fallback_or_replacement_share": 0.05,
+    "achieved_vs_expected_rate_abs": 0.02
+   },
+   "tolerance_rationale": "All two-sided (surplus and shortfall). Rates in absolute points; per-step agent-ticks and cost relative to the normal run; mixes as total-variation distance (0 = identical, 1 = disjoint); context rate as the control-weighted mean absolute difference of the per-zone-context partner rates; fallback/replacement as a share of control decision steps. Chosen on 2026-12-18 before any production pilot result. The only result seen with these controls is one local CPU check cell (NoHistory_MAPPO, both, 3_ssh_apt, seed 0), disclosed in pilot5/README.md; the tolerances were not tuned to it (it fails them).",
+   "undefined": "A check that cannot be computed (for example no partner support in the control) counts as not matched. Cells whose normal run has no executed partner-high tick are 'not applicable': excluded from the count of passing cells and reported.",
+   "reported_not_matched": "episode lengths and per-episode totals (outcomes of the intervention)",
+   "reading": "exploratory signal: 10 cells = 2 folds x 5 seeds. A pass supports 'decoupling partner support from the zone agent's own actions, within the same zone context, lowered E1/P1 at matched realised usage'. Pure action timing is not identified."
+  }
+ },
+ "sha256": "125804a7c469bdb4c68b0cc90b7f687d7e56d937227a2b820822642a4e5c593d",
+ "locked": "2026-12-19T02:17:54",
+ "note": "copied at the first production run; summary decides with this copy"
+}
