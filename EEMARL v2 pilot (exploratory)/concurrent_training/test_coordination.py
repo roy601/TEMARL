@@ -7,8 +7,10 @@ results_standalone/smoke/concurrent_training/); production cells always use the 
 """
 from __future__ import annotations
 
+import contextlib
 import copy
 import gzip
+import io
 import json
 import shutil
 import sys
@@ -649,6 +651,22 @@ class TestCells(Tmp):
         with self.assertRaises(RuntimeError):
             TR.train(C.arms.get("NoHistory_IPPO"), None, CFG, FOLD, 0, 400, "cpu", hp, resume_path=state,
                      select_repeats=1)
+
+    def test_heartbeat_write_failure_does_not_stop_a_cell(self):
+        blocked = self.tmp / "blocked.json"
+        blocked.mkdir()                                    # a folder where the file should be: every write fails
+        with contextlib.redirect_stderr(io.StringIO()) as err:
+            with self.assertRaises(OSError):
+                PL.write_heartbeat(blocked, phase="x")
+            self.assertFalse(PL.try_write_heartbeat(blocked, phase="x"))
+        self.assertIn("WARNING", err.getvalue())
+        self.assertTrue(PL.try_write_heartbeat(self.tmp / "ok.json", phase="x"))
+
+        def held(*a, **k):
+            raise PermissionError("file held by another program")
+        with patch.object(PL, "write_heartbeat", held), contextlib.redirect_stderr(io.StringIO()):
+            kind, msg = pilot._job(("NoHistory_IPPO", "S2", 0, "cpu", str(self.tmp), tiny_design()))
+        self.assertEqual(kind, "done", msg)
 
     def test_status_catches_corrupt_stale_and_missing_and_job_repairs(self):
         d = tiny_design()

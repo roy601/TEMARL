@@ -67,7 +67,8 @@ How `run` behaves:
   Retrying a cell checks the saved state digest, code, data, encoder and device stack, including thread count.
   An incomplete checkpoint save restarts that cell. Encoder records must also match the training and validation windows of the requested fold.
 - Each worker writes a heartbeat (`results/heartbeat/`): PID, phase, update, processed commands. A heartbeat
-  older than `--stall-seconds` (default 1800) is printed as a WARNING.
+  older than `--stall-seconds` (default 1800) is printed as a WARNING. A heartbeat that cannot be written
+  (for example a file held by antivirus) is a WARNING only; the cell keeps training.
 - A worker that dies is reported as "worker lost". The others continue, and the exit code is 1.
 
 ## Saved per cell (`results/cells/<arm>/<fold>/s<seed>/`)

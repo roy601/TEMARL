@@ -10,6 +10,8 @@
 - Every `status_every` seconds a progress line is reported: done / failed / running / waiting, and per running job
   its heartbeat (phase, update, commands, seconds since the last heartbeat, PID). A heartbeat older than
   `stall_seconds` is reported as a WARNING (silent inactivity).
+- Jobs write heartbeats with `try_write_heartbeat`: a heartbeat that cannot be written (a file held by another
+  program) is a stderr WARNING and the job goes on; the monitor then shows the old heartbeat as above.
 This module decides nothing about results: what a job computes is the caller's (scientific identity is separate).
 """
 from __future__ import annotations
@@ -90,6 +92,23 @@ def write_heartbeat(path, **fields):
             if _ == 19:
                 raise
             time.sleep(0.05)
+
+
+_HEARTBEAT_FAILURES: Dict[str, int] = {}
+
+
+def try_write_heartbeat(path, **fields) -> bool:
+    """write_heartbeat for a running job. A heartbeat is monitoring only, so a failed write never stops the job:
+    it is reported on stderr (the first failure per file, then every 100th) and False is returned."""
+    try:
+        write_heartbeat(path, **fields)
+        return True
+    except OSError as exc:
+        n = _HEARTBEAT_FAILURES[str(path)] = _HEARTBEAT_FAILURES.get(str(path), 0) + 1
+        if n == 1 or n % 100 == 0:
+            print(f"WARNING: heartbeat not written ({n} failure(s) so far) {path}: {exc!r}; the job continues",
+                  file=sys.stderr, flush=True)
+        return False
 
 
 def run_jobs(jobs: Sequence, fn_ref: str, workers: int, report: Callable[[str, str], None],

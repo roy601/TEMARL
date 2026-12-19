@@ -113,17 +113,17 @@ def _run_job(j):
     if st == "complete":
         return "skip", f"skip (complete) {name}"
     hbp = heartbeat_path(root, name)
-    PL.write_heartbeat(hbp, cell=name, phase="start", update=0)
+    PL.try_write_heartbeat(hbp, cell=name, phase="start", update=0)
     try:
         r = CL.run_cell(arm, fold, seed, device, root, design,
-                        heartbeat=lambda **kw: PL.write_heartbeat(hbp, cell=name, **kw))
+                        heartbeat=lambda **kw: PL.try_write_heartbeat(hbp, cell=name, **kw))
         v = r["final"][CL.SETTINGS[0]]
         note = "" if st == "missing" else f" [re-run, was {st}]"
         return "done", (f"done {name} E1 {_fmt(v['E1']['value'])} P1 {_fmt(v['P1']['value'])} joint "
                         f"{_fmt(v['joint_protection']['value'])} cost {_fmt(v['cost_per_bundle']['value'])} "
                         f"updates {r['n_updates']} ({r['wall_seconds']:.0f}s){note}")
     except Exception:
-        PL.write_heartbeat(hbp, cell=name, phase="FAILED", update=None)
+        PL.try_write_heartbeat(hbp, cell=name, phase="FAILED", update=None)
         return "failed", f"FAILED {name}\n{traceback.format_exc()}"
 
 
@@ -393,6 +393,7 @@ CHECKS = {
     "test_real_cli_run_with_workers_then_summary_and_verify": "normal entry point; unreproducible analysis",
     "test_many_jobs_on_persistent_workers": "worker stall (50 jobs on 12 workers)",
     "test_lost_worker_failing_job_and_silent_job": "lost worker, failing job, silent inactivity",
+    "test_heartbeat_write_failure_does_not_stop_a_cell": "a monitoring file failure stops training",
 }
 
 
