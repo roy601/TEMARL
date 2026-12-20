@@ -18,12 +18,100 @@
     function Write-Json([string]$Path, $Value) {
         [IO.File]::WriteAllText($Path, ($Value | ConvertTo-Json -Depth 10), [Text.UTF8Encoding]::new($false))
     }
+    $weightHashes = @{}
+    $resolvedWeights = @{}
+    $script:weightFiles = $null
+    function Candidate-Hash([string]$Path) {
+        try {
+            $f = Get-Item -LiteralPath $Path -ErrorAction Stop
+            $key = "$($f.FullName)|$($f.Length)|$($f.LastWriteTimeUtc.Ticks)"
+            if (!$weightHashes.ContainsKey($key)) { $weightHashes[$key] = Hash-File $f.FullName }
+            return $weightHashes[$key]
+        } catch { return $null }
+    }
+    function Recover-Weight([string]$Kind, [string]$Relative, [string]$Expected, [string]$Payload, [string]$Export) {
+        $Expected = $Expected.ToLowerInvariant()
+        if ($Expected -notmatch '^[0-9a-f]{64}$') { throw "Invalid recorded hash: $Relative" }
+        $target = [IO.Path]::GetFullPath((Join-Path $Payload $Relative))
+        $allowed = [IO.Path]::GetFullPath($Payload).TrimEnd('\','/') + [IO.Path]::DirectorySeparatorChar
+        if (!$target.StartsWith($allowed,[StringComparison]::OrdinalIgnoreCase)) { throw "Checkpoint path escapes export: $Relative" }
+        $conflict = $modelClaims.ContainsKey($Relative) -and $modelClaims[$Relative] -ne $Expected
+        if (!$modelClaims.ContainsKey($Relative)) { $modelClaims[$Relative] = $Expected }
+        $actual = if (Test-Path -LiteralPath $target) { Hash-File $target } else { $null }
+        if ($actual -eq $Expected) {
+            return [pscustomobject]@{Status='matched'; Kind=$Kind; Path=$Relative; ExpectedSHA256=$Expected; File=$target.Substring($Export.Length+1); PathConflict=$conflict; PreservedMismatch=$null}
+        }
+        $preserved = $null
+        if ($actual -and !$conflict) {
+            $q = Join-Path $Export ("UNMATCHED/"+$actual+'.pt')
+            New-Item -ItemType Directory -Force -Path (Split-Path -Parent $q) | Out-Null
+            Copy-Item -LiteralPath $target -Destination $q -Force
+            if ((Hash-File $q) -ne $actual) { throw "Could not preserve mismatched bytes: $Relative" }
+            $preserved = [pscustomobject]@{File=$q.Substring($Export.Length+1); ActualSHA256=$actual; ExpectedSHA256=$Expected}
+        }
+        $found = $null
+        if ($resolvedWeights.ContainsKey($Expected) -and (Candidate-Hash $resolvedWeights[$Expected]) -eq $Expected) {
+            $found = $resolvedWeights[$Expected]
+        }
+        if (!$found) {
+            foreach ($src in $sources) {
+                $candidate = Join-Path $src.Root $Relative
+                if ((Test-Path -LiteralPath $candidate) -and (Candidate-Hash $candidate) -eq $Expected) { $found=$candidate; break }
+            }
+        }
+        if (!$found -and $lfsObjectRoot) {
+            $cachedObject = Join-Path $lfsObjectRoot ($Expected.Substring(0,2)+'/'+$Expected.Substring(2,2)+'/'+$Expected)
+            if ((Test-Path -LiteralPath $cachedObject) -and (Candidate-Hash $cachedObject) -eq $Expected) { $found=$cachedObject }
+        }
+        if (!$found) {
+            if ($null -eq $script:weightFiles) {
+                Write-Host 'Searching available EEMARL model files by hash; paths/names may differ...' -ForegroundColor Cyan
+                $roots = @($sources | ForEach-Object {
+                    Get-ChildItem -LiteralPath $_.Root -Directory -ErrorAction SilentlyContinue |
+                        Where-Object { $_.Name -like 'EEMARL*' } | Select-Object -ExpandProperty FullName
+                })
+                foreach ($base in @((Join-Path $env:USERPROFILE 'TP'),(Join-Path $env:USERPROFILE 'TEMARL_publish'))) {
+                    if (Test-Path -LiteralPath $base) {
+                        $roots += @(Get-ChildItem -LiteralPath $base -Directory -ErrorAction SilentlyContinue |
+                            Where-Object { $_.FullName -ne $pub } | Select-Object -ExpandProperty FullName)
+                    }
+                }
+                $script:weightFiles = @($roots | Select-Object -Unique | ForEach-Object {
+                    Get-ChildItem -LiteralPath $_ -Recurse -File -ErrorAction SilentlyContinue |
+                        Where-Object { $_.Extension -in @('.pt','.pth','.ckpt','.bin') }
+                } | Sort-Object FullName -Unique)
+            }
+            foreach ($f in $script:weightFiles) {
+                if ((Candidate-Hash $f.FullName) -eq $Expected) { $found=$f.FullName; break }
+            }
+        }
+        if ($found) {
+            $resolvedWeights[$Expected] = $found
+            $recovery = Join-Path $Export ("RECOVERED_WEIGHTS/"+$Expected+'.pt')
+            New-Item -ItemType Directory -Force -Path (Split-Path -Parent $recovery) | Out-Null
+            Copy-Item -LiteralPath $found -Destination $recovery -Force
+            if ((Hash-File $recovery) -ne $Expected) { throw "Recovered weight failed verification: $Relative" }
+            if (!$conflict) {
+                New-Item -ItemType Directory -Force -Path (Split-Path -Parent $target) | Out-Null
+                Copy-Item -LiteralPath $recovery -Destination $target -Force
+                if ((Hash-File $target) -ne $Expected) { throw "Export replacement failed: $Relative" }
+            }
+            Write-Host "RECOVERED $Kind : $Relative" -ForegroundColor Green
+            return [pscustomobject]@{Status='recovered'; Kind=$Kind; Path=$Relative; ExpectedSHA256=$Expected; Source=$found; File=$recovery.Substring($Export.Length+1); PathConflict=$conflict; PreservedMismatch=$preserved}
+        }
+        Write-Host "NO MATCH $Kind : $Relative; original bytes preserved, marked unresolved" -ForegroundColor Yellow
+        return [pscustomobject]@{Status='missing'; Kind=$Kind; Path=$Relative; ExpectedSHA256=$Expected; ObservedSHA256=$actual; PathConflict=$conflict; PreservedMismatch=$preserved}
+    }
     $active = @(Get-CimInstance Win32_Process | Where-Object {
         $_.Name -match '^python(w)?\.exe$' -and
         $_.CommandLine -match '(run_(exploration|critic|goal_loss|heuristic|eemarl)\.py|pilot\.py).*\b(run|rl|encoders|smoke|counterfactual)\b'
     })
     if ($active.Count) { throw 'Training/evaluation is active. Finish or stop it before exporting.' }
     Git-Checked $repo @('lfs','version')
+    $commonGit = & git -C $repo rev-parse --git-common-dir
+    if ($LASTEXITCODE -ne 0) { throw 'Could not locate the repository model cache.' }
+    if (![IO.Path]::IsPathRooted($commonGit)) { $commonGit = Join-Path $repo $commonGit }
+    $lfsObjectRoot = Join-Path $commonGit 'lfs/objects'
     Git-Checked $repo @('fetch','origin','main')
     $pub = Join-Path $env:USERPROFILE "TP\$stamp"
     New-Item -ItemType Directory -Force -Path (Split-Path -Parent $pub) | Out-Null
@@ -134,60 +222,30 @@
                 }
             }
 
-            $missingWeights = @()
-            $recoveredWeights = @()
+            $weightAudit = @()
+            $modelClaims = @{}
             foreach ($record in Get-ChildItem -LiteralPath $payload -Recurse -File -Filter 'result.json') {
                 $r = Get-Content -LiteralPath $record.FullName -Raw | ConvertFrom-Json
                 if ($r.PSObject.Properties.Name -contains 'actor_pt_sha256') {
                     $actor = Join-Path $record.DirectoryName 'actor.pt'
-                    $actorRelative = $actor.Substring($payload.Length + 1)
-                    if (!(Test-Path -LiteralPath $actor)) {
-                        foreach ($candidateSource in $sources) {
-                            $candidate = Join-Path $candidateSource.Root $actorRelative
-                            if ((Test-Path -LiteralPath $candidate) -and (Hash-File $candidate) -eq $r.actor_pt_sha256) {
-                                Copy-Item -LiteralPath $candidate -Destination $actor
-                                $recoveredWeights += "$actorRelative from $($candidateSource.Name)"
-                                break
-                            }
-                        }
-                    }
-                    if (!(Test-Path -LiteralPath $actor)) {
-                        $missingWeights += $actorRelative
-                        continue
-                    }
-                    if ((Hash-File $actor) -ne $r.actor_pt_sha256) { throw "Actor hash mismatch: $actor" }
+                    $weightAudit += Recover-Weight 'actor' ($actor.Substring($payload.Length+1)) $r.actor_pt_sha256 $payload $export
                 }
             }
             foreach ($record in Get-ChildItem -LiteralPath $payload -Recurse -File -Filter 'encoder_record.json') {
                 $r = Get-Content -LiteralPath $record.FullName -Raw | ConvertFrom-Json
-                $modelRelative = "$v1/" + $r.checkpoint
-                $model = Join-Path $payload $modelRelative
-                if (!(Test-Path -LiteralPath $model)) {
-                    foreach ($candidateSource in $sources) {
-                        $candidate = Join-Path $candidateSource.Root $modelRelative
-                        if ((Test-Path -LiteralPath $candidate) -and (Hash-File $candidate) -eq $r.checkpoint_sha256) {
-                            New-Item -ItemType Directory -Force -Path (Split-Path -Parent $model) | Out-Null
-                            Copy-Item -LiteralPath $candidate -Destination $model
-                            $recoveredWeights += "$modelRelative from $($candidateSource.Name)"
-                            break
-                        }
-                    }
-                    if (!(Test-Path -LiteralPath $model)) {
-                        $missingWeights += $modelRelative
-                        continue
-                    }
-                }
-                if ((Hash-File $model) -ne $r.checkpoint_sha256) { throw "Encoder hash mismatch: $modelRelative" }
+                $weightAudit += Recover-Weight 'encoder' ("$v1/"+$r.checkpoint) $r.checkpoint_sha256 $payload $export
             }
+            $missingWeights = @($weightAudit | Where-Object Status -eq 'missing')
+            $recoveredWeights = @($weightAudit | Where-Object Status -eq 'recovered')
 
             $inventory = @()
-            foreach ($f in Get-ChildItem -LiteralPath $payload -Recurse -File) {
+            foreach ($f in Get-ChildItem -LiteralPath $export -Recurse -File | Where-Object { $_.FullName -ne (Join-Path $export 'MANIFEST.json') }) {
                 if ($f.Length -ge 100MB -and $f.Extension -notin @('.pt','.pth','.ckpt','.pkl','.bin','.bundle')) {
                     $largePath = $f.FullName.Substring($pub.Length + 1).Replace('\','/')
                     Git-Checked $pub @('lfs','track','--filename',$largePath)
                 }
                 $inventory += [pscustomobject]@{
-                    Path=$f.FullName.Substring($payload.Length + 1).Replace('\','/')
+                    Path=$f.FullName.Substring($export.Length + 1).Replace('\','/')
                     Bytes=$f.Length
                     SHA256=(Hash-File $f.FullName)
                 }
@@ -215,11 +273,13 @@
             Write-Json (Join-Path $export 'MANIFEST.json') ([pscustomobject]@{
                 Snapshot=$source.Name
                 Group=$group.Name
-                SourcePolicy='Code only from this snapshot; absent weights recovered from another snapshot only on an exact recorded hash match.'
+                SourcePolicy='Code from this snapshot. Missing/mismatched models repaired only in export copies on exact recorded hash match. Original mismatched bytes preserved in UNMATCHED.'
                 SnapshotContainsV2Source=$snapshotHasSource
                 Excluded='Environment packages/caches/locks and sealed outputs are not exported; original backups stay intact.'
                 MissingWeights=$missingWeights
                 RecoveredWeights=$recoveredWeights
+                WeightAudit=$weightAudit
+                AllExpectedWeightBytesAvailable=($missingWeights.Count -eq 0)
                 ContentFingerprint=$fingerprint
                 Files=$inventory
             })
