@@ -1,0 +1,32 @@
+{
+ "protocol": {
+  "status": "DECLARED before exploration results; exploratory follow-up to the S3 diagnosis",
+  "fold": "S3",
+  "arms": [
+   "allpos_MAPPO",
+   "allpos_IPPO"
+  ],
+  "seeds": [
+   0,
+   1,
+   2,
+   3,
+   4
+  ],
+  "conditions": [
+   "baseline",
+   "schedule"
+  ],
+  "cells": 20,
+  "budget_commands": 1024000,
+  "baseline_entropy": 0.01,
+  "schedule": "0.05 at start; linear decay to 0.01 at half the processed-command budget; constant 0.01 afterwards. Coefficient is fixed at each rollout start.",
+  "unchanged": "Concurrent sim 0.2 K1/dead0, cost curriculum, actor/critic, encoder, reward, HP, selection and final evaluation of concurrent pilot 0.1",
+  "comparisons": "schedule minus fresh baseline, paired by arm and seed. Report all five seed differences and their mean for E1, P1, depth, exposure, cost, goal-response use, full training diagnostics. No formal significance or automatic continuation verdict.",
+  "scope": "Single S3 validation fold, three reused validation source attacks; synthetic scheduling and repeated draws. Post-hoc exploratory design. No test evaluation.",
+  "encoder_policy": "Train five new allpos S3 encoders locally using original protocol 1.2 training/validation splits, lowest-validation-BCE selection, patience 16 and cap 9152. Dedicated exploration artifact directories. Same encoder per seed for both learners and conditions. No test labels. No PC 1 weight transfer.",
+  "diagnostics": "Every update: entropy, coefficient, six mean action probabilities, proposed/executed counts, team reward conditional on proposal (association, not action credit), losses, gradients, critic fit, cost and validation curves. Final primary evaluation: per-response goal-threatening decisions and unengaged counts.",
+  "encoder_artifacts": "EEMARL v.1/results_standalone/exploration_pilot/encoders and encoders_trained; same stack as the RL run"
+ },
+ "protocol_sha": "7369d68d0a97c183da9af14efbcd601487ad2b0ff94054cc376e8c5667225fe4"
+}
