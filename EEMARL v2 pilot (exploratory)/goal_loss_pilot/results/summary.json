@@ -1,0 +1,494 @@
+{
+ "protocol": {
+  "status": "DECLARED before this new pilot; exploratory after inspecting previous S3 validation results",
+  "fold": "S3",
+  "seeds": [
+   0,
+   1,
+   2,
+   3,
+   4
+  ],
+  "arms": [
+   "allpos_MAPPO",
+   "allpos_IPPO"
+  ],
+  "conditions": {
+   "control": 0.0,
+   "goal_loss": 5.0
+  },
+  "cells": 20,
+  "penalty_reason": "One predeclared dose of 5, the magnitude of the existing exposure penalty; not selected by a new parameter search or claimed optimal.",
+  "event": "Eligible stream (spec.p1 true), objective transitions false to true. Subtract 5 from the shared training reward once per stream per bundle. Two simultaneous eligible losses subtract 10. No penalty for a horizon ending without objective, exposure alone, or an ineligible stream.",
+  "training": "Fresh 0 and 5 controls for both learners; same actor, world, fresh per-seed encoder, entropy schedule, cost ramp, PPO hyperparameters, E1-first checkpoint rule, processed-command budget and bundle/draw definitions. MAPPO uses the 468-input local+global critic; IPPO retains its 238-input local critic.",
+  "evaluation": "Unmodified original simulator and reward; primary and three sensitivity settings, same 510 final bundles per seed. Penalty applies only to training reward, never actor inputs, evaluation, checkpoint metric or environment state transitions.",
+  "outcomes": "E1, P1, depth, exposure, cost and joint protection, all five paired penalty-minus-control differences per learner, and descriptive learner interaction. Report training loss-event counts, actual penalty and base/shaped reward totals.",
+  "limits": "Reused S3 validation attacks, synthetic concurrency, dependent repeats and E1-first selection. No automatic pass, significance, superiority or guaranteed improvement claim. New results kept separately; no old studies or sealed test opening changed."
+ },
+ "source": {
+  "goal_loss": {
+   "goal_reward.py": "b6f993cb71977ce75831330d5a682ddfba33777cd4720165bb42bda19703f3bb",
+   "run_goal_loss.py": "24850f604673235e7e66a911849e77b404d16313e231d43b790b386413c7d6d8",
+   "PROTOCOL.json": "849d66ceff6cea476464a2ecd88da27fbe267c23d4039189bf42e89062260931"
+  },
+  "critic": {
+   "critic": {
+    "critic_inputs.py": "4153b907c543dda4afc8c58f869cb8a498506a76f807f3417b2ef4dc40a471b4",
+    "run_critic.py": "9d07054c4f38f65ce40617589d0d458d9d7ccf9cd8e19ab6e8eaddb9d58de292",
+    "PROTOCOL.json": "6252098eceb87d11d2489754886c2e494ee17fa0cda7f135a8d29d19e45a94b7"
+   },
+   "exploration": {
+    "exploration_train.py": "f2c3e2cfe90031bb19e3b44c925f154168bfca1af72e2b4578e745a29c8e7e9f",
+    "run_exploration.py": "a33ff1208c5a26c86982ed887f756b2f05b09bc5444b8cc72a40099af7345dcc",
+    "PROTOCOL.json": "7369d68d0a97c183da9af14efbcd601487ad2b0ff94054cc376e8c5667225fe4"
+   },
+   "base": "661fb9662959049f074b9f0157256bae775ce6ea7136c57f91601eb08aeba4d6"
+  }
+ },
+ "stack": {
+  "device": "cuda",
+  "gpu": "NVIDIA GeForce RTX 4080 SUPER",
+  "cuda": "12.4",
+  "cudnn": 90100,
+  "torch": "2.6.0+cu124",
+  "numpy": "2.4.6",
+  "scipy": "1.17.1",
+  "python": "3.13.15",
+  "platform": "Windows-11-10.0.26300-SP0",
+  "processor": "AMD64 Family 25 Model 97 Stepping 2, AuthenticAMD",
+  "deterministic_algorithms": true,
+  "torch_threads": 1
+ },
+ "provenance": {
+  "baseline/allpos_MAPPO/s0": {
+   "identity": "5df1b8a518193f9278b20974a9592a0d39d9f8fdaad6cbbedb1e46c14cd0433b",
+   "encoder": "04bf8103db091858baed3a2be08897bc6dd0a1357bf070f17b446e68c8cece6c",
+   "primary_rows": "5f4031eda8d3297f8f5a9718eed8fe309bdff153d6f7514c9f2b798b63b4cfbd"
+  },
+  "baseline/allpos_MAPPO/s1": {
+   "identity": "1aefefd0b7cd4f60799f3bb859dbe501fb96d15903d8f966bd078efb832ce5c9",
+   "encoder": "27b69024480a7c14a41b307703bd01436c9bf52e9dea4aab810a2adf19300b70",
+   "primary_rows": "28bb28f3779ceec034d2bf6c3dc8d8f73aff652e16c30a7cc3f59476ce550826"
+  },
+  "baseline/allpos_MAPPO/s2": {
+   "identity": "cd0d22e3e36b4d24fcf9a9d56dc26cb13b8acf825806072f3bc685eb8c9bde0d",
+   "encoder": "dd7d29890ce8a98c42c186df1b94714bc8fbc0deb0be78c407f59463752dd9ea",
+   "primary_rows": "c687c3d66ceee38c3b69028cd3ba28623a58390101cc60471900bf19949ebcdd"
+  },
+  "baseline/allpos_MAPPO/s3": {
+   "identity": "0136953f79c5f21d0780ca5cadf2987e45a9f77f7920a55ae3cc8ff577a3fc2a",
+   "encoder": "deba5dc712498723f40cbab1bbfacf18e78df439e4c626c343ddbb0d82898906",
+   "primary_rows": "ae0753df4b566b28344d4bc761f0e7291cc0277423674639ab782746ab08593d"
+  },
+  "baseline/allpos_MAPPO/s4": {
+   "identity": "2534bfcc78200d98d76b9eabd22fa39c9ca9475a1c49db3c34e875f78b706ddd",
+   "encoder": "7aa98337c8786b9e60acd7bef68ee5b6ec30608fad0b98c70a04d9bb23575f18",
+   "primary_rows": "73fe84f08227dd2d7211a0aaa6e84ef192918dec77a18d219218ebf93b32d91f"
+  },
+  "baseline/allpos_IPPO/s0": {
+   "identity": "671c73760e44c9e3dd6159eec719544649c452fecb6a7dea3ad4780ee1b23c1c",
+   "encoder": "04bf8103db091858baed3a2be08897bc6dd0a1357bf070f17b446e68c8cece6c",
+   "primary_rows": "adfd4e89281f67af9486f7913cc148d5a58716a23d1ebbcf3105bfb66ef4d096"
+  },
+  "baseline/allpos_IPPO/s1": {
+   "identity": "bad2c57886f27122399c5bc120eedd3996812a03441429c5bc26df5c8301468b",
+   "encoder": "27b69024480a7c14a41b307703bd01436c9bf52e9dea4aab810a2adf19300b70",
+   "primary_rows": "8b743cdc05c1b425e73726e306c34000e40751425dcc4c09fe7dfa6608b28bf4"
+  },
+  "baseline/allpos_IPPO/s2": {
+   "identity": "2fd7220a7efad3963f3894177d1f6b88ba662269a5f0efd6d83ab392c76f2477",
+   "encoder": "dd7d29890ce8a98c42c186df1b94714bc8fbc0deb0be78c407f59463752dd9ea",
+   "primary_rows": "e145a310ae5aa011c5629f0679b05ee0a975ee3513cfc70d66f904eba2c139e3"
+  },
+  "baseline/allpos_IPPO/s3": {
+   "identity": "b60e4f210dcca52edf8be203411a3e1457417c7c266c3a0619241def3673c287",
+   "encoder": "deba5dc712498723f40cbab1bbfacf18e78df439e4c626c343ddbb0d82898906",
+   "primary_rows": "40ee9b6590cbb9c21963342eeed251871da16ca9b0d42934a8ee78aa1cc6e7a0"
+  },
+  "baseline/allpos_IPPO/s4": {
+   "identity": "4f37e36c93d6e33542cd556d93d5cfa2666de32c4e6dc617af7b7793579d32f9",
+   "encoder": "7aa98337c8786b9e60acd7bef68ee5b6ec30608fad0b98c70a04d9bb23575f18",
+   "primary_rows": "d6812dec8b3ecb573edacb22c657eb61d5bf1e83b7e3384959580d8898a770d2"
+  },
+  "schedule/allpos_MAPPO/s0": {
+   "identity": "6038af9b6d37ea35e895c88e53d86d3a88a7c5c4acca813034a1ab371196193a",
+   "encoder": "04bf8103db091858baed3a2be08897bc6dd0a1357bf070f17b446e68c8cece6c",
+   "primary_rows": "317afde6fdc6b026a9d8c576cac58dfd2dbae87497336e89f1066688cef25d66"
+  },
+  "schedule/allpos_MAPPO/s1": {
+   "identity": "b4f3d4885b961f554e4114c3ddf70ee7acd2399bc77ead065e78ef2a1ca7c425",
+   "encoder": "27b69024480a7c14a41b307703bd01436c9bf52e9dea4aab810a2adf19300b70",
+   "primary_rows": "9e04b9fc80da35620dbe9f5146b95e518a4c5f8206b1064ecd9999a5e97ef4aa"
+  },
+  "schedule/allpos_MAPPO/s2": {
+   "identity": "62ca80a0702141456275f0b7d39cd600fe673f18b77d6cf36361aa6823614833",
+   "encoder": "dd7d29890ce8a98c42c186df1b94714bc8fbc0deb0be78c407f59463752dd9ea",
+   "primary_rows": "d578fe3502f9b0bd2f31e3481684042ed7d853f9d62e991ad991613455ac3ef8"
+  },
+  "schedule/allpos_MAPPO/s3": {
+   "identity": "9fa22fb12ab9d0337e551836c13de77654ab063250c8a2ecee55fa4af63f2db1",
+   "encoder": "deba5dc712498723f40cbab1bbfacf18e78df439e4c626c343ddbb0d82898906",
+   "primary_rows": "0bb2ab335763a8e52214a67765c08604f543ff57f98dd4af76364c7767cc10d0"
+  },
+  "schedule/allpos_MAPPO/s4": {
+   "identity": "4c96d54fd4c820128465ef59078580b216e4aab547c0eea8d39a7d9006fd3d5e",
+   "encoder": "7aa98337c8786b9e60acd7bef68ee5b6ec30608fad0b98c70a04d9bb23575f18",
+   "primary_rows": "ae07856e216d65778976009631d376fb03f4a9d5165109d65bd9d1681cc6f3f8"
+  },
+  "schedule/allpos_IPPO/s0": {
+   "identity": "2820536caed2ee9483f05834ec78756be002bd1e0f99760f75d085182ad9c7b5",
+   "encoder": "04bf8103db091858baed3a2be08897bc6dd0a1357bf070f17b446e68c8cece6c",
+   "primary_rows": "3258d36045036c7993be79dc5945c1b59f3ce2496ac3bb11e4ccdbae6a9ae7c9"
+  },
+  "schedule/allpos_IPPO/s1": {
+   "identity": "c50f3bcbb755e9592c4f5f135cfddf5269129398d3f5b305135bdc07d4e1889c",
+   "encoder": "27b69024480a7c14a41b307703bd01436c9bf52e9dea4aab810a2adf19300b70",
+   "primary_rows": "4f837ab2dfdd651176b90825853a35075c63b138fdba5d72a662063eccf696f8"
+  },
+  "schedule/allpos_IPPO/s2": {
+   "identity": "78592feb16a8ba034b0f3c24738445790a2be523057daffd62c4a73aaeb46b12",
+   "encoder": "dd7d29890ce8a98c42c186df1b94714bc8fbc0deb0be78c407f59463752dd9ea",
+   "primary_rows": "7d6aea39b3fe0b1ad1ecab37467e902e10ae4aa0894336f2539e668736ae802f"
+  },
+  "schedule/allpos_IPPO/s3": {
+   "identity": "72bb9db57b8cc2cc9735623114b304c27d67a8cfbb186ea98d591a70a8d36724",
+   "encoder": "deba5dc712498723f40cbab1bbfacf18e78df439e4c626c343ddbb0d82898906",
+   "primary_rows": "81154c3028691ef44e105e81f375900979b0fddaa827b727d0300ff2c4aaadc3"
+  },
+  "schedule/allpos_IPPO/s4": {
+   "identity": "362bc5344dd54b5f04bb12387d157da32f183d82c1afe7ee2a8384da255b385f",
+   "encoder": "7aa98337c8786b9e60acd7bef68ee5b6ec30608fad0b98c70a04d9bb23575f18",
+   "primary_rows": "bdf12a4c18487bf234acd69480f3bf5eec3375d5ec15a2aea601f92d1b195f3e"
+  }
+ },
+ "methods": {
+  "control/allpos_MAPPO": {
+   "E1": 8.882549019607845,
+   "P1": 0.26823529411764707,
+   "depth": 9.07235294117647,
+   "exposed": 0.20941176470588235,
+   "cost_per_bundle": 7.9718039215686245,
+   "joint_protection": 0.013725490196078433
+  },
+  "control/allpos_IPPO": {
+   "E1": 8.858431372549019,
+   "P1": 0.27215686274509804,
+   "depth": 9.035490196078431,
+   "exposed": 0.19980392156862747,
+   "cost_per_bundle": 9.452117647058824,
+   "joint_protection": 0.012941176470588234
+  },
+  "goal_loss/allpos_MAPPO": {
+   "E1": 9.031960784313725,
+   "P1": 0.35215686274509805,
+   "depth": 9.370196078431373,
+   "exposed": 0.21450980392156863,
+   "cost_per_bundle": 8.70270588235294,
+   "joint_protection": 0.06352941176470588
+  },
+  "goal_loss/allpos_IPPO": {
+   "E1": 8.860784313725489,
+   "P1": 0.34470588235294114,
+   "depth": 9.02450980392157,
+   "exposed": 0.22921568627450978,
+   "cost_per_bundle": 10.056,
+   "joint_protection": 0.06705882352941177
+  }
+ },
+ "paired": {
+  "allpos_MAPPO": {
+   "E1": [
+    -0.1911764705882355,
+    -0.15392156862745132,
+    0.11470588235294166,
+    0.07450980392156836,
+    0.9029411764705877
+   ],
+   "P1": [
+    0.05294117647058824,
+    0.02941176470588236,
+    0.0607843137254902,
+    0.10588235294117648,
+    0.17058823529411762
+   ],
+   "depth": [
+    -0.25098039215686185,
+    0.3186274509803919,
+    0.24901960784313637,
+    0.33823529411764675,
+    0.8343137254901958
+   ],
+   "exposed": [
+    -0.04607843137254902,
+    -0.012745098039215697,
+    0.040196078431372545,
+    0.00882352941176473,
+    0.03529411764705884
+   ],
+   "cost_per_bundle": [
+    3.0339215686274503,
+    -1.1398039215686264,
+    -0.1405882352941159,
+    0.7303921568627452,
+    1.1705882352941162
+   ],
+   "joint_protection": [
+    0.0,
+    0.01764705882352941,
+    0.056862745098039215,
+    0.045098039215686274,
+    0.12941176470588234
+   ]
+  },
+  "allpos_IPPO": {
+   "E1": [
+    -0.07843137254901933,
+    -0.7862745098039214,
+    -0.2196078431372559,
+    0.8735294117647054,
+    0.22254901960784323
+   ],
+   "P1": [
+    0.008823529411764675,
+    -0.08333333333333331,
+    0.13921568627450975,
+    0.12549019607843137,
+    0.17254901960784316
+   ],
+   "depth": [
+    -1.010784313725491,
+    -1.0852941176470594,
+    0.1529411764705877,
+    0.8813725490196083,
+    1.00686274509804
+   ],
+   "exposed": [
+    0.03529411764705881,
+    0.01470588235294118,
+    0.029411764705882346,
+    0.039215686274509776,
+    0.028431372549019618
+   ],
+   "cost_per_bundle": [
+    4.981960784313733,
+    1.3221568627451,
+    -0.8994117647058815,
+    -2.8199999999999985,
+    0.43470588235294016
+   ],
+   "joint_protection": [
+    0.00392156862745098,
+    -0.03529411764705882,
+    0.08235294117647059,
+    0.09019607843137255,
+    0.12941176470588237
+   ]
+  }
+ },
+ "interaction": {
+  "E1": [
+   -0.11274509803921617,
+   0.6323529411764701,
+   0.33431372549019756,
+   -0.7990196078431371,
+   0.6803921568627445
+  ],
+  "P1": [
+   0.04411764705882357,
+   0.11274509803921567,
+   -0.07843137254901955,
+   -0.019607843137254888,
+   -0.0019607843137255387
+  ],
+  "depth": [
+   0.7598039215686292,
+   1.4039215686274513,
+   0.09607843137254868,
+   -0.5431372549019615,
+   -0.1725490196078443
+  ],
+  "exposed": [
+   -0.08137254901960783,
+   -0.027450980392156876,
+   0.0107843137254902,
+   -0.030392156862745046,
+   0.006862745098039219
+  ],
+  "cost_per_bundle": [
+   -1.9480392156862827,
+   -2.4619607843137263,
+   0.7588235294117656,
+   3.5503921568627437,
+   0.735882352941176
+  ],
+  "joint_protection": [
+   -0.00392156862745098,
+   0.052941176470588235,
+   -0.025490196078431372,
+   -0.045098039215686274,
+   -2.7755575615628914e-17
+  ]
+ },
+ "training_goals": {
+  "control/allpos_MAPPO/s0": {
+   "ticks": 712704,
+   "goal_losses": 40079,
+   "penalty": 0.0,
+   "base_reward": 319926.26031738933,
+   "shaped_reward": 319926.26031738933,
+   "ppo_reward": 319926.2589130553
+  },
+  "control/allpos_MAPPO/s1": {
+   "ticks": 716800,
+   "goal_losses": 39645,
+   "penalty": 0.0,
+   "base_reward": 327406.4759271497,
+   "shaped_reward": 327406.4759271497,
+   "ppo_reward": 327406.47433293215
+  },
+  "control/allpos_MAPPO/s2": {
+   "ticks": 716800,
+   "goal_losses": 40334,
+   "penalty": 0.0,
+   "base_reward": 319646.30810644844,
+   "shaped_reward": 319646.30810644844,
+   "ppo_reward": 319646.3065660894
+  },
+  "control/allpos_MAPPO/s3": {
+   "ticks": 716800,
+   "goal_losses": 40418,
+   "penalty": 0.0,
+   "base_reward": 317878.5287984406,
+   "shaped_reward": 317878.5287984406,
+   "ppo_reward": 317878.5272494699
+  },
+  "control/allpos_MAPPO/s4": {
+   "ticks": 716800,
+   "goal_losses": 39907,
+   "penalty": 0.0,
+   "base_reward": 309250.7509736394,
+   "shaped_reward": 309250.7509736394,
+   "ppo_reward": 309250.749751576
+  },
+  "control/allpos_IPPO/s0": {
+   "ticks": 716800,
+   "goal_losses": 39766,
+   "penalty": 0.0,
+   "base_reward": 326799.34264629066,
+   "shaped_reward": 326799.34264629066,
+   "ppo_reward": 326799.3412181566
+  },
+  "control/allpos_IPPO/s1": {
+   "ticks": 716800,
+   "goal_losses": 40655,
+   "penalty": 0.0,
+   "base_reward": 317101.6811441456,
+   "shaped_reward": 317101.6811441456,
+   "ppo_reward": 317101.6797073204
+  },
+  "control/allpos_IPPO/s2": {
+   "ticks": 716800,
+   "goal_losses": 41375,
+   "penalty": 0.0,
+   "base_reward": 306364.65119395347,
+   "shaped_reward": 306364.65119395347,
+   "ppo_reward": 306364.6498710506
+  },
+  "control/allpos_IPPO/s3": {
+   "ticks": 716800,
+   "goal_losses": 40271,
+   "penalty": 0.0,
+   "base_reward": 313980.1465451235,
+   "shaped_reward": 313980.1465451235,
+   "ppo_reward": 313980.1455977182
+  },
+  "control/allpos_IPPO/s4": {
+   "ticks": 716800,
+   "goal_losses": 40939,
+   "penalty": 0.0,
+   "base_reward": 314755.3669476597,
+   "shaped_reward": 314755.3669476597,
+   "ppo_reward": 314755.3655506822
+  },
+  "goal_loss/allpos_MAPPO/s0": {
+   "ticks": 708608,
+   "goal_losses": 37359,
+   "penalty": 186795.0,
+   "base_reward": 300559.8626521581,
+   "shaped_reward": 113764.86265215054,
+   "ppo_reward": 113764.86258193431
+  },
+  "goal_loss/allpos_MAPPO/s1": {
+   "ticks": 712704,
+   "goal_losses": 37707,
+   "penalty": 188535.0,
+   "base_reward": 298001.8872345809,
+   "shaped_reward": 109466.88723457215,
+   "ppo_reward": 109466.88678518543
+  },
+  "goal_loss/allpos_MAPPO/s2": {
+   "ticks": 712704,
+   "goal_losses": 39351,
+   "penalty": 196755.0,
+   "base_reward": 293588.6249330195,
+   "shaped_reward": 96833.62493300813,
+   "ppo_reward": 96833.6245237866
+  },
+  "goal_loss/allpos_MAPPO/s3": {
+   "ticks": 712704,
+   "goal_losses": 38358,
+   "penalty": 191790.0,
+   "base_reward": 282888.1668068481,
+   "shaped_reward": 91098.16680683593,
+   "ppo_reward": 91098.16618340742
+  },
+  "goal_loss/allpos_MAPPO/s4": {
+   "ticks": 712704,
+   "goal_losses": 37911,
+   "penalty": 189555.0,
+   "base_reward": 290797.46439219965,
+   "shaped_reward": 101242.46439218815,
+   "ppo_reward": 101242.46448743541
+  },
+  "goal_loss/allpos_IPPO/s0": {
+   "ticks": 712704,
+   "goal_losses": 37160,
+   "penalty": 185800.0,
+   "base_reward": 302593.17123028135,
+   "shaped_reward": 116793.17123027558,
+   "ppo_reward": 116793.17092148808
+  },
+  "goal_loss/allpos_IPPO/s1": {
+   "ticks": 712704,
+   "goal_losses": 37856,
+   "penalty": 189280.0,
+   "base_reward": 305875.63010762545,
+   "shaped_reward": 116595.63010761979,
+   "ppo_reward": 116595.62955371197
+  },
+  "goal_loss/allpos_IPPO/s2": {
+   "ticks": 712704,
+   "goal_losses": 39473,
+   "penalty": 197365.0,
+   "base_reward": 299740.699563875,
+   "shaped_reward": 102375.69956386833,
+   "ppo_reward": 102375.69910435565
+  },
+  "goal_loss/allpos_IPPO/s3": {
+   "ticks": 712704,
+   "goal_losses": 37878,
+   "penalty": 189390.0,
+   "base_reward": 290364.67392305913,
+   "shaped_reward": 100974.67392304789,
+   "ppo_reward": 100974.67339800531
+  },
+  "goal_loss/allpos_IPPO/s4": {
+   "ticks": 712704,
+   "goal_losses": 38135,
+   "penalty": 190675.0,
+   "base_reward": 302232.63392657123,
+   "shaped_reward": 111557.63392656467,
+   "ppo_reward": 111557.63340056862
+  }
+ }
+}

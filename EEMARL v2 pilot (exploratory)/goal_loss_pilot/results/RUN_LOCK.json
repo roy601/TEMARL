@@ -1,0 +1,63 @@
+{
+ "stack": {
+  "device": "cuda",
+  "gpu": "NVIDIA GeForce RTX 4080 SUPER",
+  "cuda": "12.4",
+  "cudnn": 90100,
+  "torch": "2.6.0+cu124",
+  "numpy": "2.4.6",
+  "scipy": "1.17.1",
+  "python": "3.13.15",
+  "platform": "Windows-11-10.0.26300-SP0",
+  "processor": "AMD64 Family 25 Model 97 Stepping 2, AuthenticAMD",
+  "deterministic_algorithms": true,
+  "torch_threads": 1
+ },
+ "protocol": {
+  "status": "DECLARED before this new pilot; exploratory after inspecting previous S3 validation results",
+  "fold": "S3",
+  "seeds": [
+   0,
+   1,
+   2,
+   3,
+   4
+  ],
+  "arms": [
+   "allpos_MAPPO",
+   "allpos_IPPO"
+  ],
+  "conditions": {
+   "control": 0.0,
+   "goal_loss": 5.0
+  },
+  "cells": 20,
+  "penalty_reason": "One predeclared dose of 5, the magnitude of the existing exposure penalty; not selected by a new parameter search or claimed optimal.",
+  "event": "Eligible stream (spec.p1 true), objective transitions false to true. Subtract 5 from the shared training reward once per stream per bundle. Two simultaneous eligible losses subtract 10. No penalty for a horizon ending without objective, exposure alone, or an ineligible stream.",
+  "training": "Fresh 0 and 5 controls for both learners; same actor, world, fresh per-seed encoder, entropy schedule, cost ramp, PPO hyperparameters, E1-first checkpoint rule, processed-command budget and bundle/draw definitions. MAPPO uses the 468-input local+global critic; IPPO retains its 238-input local critic.",
+  "evaluation": "Unmodified original simulator and reward; primary and three sensitivity settings, same 510 final bundles per seed. Penalty applies only to training reward, never actor inputs, evaluation, checkpoint metric or environment state transitions.",
+  "outcomes": "E1, P1, depth, exposure, cost and joint protection, all five paired penalty-minus-control differences per learner, and descriptive learner interaction. Report training loss-event counts, actual penalty and base/shaped reward totals.",
+  "limits": "Reused S3 validation attacks, synthetic concurrency, dependent repeats and E1-first selection. No automatic pass, significance, superiority or guaranteed improvement claim. New results kept separately; no old studies or sealed test opening changed."
+ },
+ "source": {
+  "goal_loss": {
+   "goal_reward.py": "b6f993cb71977ce75831330d5a682ddfba33777cd4720165bb42bda19703f3bb",
+   "run_goal_loss.py": "24850f604673235e7e66a911849e77b404d16313e231d43b790b386413c7d6d8",
+   "PROTOCOL.json": "849d66ceff6cea476464a2ecd88da27fbe267c23d4039189bf42e89062260931"
+  },
+  "critic": {
+   "critic": {
+    "critic_inputs.py": "4153b907c543dda4afc8c58f869cb8a498506a76f807f3417b2ef4dc40a471b4",
+    "run_critic.py": "9d07054c4f38f65ce40617589d0d458d9d7ccf9cd8e19ab6e8eaddb9d58de292",
+    "PROTOCOL.json": "6252098eceb87d11d2489754886c2e494ee17fa0cda7f135a8d29d19e45a94b7"
+   },
+   "exploration": {
+    "exploration_train.py": "f2c3e2cfe90031bb19e3b44c925f154168bfca1af72e2b4578e745a29c8e7e9f",
+    "run_exploration.py": "a33ff1208c5a26c86982ed887f756b2f05b09bc5444b8cc72a40099af7345dcc",
+    "PROTOCOL.json": "7369d68d0a97c183da9af14efbcd601487ad2b0ff94054cc376e8c5667225fe4"
+   },
+   "base": "661fb9662959049f074b9f0157256bae775ce6ea7136c57f91601eb08aeba4d6"
+  }
+ },
+ "controls": "8d0d31c5ec0a874f835907360abe0c440b4d8ee202357d12ff8199317b4d4011"
+}
