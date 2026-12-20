@@ -1,0 +1,140 @@
+{
+ "source": {
+  "transfer": {
+   "run_transfer.py": "475fd7c59e5c28e6e75684b572317b133f0f1c1faf2ea33528876c692bbdcc28",
+   "PROTOCOL.json": "7ed50613e2bdbe6e10c1029bb37eed1876b7b4e2ea066926b82360f6e03ef45d"
+  },
+  "base": {
+   "goal_loss": {
+    "goal_reward.py": "b6f993cb71977ce75831330d5a682ddfba33777cd4720165bb42bda19703f3bb",
+    "run_goal_loss.py": "24850f604673235e7e66a911849e77b404d16313e231d43b790b386413c7d6d8",
+    "PROTOCOL.json": "849d66ceff6cea476464a2ecd88da27fbe267c23d4039189bf42e89062260931"
+   },
+   "critic": {
+    "critic": {
+     "critic_inputs.py": "4153b907c543dda4afc8c58f869cb8a498506a76f807f3417b2ef4dc40a471b4",
+     "run_critic.py": "9d07054c4f38f65ce40617589d0d458d9d7ccf9cd8e19ab6e8eaddb9d58de292",
+     "PROTOCOL.json": "6252098eceb87d11d2489754886c2e494ee17fa0cda7f135a8d29d19e45a94b7"
+    },
+    "exploration": {
+     "exploration_train.py": "f2c3e2cfe90031bb19e3b44c925f154168bfca1af72e2b4578e745a29c8e7e9f",
+     "run_exploration.py": "a33ff1208c5a26c86982ed887f756b2f05b09bc5444b8cc72a40099af7345dcc",
+     "PROTOCOL.json": "7369d68d0a97c183da9af14efbcd601487ad2b0ff94054cc376e8c5667225fe4"
+    },
+    "base": "661fb9662959049f074b9f0157256bae775ce6ea7136c57f91601eb08aeba4d6"
+   }
+  }
+ },
+ "protocol": {
+  "status": "DECLARED before this new pilot; exploratory after inspecting previous S3 validation results",
+  "seeds": [
+   0,
+   1,
+   2,
+   3,
+   4
+  ],
+  "arms": [
+   "allpos_MAPPO",
+   "allpos_IPPO"
+  ],
+  "conditions": {
+   "control": 0.0,
+   "goal_loss": 5.0
+  },
+  "cells": 40,
+  "penalty_reason": "One predeclared dose of 5, the magnitude of the existing exposure penalty; not selected by a new parameter search or claimed optimal.",
+  "event": "Eligible stream (spec.p1 true), objective transitions false to true. Subtract 5 from the shared training reward once per stream per bundle. Two simultaneous eligible losses subtract 10. No penalty for a horizon ending without objective, exposure alone, or an ineligible stream.",
+  "training": "Fresh 0 and 5 controls for both learners; same actor, world, fresh per-seed encoder, entropy schedule, cost ramp, PPO hyperparameters, E1-first checkpoint rule, processed-command budget and bundle/draw definitions. MAPPO uses the 468-input local+global critic; IPPO retains its 238-input local critic.",
+  "evaluation": "Original simulator and reward, same bundle/draw generation and four settings as S3; bundle counts determined by each fold, not assumed 510.",
+  "outcomes": "E1, P1, depth, exposure, cost and joint protection, all five paired penalty-minus-control differences per learner, and descriptive learner interaction. Report training loss-event counts, actual penalty and base/shaped reward totals.",
+  "limits": "Exploratory extension after S3 inspection. Synthetic concurrency, small dependent attack set, E1-first selection uses the same validation chains as reporting. No significance or automatic PASS claim; report each fold and seed, never select best repeats.",
+  "folds": [
+   "S2",
+   "S6"
+  ],
+  "encoders": "Ten new full-protocol allpos encoders, seeds 0-4 for each fold. Only matching-fold training windows; validation BCE selection. Separate goal_loss_transfer artifact root. No S3 checkpoint reuse."
+ },
+ "stack": {
+  "device": "cuda",
+  "gpu": "NVIDIA GeForce RTX 4080 SUPER",
+  "cuda": "12.4",
+  "cudnn": 90100,
+  "torch": "2.6.0+cu124",
+  "numpy": "2.4.6",
+  "scipy": "1.17.1",
+  "python": "3.13.15",
+  "platform": "Windows-11-10.0.26300-SP0",
+  "processor": "AMD64 Family 25 Model 97 Stepping 2, AuthenticAMD",
+  "deterministic_algorithms": true,
+  "torch_threads": 1
+ },
+ "encoders": {
+  "S2/s0": {
+   "record": "e2b68aa8c9f14c97eb93e64046b2f38fa0118613ae38e0669edcdc2c1187423c",
+   "checkpoint": "0da529e11b0befc4666059226df1fa9fa9bccc73a3a4951e1ef6d2c0f34b0de7",
+   "training_result": "9ed6805af190125e1c2fa5f41edac5bd015c37e84d2ab5ecc282b0696afc9d72"
+  },
+  "S2/s1": {
+   "record": "fa14c3177d26bde06f10ee09e23e3830cd186bdace30ff0978a9ca029c89d4b0",
+   "checkpoint": "70f994dacad08d3aa6abae4a5f99652ac75ed6f83e092c5473e2bb88b2fa52dc",
+   "training_result": "077cb203fdfcccfd70c5784a720922634924fd9d5bc570f31534cc6297b4eeed"
+  },
+  "S2/s2": {
+   "record": "3698f786c55475fb716adf5d823146a7dd90c1fb2fc6837c560fa29d78a0bb9d",
+   "checkpoint": "fcf52cc49e94e0274f61d8f64851bd58a0dc3e1805510aa38f4db09258e09bab",
+   "training_result": "79754d218b967db9ce2291fd6b17fd4e4bd32afe302665447f866ada73e88aae"
+  },
+  "S2/s3": {
+   "record": "253cfc56a792bd4b72d92ba4903e9b197e9b1e1960ba54c92a4d364b6cec3d1f",
+   "checkpoint": "8e36e58391ee09c240e5ecd948de67487162ef9d28f08f54009f2afe5abd4cdd",
+   "training_result": "ff4fd58f785318cc25a3b04af2126f0ee6d696a0cca2d3855399ffbebca55131"
+  },
+  "S2/s4": {
+   "record": "ea1b20efd84a7501cff9c482bd76c4c81006db496e41b0f0316c6750ab71ce3b",
+   "checkpoint": "3e09aad3db912ec908f0ac961085ad4148984005ed8e9a26478ea2415b49f02b",
+   "training_result": "c74607830b98719bab09a25d430137c3082fc766bc699bd338bc9f147dd4ec88"
+  },
+  "S6/s0": {
+   "record": "2561820982efe38186bf58982e26144d66b5cedc25ecac092b639f37560ebda0",
+   "checkpoint": "ba1da3518c8c339a1c30ab4c0c9ee074aa52e5aa42a86e35c09e54131ddd880d",
+   "training_result": "890e0e90a7134c34761cb223b91c8e8d9ad45c78087837763fe804eee58256be"
+  },
+  "S6/s1": {
+   "record": "bc1e94ee3099990d9e1c3e4aa620832fceafca46c320e6a9f3b95cf9be63818c",
+   "checkpoint": "6d12c5adc239977fb257a7d06835759a64f5df5015bdaf6a6e86c94d4b631220",
+   "training_result": "af48337d76bc4f04e567d839ce1b581af06f2f68a07031653af12c069b3a29c9"
+  },
+  "S6/s2": {
+   "record": "94466c105156bdc6d071ab108b30c467c0f78dc73fd24c65b64dbe1f7dc05d87",
+   "checkpoint": "664b133b62d000e55ff33f375b07bb3beb0fa756df92e35fd54e181eca0d84e6",
+   "training_result": "b3d87bf25862895d546f65502ee4a103153ef2bc34f6aae6f5dce1e4dd2ed90d"
+  },
+  "S6/s3": {
+   "record": "63e00c1747014407cf00c985e6a6f266e102258e89193b2f945d826ea6a824ed",
+   "checkpoint": "d22ec4a985e13138ec31bd7a4c463b561c341b42f78d3a87dab54388b7e1f7c8",
+   "training_result": "c4e646918fcd35baa7e3ebd5a631bf815deca46eaff1a9d70e3046bf04899aec"
+  },
+  "S6/s4": {
+   "record": "86eb058ed3d8820e7c12c73d99b15ef5ec2da3cf6d05e8b482120027b45759da",
+   "checkpoint": "faef5ebb635d74ecde986c907a00026df845380681a7edbc99558dbba6454549",
+   "training_result": "a62d7fbc870aafe0db5b390edf9932ff1d8a6a277d696e4361f06b40527776ab"
+  }
+ },
+ "encoder_stack": {
+  "stack": {
+   "device": "cuda",
+   "gpu": "NVIDIA GeForce RTX 4080 SUPER",
+   "cuda": "12.4",
+   "cudnn": 90100,
+   "torch": "2.6.0+cu124",
+   "numpy": "2.4.6",
+   "scipy": "1.17.1",
+   "python": "3.13.15",
+   "platform": "Windows-11-10.0.26300-SP0",
+   "processor": "AMD64 Family 25 Model 97 Stepping 2, AuthenticAMD",
+   "deterministic_algorithms": true,
+   "torch_threads": 1
+  }
+ }
+}
