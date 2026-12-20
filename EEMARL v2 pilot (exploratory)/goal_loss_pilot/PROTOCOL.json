@@ -1,0 +1,26 @@
+{
+  "status": "DECLARED before this new pilot; exploratory after inspecting previous S3 validation results",
+  "fold": "S3",
+  "seeds": [
+    0,
+    1,
+    2,
+    3,
+    4
+  ],
+  "arms": [
+    "allpos_MAPPO",
+    "allpos_IPPO"
+  ],
+  "conditions": {
+    "control": 0.0,
+    "goal_loss": 5.0
+  },
+  "cells": 20,
+  "penalty_reason": "One predeclared dose of 5, the magnitude of the existing exposure penalty; not selected by a new parameter search or claimed optimal.",
+  "event": "Eligible stream (spec.p1 true), objective transitions false to true. Subtract 5 from the shared training reward once per stream per bundle. Two simultaneous eligible losses subtract 10. No penalty for a horizon ending without objective, exposure alone, or an ineligible stream.",
+  "training": "Fresh 0 and 5 controls for both learners; same actor, world, fresh per-seed encoder, entropy schedule, cost ramp, PPO hyperparameters, E1-first checkpoint rule, processed-command budget and bundle/draw definitions. MAPPO uses the 468-input local+global critic; IPPO retains its 238-input local critic.",
+  "evaluation": "Unmodified original simulator and reward; primary and three sensitivity settings, same 510 final bundles per seed. Penalty applies only to training reward, never actor inputs, evaluation, checkpoint metric or environment state transitions.",
+  "outcomes": "E1, P1, depth, exposure, cost and joint protection, all five paired penalty-minus-control differences per learner, and descriptive learner interaction. Report training loss-event counts, actual penalty and base/shaped reward totals.",
+  "limits": "Reused S3 validation attacks, synthetic concurrency, dependent repeats and E1-first selection. No automatic pass, significance, superiority or guaranteed improvement claim. New results kept separately; no old studies or sealed test opening changed."
+}
