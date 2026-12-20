@@ -1,0 +1,20 @@
+{
+  "fold": "S6",
+  "cells": 10,
+  "arms": [
+    "allpos_MAPPO",
+    "allpos_IPPO"
+  ],
+  "seeds": [
+    0,
+    1,
+    2,
+    3,
+    4
+  ],
+  "penalty": 5,
+  "floor_fraction": 0.95,
+  "selection": "E1-first vs highest P1 among selectable checkpoints with E1 >= .95 * maximum selectable E1 in the SAME training run. Tie: E1 then earliest check. Update 0 excluded. All candidate weights retained. Floor applies only to selection-set E1, not final evaluation.",
+  "training": "Same S6 goal-loss setup, local/global MAPPO critic, local IPPO critic, same encoder per seed from goal_loss_transfer, cost curriculum, entropy schedule, processed command budget and validation/final draws. One training trajectory per learner and seed; two selected policies evaluated without new training.",
+  "limits": "Exploratory after inspecting S6 curves; same validation attacks select/report. No automatic PASS, significance or guaranteed improvement. No reward or communication change. Final-set E1 floor violations explicitly reported, not hidden."
+}
