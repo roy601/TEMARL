@@ -26,6 +26,54 @@ ARMS = ('allpos_MAPPO', 'allpos_IPPO')
 SEEDS = tuple(range(5))
 FOLD = 'S3'
 PROTOCOL = HERE / 'PROTOCOL.json'
+ENCODER_HOME = C.paths.RESULTS / 'exploration_pilot'
+ENCODER_RECORDS = ENCODER_HOME / 'encoders'
+ENCODER_TRAINED = ENCODER_HOME / 'encoders_trained'
+
+
+def production_design():
+    return CL.design_of({'enc_root': str(ENCODER_RECORDS)})
+
+
+def fresh_encoder(seed, device):
+    fold = CL.pilot_fold(FOLD)
+    rec = C.paths.read_json(registry.record_path('allpos', FOLD, seed, ENCODER_RECORDS))
+    if rec['update_cap'] != C.cells.R.ENCODER_BUDGET['allpos'] or rec['test_used']:
+        raise RuntimeError('Encoder is not a full-protocol training/validation-only encoder')
+    checkpoint = (C.paths.REPO / rec['checkpoint']).resolve()
+    if not checkpoint.is_relative_to(ENCODER_TRAINED.resolve()):
+        raise RuntimeError('Expected the new exploration encoder checkpoint')
+    CL.encoder_sha(C.arms.get('allpos_MAPPO'), FOLD, seed, ENCODER_RECORDS, fold)
+    return registry.load('allpos', fold, seed, device, out_root=ENCODER_RECORDS)
+
+
+def encoder_stack(device, write=False):
+    p = ENCODER_HOME / 'STACK.json'
+    current = {'stack': CL.run_stack(device)}
+    if p.exists() and C.paths.read_json(p) != current:
+        raise RuntimeError('Fresh encoder stack differs. Use the device/software stack that trained these encoders.')
+    if write and not p.exists():
+        C.paths.write_json(p, current)
+
+
+def train_encoders(device, root):
+    DEV.configure(device, 1)
+    print('Encoder device', DEV.preflight(device), flush=True)
+    with PL.single_writer(Path(root) / 'run.lock'), PL.single_writer(ENCODER_HOME / 'writer.lock'):
+        locks(root, device, write=True)
+        encoder_stack(device, write=True)
+        for seed in SEEDS:
+            try:
+                _, rec = fresh_encoder(seed, device)
+                print(f'skip encoder S3 s{seed}: complete, verified', flush=True)
+            except (OSError, ValueError, KeyError, RuntimeError):
+                print(f'Training full-protocol encoder S3 s{seed}; validation BCE selects checkpoint', flush=True)
+                rec = registry.adopt('allpos', CL.pilot_fold(FOLD), seed, device, train_missing=True,
+                    out_root=ENCODER_RECORDS, train_root=ENCODER_TRAINED)
+                fresh_encoder(seed, device)
+                print(f'encoder S3 s{seed}: {rec["updates_completed"]} updates, best {rec["best_update"]}', flush=True)
+            T.exploration_identity()
+        print('ENCODERS PASS: all five fresh full-protocol encoders are available', flush=True)
 
 
 @contextmanager
@@ -64,6 +112,7 @@ def goal_counts(traces):
 
 
 def status(condition, arm, seed, root, design=None, stack=None, require_actor=False):
+    design = production_design() if design is None else design
     with binding(condition):
         st = CL.cell_status(arm, FOLD, seed, Path(root) / condition, design,
                             stack=stack, require_actor=require_actor)
@@ -106,6 +155,7 @@ def status(condition, arm, seed, root, design=None, stack=None, require_actor=Fa
 
 
 def run_cell(condition, arm, seed, device='cpu', root=RESULTS, design=None, stop_after_update=None):
+    design = production_design() if design is None else design
     capture = {}
     root = Path(root)
     p = dest(root, condition, arm, seed)
@@ -169,10 +219,9 @@ def preflight(device, root):
     DEV.configure(device, 1)
     print('Device', DEV.preflight(device), flush=True)
     locks(root, device)
-    fold = CL.pilot_fold(FOLD)
+    encoder_stack(device)
     for seed in SEEDS:
-        CL.encoder_sha(C.arms.get('allpos_MAPPO'), FOLD, seed)
-        registry.load('allpos', fold, seed, device)
+        fresh_encoder(seed, device)
         print(f'encoder allpos S3 s{seed}: loaded and verified', flush=True)
     print('PREFLIGHT PASS: 5 full-budget encoders; 20 new training cells', flush=True)
 
@@ -248,7 +297,7 @@ def make_report(root, require_actor=False):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument('command', choices=('selftest', 'preflight', 'smoke', 'run', 'report', 'verify'))
+    ap.add_argument('command', choices=('selftest', 'encoders', 'preflight', 'smoke', 'run', 'report', 'verify'))
     ap.add_argument('--device', choices=('cpu', 'cuda'), default='cuda')
     ap.add_argument('--workers', type=int, default=4)
     ap.add_argument('--root', type=Path, default=RESULTS)
@@ -261,6 +310,9 @@ def main(argv=None):
         import unittest
         result = unittest.TextTestRunner(verbosity=2).run(unittest.defaultTestLoader.loadTestsFromName('test_exploration'))
         return int(not result.wasSuccessful() or bool(result.skipped))
+    if a.command == 'encoders':
+        train_encoders(a.device, a.root)
+        return 0
     if a.command == 'smoke':
         smoke(a.device)
         return 0
@@ -274,7 +326,7 @@ def main(argv=None):
                 print(msg, flush=True)
                 with log.open('a', encoding='utf-8') as fh:
                     fh.write(f'{kind} {msg}\n')
-            jobs = [(c, arm, s, a.device, str(a.root), CL.design_of()) for c, arm, s in plan()]
+            jobs = [(c, arm, s, a.device, str(a.root), production_design()) for c, arm, s in plan()]
             names = [f'{c}/{arm}/s{s}' for c, arm, s in plan()]
             tally = PL.run_jobs(jobs, 'run_exploration:job', a.workers, report, names=names,
                 heartbeat_of=lambda i: a.root / 'heartbeat' / f'{jobs[i][0]}_{jobs[i][1]}_{jobs[i][2]}.json',
@@ -299,8 +351,9 @@ def main(argv=None):
 def smoke(device):
     DEV.configure(device, 1)
     DEV.preflight(device)
-    design = CL.design_of({'budget': 600, 'hp': dict(CL.TINY_HP), 'select_repeats': 1, 'final_repeats': 1})
-    registry.load('allpos', CL.pilot_fold(FOLD), 0, device)
+    design = CL.design_of({'budget': 600, 'hp': dict(CL.TINY_HP), 'select_repeats': 1, 'final_repeats': 1, 'enc_root': str(ENCODER_RECORDS)})
+    encoder_stack(device)
+    fresh_encoder(0, device)
     import tempfile
     with tempfile.TemporaryDirectory(prefix='exploration_smoke_') as td:
         root = Path(td)

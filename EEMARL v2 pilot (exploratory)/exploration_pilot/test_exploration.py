@@ -22,6 +22,40 @@ class ExplorationTests(unittest.TestCase):
         cls.cfg, _ = P.C.cells.config()
         cls.fold = P.CL.pilot_fold('S3')
 
+    def test_fresh_encoder_design_and_training_stage(self):
+        self.assertEqual(P.production_design()['enc_root'], str(P.ENCODER_RECORDS))
+        self.assertEqual(P.CL.pilot_fold('S3')['test_runs'], [])
+        calls = []
+        ready = set()
+        def load(seed, device):
+            if seed not in ready:
+                raise FileNotFoundError('new encoder missing')
+            return None, {'updates_completed': 512, 'best_update': 448}
+        def adopt(arch, fold, seed, device, **kw):
+            self.assertEqual(arch, 'allpos')
+            self.assertEqual(fold['fold'], 'S3')
+            self.assertEqual(fold['test_runs'], [])
+            self.assertEqual(kw['out_root'], P.ENCODER_RECORDS)
+            self.assertEqual(kw['train_root'], P.ENCODER_TRAINED)
+            self.assertNotIn('max_updates', kw)  # use the original full protocol budget and patience
+            ready.add(seed)
+            calls.append(seed)
+            return {'updates_completed': 512, 'best_update': 448}
+        with tempfile.TemporaryDirectory() as td, patch.object(P, 'ENCODER_HOME', Path(td)/'encoder_home'), \
+                patch.object(P, 'fresh_encoder', side_effect=load), \
+                patch.object(P.registry, 'adopt', side_effect=adopt):
+            P.train_encoders('cpu', Path(td)/'run')
+            self.assertEqual(calls, list(P.SEEDS))
+            P.train_encoders('cpu', Path(td)/'run')
+            self.assertEqual(calls, list(P.SEEDS))
+            self.assertEqual(P.C.paths.read_json(Path(td)/'encoder_home'/'STACK.json')['stack'], P.CL.run_stack('cpu'))
+
+    def test_smoke_encoder_is_rejected_for_fresh_production(self):
+        record = {'update_cap': 128, 'test_used': False}
+        with patch.object(P.C.paths, 'read_json', return_value=record):
+            with self.assertRaisesRegex(RuntimeError, 'full-protocol'):
+                P.fresh_encoder(0, 'cpu')
+
     def test_schedule_known_values(self):
         self.assertEqual(T.entropy_coefficient('baseline', 0, 1000), .01)
         for n, value in ((0, .05), (250, .03), (500, .01), (1500, .01)):

@@ -23,20 +23,27 @@ Policies can end bundles at different times and therefore consume different pref
 training-bundle sequence. Fresh baselines run on PC 2 alongside schedule cells; old PC 1 results are not
 substituted for them.
 
-## Dependencies on PC 2
+## Fresh local encoders
 
-This folder reuses the existing concurrent trainer cell lifecycle, encoder registry, simulator and PPO
-parts. It needs the repository and the five original allpos S3 encoder artifacts. Copy these directories
-from PC 1 to the SAME repository-relative locations on PC 2 if they are missing:
+Run the new `encoders` stage before preflight. It trains allpos encoders for S3 seeds 0–4 using the
+existing protocol 1.2 rule: training windows only, validation BCE checked every 64 updates, best validation
+checkpoint, patience of 16 checks, original minimum improvement and cap of 9,152 updates. Only the fold's
+training/validation steps enter the loader; no test windows or test outcomes are used.
 
-- `EEMARL v.1/results_standalone/encoders/allpos/S3/`
-- `EEMARL v.1/results_standalone/encoders_trained/variants/allpos/S3/`
+Artifacts are separate from the original trained encoder set:
 
-Include every seed folder s0 through s4, encoder_record.json, encoder.pt and train_result.json.
-These weights are not obtained by git pull. Preflight loads every encoder and checks its hash,
-training identity and validation BCE. It stops if one is missing or incompatible. It does not train
-replacement production encoders. Old RL actors and Stage 0 result files are not required.
-PC 2 can use its own CUDA/software stack, locked at the first new training run.
+- `EEMARL v.1/results_standalone/exploration_pilot/encoders/`
+- `EEMARL v.1/results_standalone/exploration_pilot/encoders_trained/`
+
+One new encoder per seed is shared by both learners and both entropy conditions. The new comparison
+therefore measures schedule versus a freshly trained baseline with matching encoder weights. It does
+not reproduce the old PC 1 encoder weights. Old actor checkpoints and copied PC 1 weights are unnecessary.
+
+Encoder training and RL use one declared device/software stack. Complete compatible encoders are hash
+and validation checked and skipped. An incomplete encoder restarts that seed's encoder training. RL
+resumes from its last validation checkpoint. A separate encoder stack lock prevents mixing artifacts
+across machines with different stacks. Metadata and weights remain in the above artifact directories.
+Keep them with the results for later verification or transfer them with their existing relative paths.
 
 ## Implementation
 
@@ -59,6 +66,7 @@ Run from this directory in the repository's Python environment:
 
 ```powershell
 python run_exploration.py selftest
+python run_exploration.py encoders --device cuda
 python run_exploration.py preflight --device cuda
 python run_exploration.py smoke --device cuda
 python run_exploration.py run --device cuda --workers 4
@@ -66,7 +74,7 @@ python run_exploration.py verify --require-actor
 ```
 
 Smoke uses tiny temporary cells of all four condition/learner combinations, plus interruption/resume
-checks on baseline MAPPO and schedule IPPO. It uses a real production encoder. Selftests use a separate
+checks on baseline MAPPO and schedule IPPO. It uses a real newly trained full-protocol encoder. Selftests use a separate
 small SMOKE encoder for CPU regression testing; these are never used by production cells.
 
 Run logs persist in results/run.log. Each process writes a per-cell heartbeat. The persistent spawned
@@ -92,3 +100,5 @@ Tests cover baseline numerical parity, schedule values and identity, all four ti
 exact resume, different-condition resume refusal, saved diagnostics and actor integrity, report
 regeneration/tampering, stack/protocol locks and running-source changes. CUDA and the full-size 20 cells
 must still be checked on the target machine.
+
+The local encoder-stage regression test checks its five-seed orchestration and retry/skip behavior with a training stub. Actual encoder numerics are reused from the existing registry and are exercised with real SMOKE encoders by the other CPU tests. The full five-encoder stage has not been run on the target hardware here.
