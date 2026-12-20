@@ -1,0 +1,24 @@
+{
+  "status": "DECLARED before running this critic pilot; exploratory after S3 validation inspection",
+  "fold": "S3",
+  "seeds": [
+    0,
+    1,
+    2,
+    3,
+    4
+  ],
+  "new_cells": 10,
+  "learner": "Transformer allpos MAPPO",
+  "conditions": [
+    "local_global",
+    "padded_control"
+  ],
+  "critic": "Original MAPPO critic block plus local observation excluding its already present agent one-hot, active mask and sighted flags. Width 468. Padded control receives zeros in the 106 added positions, with exactly the same architecture and parameter count.",
+  "actor": "Unchanged original two-stream gated actor; no extra actor information or messages",
+  "training": "Existing exploration schedule, cost curriculum, reward, E1-first checkpoint rule, processed-command budget, train/validation splits and draws are unchanged. No communication or protection reward change.",
+  "controls": "Reuse completed exploration schedule MAPPO/IPPO on PC 2 after full validation. All five fresh encoder hashes must match. Same stack and threads required. No old torch 2.4 PC1 controls mixed with the fresh PC2 run.",
+  "primary_contrast": "local_global minus padded_control; all five differences, E1/P1/depth/exposure/cost and joint protection. Comparisons with old MAPPO/IPPO are descriptive because critic shape and initialisation differ.",
+  "evaluation": "510 original primary bundles per seed, plus unchanged three sensitivity settings. No sealed test opened.",
+  "claims": "Single reused validation fold and few recorded attacks; no significance, automatic superiority or guaranteed improvement claim. This repairs an information omission, not a demonstrated root cause."
+}
