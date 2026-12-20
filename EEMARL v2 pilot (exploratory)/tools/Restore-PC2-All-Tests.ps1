@@ -5,6 +5,7 @@
     $stamp = Get-Date -Format "yyyyMMdd_HHmmss_fff"
     $v2 = "EEMARL v2 pilot (exploratory)"
     $v1 = "EEMARL v.1"
+    $attributesChanged = $false
     if (!(Test-Path -LiteralPath (Join-Path $repo '.git'))) { throw 'TEMARL repository missing.' }
 
     function Git-Checked([string]$At, [string[]]$Arguments) {
@@ -24,28 +25,55 @@
     if ($active.Count) { throw 'Training/evaluation is active. Finish or stop it before exporting.' }
     Git-Checked $repo @('lfs','version')
     Git-Checked $repo @('fetch','origin','main')
-    $pub = Join-Path $env:USERPROFILE "TEMARL_publish\ALL_TESTS_$stamp"
+    $pub = Join-Path $env:USERPROFILE "TP\$stamp"
     New-Item -ItemType Directory -Force -Path (Split-Path -Parent $pub) | Out-Null
-    Git-Checked $repo @('worktree','add','-b',"pc2-all-tests-$stamp",$pub,'origin/main')
+    $oldSmudge = $env:GIT_LFS_SKIP_SMUDGE
+    try {
+        $env:GIT_LFS_SKIP_SMUDGE = '1'
+        Git-Checked $repo @('worktree','add','-b',"pc2-all-tests-$stamp",$pub,'origin/main')
+    } finally { $env:GIT_LFS_SKIP_SMUDGE = $oldSmudge }
     Write-Host "Publishing workspace: $pub" -ForegroundColor Yellow
     Git-Checked $pub @('lfs','install','--local')
-    [IO.File]::AppendAllText((Join-Path $pub '.gitattributes'), "`n/PC2_RESTORED_TESTS/** -text`n", [Text.UTF8Encoding]::new($false))
+    $attributes = Join-Path $pub '.gitattributes'
+    $existingAttributes = if (Test-Path -LiteralPath $attributes) { [IO.File]::ReadAllText($attributes) } else { '' }
+    if ($existingAttributes -notmatch '(?m)^/PC2_RESTORED_TESTS/\*\* -text\r?$') {
+        [IO.File]::AppendAllText($attributes, "`n/PC2_RESTORED_TESTS/** -text`n", [Text.UTF8Encoding]::new($false))
+    }
     Git-Checked $pub @('lfs','track','PC2_RESTORED_TESTS/**/*.pt','PC2_RESTORED_TESTS/**/*.pth','PC2_RESTORED_TESTS/**/*.ckpt','PC2_RESTORED_TESTS/**/*.pkl','PC2_RESTORED_TESTS/**/*.bin','PC2_RESTORED_TESTS/**/*.bundle')
     Git-Checked $pub @('add','--','.gitattributes')
-    Git-Checked $pub @('commit','-m','Configure LFS for complete PC2 test snapshots')
+    & git -C $pub diff --cached --quiet
+    if ($LASTEXITCODE -eq 1) {
+        Git-Checked $pub @('commit','-m','Configure LFS for complete PC2 test snapshots')
+        $attributesChanged = $true
+    } elseif ($LASTEXITCODE -ne 0) { throw 'Could not inspect LFS configuration changes.' }
+    $indexPath = Join-Path $pub 'PC2_RESTORED_TESTS/EXPORT_INDEX.json'
+    $exportIndex = @{}
+    if (Test-Path -LiteralPath $indexPath) {
+        $savedIndex = Get-Content -LiteralPath $indexPath -Raw | ConvertFrom-Json
+        foreach ($entry in $savedIndex.PSObject.Properties) { $exportIndex[$entry.Name] = $entry.Value }
+    }
 
     $sources = @()
     if (Test-Path -LiteralPath $backupBase) {
-        foreach ($b in Get-ChildItem -LiteralPath $backupBase -Directory | Where-Object { $_.Name -match '^(PC2_|BEFORE_GOAL_LOSS_)' } | Sort-Object Name) {
-            $sources += @{Name=$b.Name; Root=$b.FullName}
+        foreach ($b in Get-ChildItem -LiteralPath $backupBase -Directory | Sort-Object Name) {
+            foreach ($root in @($b.FullName, (Join-Path $b.FullName 'TEMARL'), (Join-Path $b.FullName 'repo'))) {
+                if ((Test-Path -LiteralPath (Join-Path $root $v1)) -or (Test-Path -LiteralPath (Join-Path $root $v2))) {
+                    $sources += @{Name=$b.Name; Key=$b.Name; Root=$root}
+                    break
+                }
+            }
         }
     }
-    $sources += @{Name="CURRENT_PC2_$stamp"; Root=$repo}
+    $sources += @{Name="CURRENT_PC2_$stamp"; Key="CURRENT_PC2"; Root=$repo}
     $commits = 0
     $missingTotal = 0
 
     foreach ($source in $sources) {
-        $groups = @()
+        $sourceHasher = [Security.Cryptography.SHA256]::Create()
+        try {
+            $sourceId = 's_' + ([BitConverter]::ToString($sourceHasher.ComputeHash([Text.Encoding]::UTF8.GetBytes($source.Name)))).Replace('-','').Substring(0,10).ToLowerInvariant()
+        } finally { $sourceHasher.Dispose() }
+        $groups = @(@{Name='root_eemarl_plans'; Relative=''; Mode='root_docs'})
         $sourceV2 = Join-Path $source.Root $v2
         if (Test-Path -LiteralPath $sourceV2) {
             $groups += @{Name='shared_v2_documents'; Relative=$v2; Mode='top'}
@@ -62,12 +90,23 @@
         }
 
 
+        foreach ($extra in Get-ChildItem -LiteralPath $source.Root -Directory | Where-Object { $_.Name -like 'EEMARL*' -and $_.Name -ne $v1 -and $_.Name -ne $v2 }) {
+            $groups += @{Name=$extra.Name; Relative=$extra.Name; Mode='tree'}
+        }
         foreach ($group in $groups) {
-            $from = Join-Path $source.Root $group.Relative
-            $relative = "PC2_RESTORED_TESTS/$($source.Name)/$($group.Name)"
+            $from = if ($group.Mode -eq 'root_docs') { $source.Root } else { Join-Path $source.Root $group.Relative }
+            $groupId = if ($group.Name -eq 'shared_v1_code_configs_tests') { 'v1_source' }
+                elseif ($group.Name -eq 'shared_v2_documents') { 'v2_docs' }
+                elseif ($group.Name -eq 'root_eemarl_plans') { 'root_plans' }
+                else { $group.Name }
+            $relative = "PC2_RESTORED_TESTS/$sourceId/$groupId"
             $export = Join-Path $pub $relative
+            if (Test-Path -LiteralPath (Join-Path $export 'MANIFEST.json')) {
+                $relative += "/v_$(Get-Date -Format yyMMddHHmmss)"
+                $export = Join-Path $pub $relative
+            }
             $payload = Join-Path $export 'files'
-            $to = Join-Path $payload $group.Relative
+            $to = if ($group.Mode -eq 'root_docs') { $payload } else { Join-Path $payload $group.Relative }
             New-Item -ItemType Directory -Force -Path $to | Out-Null
             Write-Host "`nExporting $($source.Name)/$($group.Name)" -ForegroundColor Cyan
 
@@ -75,13 +114,17 @@
                 & robocopy.exe $from $to /E /COPY:DAT /DCOPY:DAT /XJ /R:2 /W:1 /NP /NFL /NDL /XF *.lock *.tmp sealed* /XD .git .venv venv node_modules __pycache__ heartbeat sealed
                 if ($LASTEXITCODE -ge 8) { throw "Copy failed: $from" }
             } else {
-                $files = if ($group.Mode -eq 'top') {
+                $files = if ($group.Mode -eq 'root_docs') {
+                    @(Get-ChildItem -LiteralPath $from -File -Force | Where-Object {
+                        $_.Name -like 'EEMARL*' -and $_.Extension -in @('.md','.py','.ps1','.json','.yaml','.yml','.toml','.txt')
+                    })
+                } elseif ($group.Mode -eq 'top') {
                     @(Get-ChildItem -LiteralPath $from -File -Force)
                 } else {
                     @(Get-ChildItem -LiteralPath $from -Recurse -File -Force | Where-Object {
                         $tail = $_.FullName.Substring($from.Length + 1)
                         $tail -notmatch '(^|[\\/])(results[^\\/]*|out[^\\/]*|data|datasets|\.git|\.venv|venv|node_modules|__pycache__)([\\/]|$)' -and
-                        ($_.Extension -in @('.py','.ps1','.sh','.bat','.cmd','.md','.txt','.json','.yaml','.yml','.toml','.ini','.cfg','.csv','.xml','.ipynb') -or $_.Name -in @('.gitignore','.gitattributes'))
+                        ($_.Extension -in @('.py','.ps1','.sh','.bat','.cmd','.md','.txt','.json','.yaml','.yml','.toml','.ini','.cfg','.csv','.xml','.ipynb','.js','.ts','.tsx','.jsx','.html','.css','.c','.cpp','.h','.hpp','.cu','.sql','.r','.jsonl','.pt','.pth','.ckpt','.pkl','.bin','.npz','.npy') -or $_.Name -in @('.gitignore','.gitattributes'))
                     })
                 }
                 foreach ($f in $files) {
@@ -150,6 +193,24 @@
                 }
             }
             if (!$inventory.Count) { continue }
+            $inventory = @($inventory | Sort-Object Path)
+            $fingerprintText = $inventory | ConvertTo-Json -Depth 6 -Compress
+            $hasher = [Security.Cryptography.SHA256]::Create()
+            try {
+                $fingerprint = ([BitConverter]::ToString($hasher.ComputeHash([Text.Encoding]::UTF8.GetBytes($fingerprintText)))).Replace('-','').ToLowerInvariant()
+            } finally { $hasher.Dispose() }
+            $indexKey = "$($source.Key)/$($group.Name)"
+            if ($exportIndex.ContainsKey($indexKey) -and $exportIndex[$indexKey].Fingerprint -eq $fingerprint) {
+                $priorManifest = Join-Path $pub ($exportIndex[$indexKey].ArchivePath + '/MANIFEST.json')
+                if (Test-Path -LiteralPath $priorManifest) {
+                    $prior = Get-Content -LiteralPath $priorManifest -Raw | ConvertFrom-Json
+                    if ($prior.ContentFingerprint -eq $fingerprint) {
+                        $missingTotal += [int]$exportIndex[$indexKey].MissingWeightCount
+                        Write-Host "SKIP unchanged: $indexKey" -ForegroundColor Green
+                        continue
+                    }
+                }
+            }
             $snapshotHasSource = @(Get-ChildItem -LiteralPath $sourceV2 -Recurse -File -Filter '*.py' -ErrorAction SilentlyContinue).Count -gt 0
             Write-Json (Join-Path $export 'MANIFEST.json') ([pscustomobject]@{
                 Snapshot=$source.Name
@@ -159,6 +220,7 @@
                 Excluded='Environment packages/caches/locks and sealed outputs are not exported; original backups stay intact.'
                 MissingWeights=$missingWeights
                 RecoveredWeights=$recoveredWeights
+                ContentFingerprint=$fingerprint
                 Files=$inventory
             })
             $missingTotal += $missingWeights.Count
@@ -167,13 +229,20 @@
             }
             Git-Checked $pub @('add','--force','--',$relative)
             Git-Checked $pub @('add','--','.gitattributes')
+            $exportIndex[$indexKey] = [pscustomobject]@{Fingerprint=$fingerprint; ArchivePath=$relative; MissingWeightCount=$missingWeights.Count}
+            Write-Json $indexPath $exportIndex
+            Git-Checked $pub @('add','--force','--','PC2_RESTORED_TESTS/EXPORT_INDEX.json')
             Git-Checked $pub @('commit','-m',"Archive PC2 $($source.Name): $($group.Name) code configs tests results weights")
             $commits++
         }
     }
-    if (!$commits) { throw 'No test files found. Nothing pushed.' }
+    if (!$commits -and !$attributesChanged) {
+        Write-Host 'No new or changed test files. Existing archives are up to date.' -ForegroundColor Green
+        Write-Host "Publishing workspace: $pub"
+        return
+    }
     # Preserve local/unpublished Git history, separately from the working files.
-    $historyRelative = "PC2_RESTORED_TESTS/CURRENT_PC2_$stamp/git_history"
+    $historyRelative = "PC2_RESTORED_TESTS/$sourceId/git_history"
     $historyDir = Join-Path $pub $historyRelative
     New-Item -ItemType Directory -Force -Path $historyDir | Out-Null
     Git-Checked $repo @('bundle','create',(Join-Path $historyDir 'REPOSITORY_HISTORY.bundle'),'HEAD')
