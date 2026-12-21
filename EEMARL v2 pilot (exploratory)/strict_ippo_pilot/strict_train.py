@@ -35,7 +35,7 @@ RESUME_VERSION = 1
 def train(arm, encoder, cfg, train_runs, val_specs, seed: int, env_steps: int, window: int, max_steps: int = 64,
           rules=PRIMARY, device: str = "cpu", hp: Optional[dict] = None, resume_path: Optional[Path] = None,
           stop_after_update: Optional[int] = None, verbose: bool = False,
-          identity: str = "", objective=None) -> Dict:
+          identity: str = "", objective=None, capture_checkpoints: bool = False) -> Dict:
     """Train one cell. `encoder` is the frozen, verified encoder model (None for NoHistory)."""
     hp = dict(HP if hp is None else hp)
     budget(env_steps, hp)
@@ -72,6 +72,8 @@ def train(arm, encoder, cfg, train_runs, val_specs, seed: int, env_steps: int, w
     cdim = CRITIC_DIM
     state = {"upd": 0, "curve": [], "diagnostics": [], "recent": deque(maxlen=400),
              "best": {"key": None, "actor": None, "update": 0, "summary": None}, "elapsed": 0.0}
+    if capture_checkpoints:
+        state["checkpoints"] = {}
 
     if resume_path is not None and Path(resume_path).exists():
         with open(resume_path, "rb") as fh:
@@ -87,6 +89,8 @@ def train(arm, encoder, cfg, train_runs, val_specs, seed: int, env_steps: int, w
         vec.bank = bank
         init_actor, init_critic, init_gate = saved["init_actor"], saved["init_critic"], saved["init_gate"]
         state = saved["state"]
+        if ("checkpoints" in state) != capture_checkpoints:
+            raise RuntimeError("Resume checkpoint capture mode differs")
         _set_rng_state(saved["rng"])
     else:
         vec = LocalEpisodes(bank, recent_fn, cfg, rules, max_steps, [pool.next() for _ in range(NE)],
@@ -215,6 +219,10 @@ def train(arm, encoder, cfg, train_runs, val_specs, seed: int, env_steps: int, w
             if state["best"]["key"] is None or _key(s) > state["best"]["key"]:   # strict: earliest wins ties
                 state["best"] = {"key": _key(s), "actor": copy.deepcopy(actor.state_dict()), "update": upd,
                                  "summary": s}
+            if capture_checkpoints:
+                state["checkpoints"][upd] = {
+                    name: value.detach().to(device="cpu", copy=True) for name, value in actor.state_dict().items()
+                }
             if verbose:
                 print(f"      {arm.name} upd {upd}/{n_updates} val E1 {s['E1']:.3f} P1 {s['P1']}", flush=True)
             state["upd"] = upd
@@ -250,4 +258,5 @@ def train(arm, encoder, cfg, train_runs, val_specs, seed: int, env_steps: int, w
                 "gate_selected_vs_init_l2": (float((gate_now - init_gate).norm())
                                              if gate_now is not None else None)},
             "seconds": state["elapsed"] + time.time() - t0, "hp": hp, "identity_sha256": identity,
-            "reward_accounting": vec.accounting}
+            "reward_accounting": vec.accounting,
+            **({"checkpoints": state["checkpoints"]} if capture_checkpoints else {})}
