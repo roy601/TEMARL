@@ -1,0 +1,23 @@
+{
+  "version": "coordination workload audit 1.0",
+  "folds": [
+    "S2",
+    "S3",
+    "S6"
+  ],
+  "training_audit_bundles": 512,
+  "training_reference_pairs": 16,
+  "draw_repeats": 5,
+  "max_offset": 8,
+  "stress_min_different_defended_ticks": 4,
+  "stress_min_share": 0.2,
+  "selector": "Use only original positions and horizons, never goals, uniforms, policy scores or results. Within each distinct same-split pair, choose original offset schedule maximizing distinct-defended-zone tick fraction, then count, then earliest schedule index. Require >=4 such ticks and fraction >=.20. Do not relabel zones or commands. Original control reference uses one schedule per pair selected by stable hash, not the policy. Structural validation audit covers ALL original schedules; training audit samples 512 native training bundles.",
+  "references": "Allowed independent, slot-priority only, slot-priority plus cheap fallback, plus partner provision; all use the same public past-only view and declared simulator payoffs. Ordinary reference. Current-goal independent and coordinated references are separately labelled PRIVILEGED diagnostics, not upper bounds. Only the allowed slot-priority contrast is the primary coordination signal; other changes reported as ablations.",
+  "criteria": {
+    "min_validation_pairs_each_fold": 2,
+    "mean_validation_P1_gain": 0.03,
+    "max_mean_E1_loss": 0.5,
+    "min_positive_folds": 2
+  },
+  "limits": "Synthetic scheduling of recorded chains; no simultaneous-recording claim, no RL or learned communication, small reused dependent validation set. Training references are a deterministic capped pair sample, not all training trajectories. Fixed K2 and dead-end sensitivities are evaluation switches, not retraining. A failed heuristic does not rule out communication. Signal criteria are exploratory screening, not statistical proof or MAPPO superiority. No sealed test read or opened."
+}
