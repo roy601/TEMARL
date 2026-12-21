@@ -56,7 +56,7 @@ def rollout(actor,bundles,bank,cfg,device):
  for start in range(0,len(bundles),EP.EV.BATCH):
   chunk=bundles[start:start+EP.EV.BATCH];envs=[];logs=[[] for _ in chunk]
   for b in chunk:
-   ad=M.MessageDiagnostic(cfg,cell_seed=0)
+   ad=M.MessageDiagnostic(cfg,recent_fn=recent_fn,cell_seed=0)
    ad.reset(b,[bank.table(sp) for sp in b.specs],[False]*len(b.specs));envs.append(ad)
   live=[i for i,e in enumerate(envs) if not e.done]
   while live:
