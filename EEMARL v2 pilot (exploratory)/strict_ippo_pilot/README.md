@@ -31,3 +31,30 @@ Use PC2's existing CUDA-enabled Python environment. From the repository root run
 4. `run --device cuda --workers 4` trains the 20 cells, validates result rows and actor weights, and writes `results/SUMMARY.md`.
 
 Rerun the same training command to skip verified cells and resume incomplete cells from their last saved checkpoint. Use the same PC and Python/device stack. The verifier is also available separately as `verify --device cuda`. Use `--results <absolute-directory>` for a separate run. The pilot keeps generated artifacts local by default.
+
+## Goal-loss and depth follow-up
+
+Enable this follow-up with `--reward-pilot` on every stage. Results are written to `reward_results/`. The original 20-cell results are archived with their original implementation at commit `6fe3b0c55`. Use that revision to verify those artifacts.
+
+The follow-up trains 60 fresh cells across S2 and S3, five matched seeds and both learners. The original simulator and reward at evaluation, the frozen encoders, the 1,024,000-step budget, and the E1-first checkpoint rule apply to all three conditions.
+
+| Condition | Extra training penalty per eligible goal loss | Extra training bonus per newly engaged distinct technique |
+| --- | ---: | ---: |
+| Control | 0 | 0 |
+| Goal loss | 5 | 0 |
+| Goal loss plus depth | 5 | 0.20 |
+
+The goal penalty applies once when an eligible episode terminates at its objective. The depth bonus counts each technique the first time it is engaged in an episode, including multiple new techniques on a single command. The simulator already has a depth reward for a command with any novel engaged technique. The two paired contrasts estimate the goal penalty effect and the incremental depth bonus effect given the penalty. Inspection includes E1, P1, depth, exposure and cost.
+
+The follow-up builds local observations from an explicit list for both learners. Each agent receives its ID, own sighting and already observed local command tags, own executed response, own engagement feedback and an embedding of its own history. Simulator compromise flags are also removed because they are derived from simulator state. The history encoder consumes dataset tags as a proxy for available local telemetry. Those tags are only provided after the command occurs. Shared reward is used to compute PPO targets and both learners share parameters across agents within a policy. Neither is a peer observation. Strict IPPO has zero-filled global slots. MAPPO's critic can additionally see training-only global state. Each policy is evaluated with identical local input rules.
+
+### S2 diagnosis before training
+
+Greedy CPU replay of the four saved policies matched all 240 stored evaluation rows exactly. The table shows protected episodes for the trace responsible for 21 of the 22 additional failures by MAPPO across S2 seeds 1 and 3. The other difference was one protected `6_macro_binary` episode for IPPO at seed 3.
+
+| Seed | Trace | MAPPO protected | Strict IPPO protected |
+| --- | --- | ---: | ---: |
+| 1 | `1_autostart_localaccount` | 1/20 | 11/20 |
+| 3 | `1_autostart_localaccount` | 2/20 | 13/20 |
+
+None of MAPPO's lost episodes on these seeds ended with its target-zone response denied by the budget. On the trace above, 11 of the 37 MAPPO losses followed earlier exposure. Another 23 ended with an executed environment response while the simulator had yet to mark the honeypot exposed. IPPO's 16 losses on that trace all ended with a persona response, and 10 followed earlier exposure. These are observations from the policies' own trajectories. They do not isolate the causal effect of swapping responses.

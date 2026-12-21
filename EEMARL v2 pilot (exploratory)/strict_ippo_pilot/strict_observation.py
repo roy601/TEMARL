@@ -9,9 +9,23 @@ from eemarl.fusion.reliability import RECENT_K, RECENT_M, set_f1_np
 from eemarl.marl.trainer import M
 
 CRITIC_DIM = E.LOCAL_DIM + M.H_DIM + 1 + E.GLOBAL_DIM
+OBJECTIVES = {"control": (0.0, 0.0), "goal_loss": (5.0, 0.0), "goal_loss_depth": (5.0, 0.2)}
 
 
-def local_observation(env, out):
+def local_observation(env, out, strict_feedback=False):
+    if strict_feedback:
+        # Allowlist for both actors and the IPPO critic. Simulator compromise
+        # flags are not assumed to be available to a honeypot.
+        out.fill(0)
+        agents = np.arange(E.N_AGENTS)
+        out[agents, E.O_AGENT + agents] = 1
+        out[agents, E.O_MYDECOY + env.decoys] = 1
+        out[:, E.O_MYENGAGED] = env.my_engaged
+        agent = E.ZONE_AGENT.get(env.zone) if env.t else None
+        if agent is not None:
+            out[agent, E.O_SIGHTED] = 1
+            out[agent, E.O_TECH + np.asarray(env.cur_cmd, dtype=np.intp)] = 1
+        return
     env.local_obs(out)
     if env.t == 0:
         out[:, E.O_SIGHTED] = 0
@@ -68,12 +82,17 @@ class EncoderCache:
 class LocalEpisodes:
     """One distinct local history and recent prediction record for every zone."""
 
-    def __init__(self, bank, recent_fn, cfg, rules, max_steps, specs, pool=None, centralised=False):
+    def __init__(self, bank, recent_fn, cfg, rules, max_steps, specs, pool=None, centralised=False,
+                 *, objective=None, strict_feedback=False):
         self.bank = bank
         self.window = bank.window
         self.recent_fn = recent_fn
         self.pool = pool
         self.centralised = centralised
+        self.objective = OBJECTIVES[objective] if objective is not None else None
+        self.strict_feedback = strict_feedback or objective is not None
+        self.accounting = dict(eligible_losses=0, new_techniques=0, base_reward=0.0,
+                               goal_penalty=0.0, depth_bonus=0.0, shaped_reward=0.0)
         n = len(specs)
         self.envs = [EEMARLEnv(cfg, max_steps, rules) for _ in specs]
         self.local = np.zeros((n, E.N_AGENTS, E.LOCAL_DIM), np.float32)
@@ -93,7 +112,7 @@ class LocalEpisodes:
 
     def obs(self, i):
         env = self.envs[i]
-        local_observation(env, self.local[i])
+        local_observation(env, self.local[i], self.strict_feedback)
         if self.centralised:
             env.global_state(self.glob[i])
             self.glob[i, E.S_REMAIN] = 0
@@ -130,7 +149,22 @@ class LocalEpisodes:
         done = np.zeros(len(active), np.float32)
         finished, changed = [], []
         for row, i in enumerate(active):
-            reward, terminal, info = self.envs[i].step(actions[row])
+            env = self.envs[i]
+            prior_depth = len(env.depth_set)
+            reward, terminal, info = env.step(actions[row])
+            if self.objective is not None:
+                penalty, bonus = self.objective
+                loss = bool(terminal and info["objective"] and env.spec.p1)
+                new_techniques = len(env.depth_set) - prior_depth
+                applied_penalty = penalty * loss
+                applied_bonus = bonus * new_techniques
+                self.accounting["eligible_losses"] += int(loss)
+                self.accounting["new_techniques"] += new_techniques
+                self.accounting["base_reward"] += reward
+                self.accounting["goal_penalty"] += applied_penalty
+                self.accounting["depth_bonus"] += applied_bonus
+                reward = reward - applied_penalty + applied_bonus
+                self.accounting["shaped_reward"] += reward
             rewards[row], done[row] = reward, terminal
             if terminal:
                 finished.append(self.envs[i].episode_stats())
@@ -154,12 +188,12 @@ def actor_logits(actor, local, history, recent, device, **kwargs):
 
 
 @torch.no_grad()
-def evaluate(actor, bank, recent_fn, specs, cfg, max_steps, rules, device):
+def evaluate(actor, bank, recent_fn, specs, cfg, max_steps, rules, device, *, strict_feedback=False):
     actor.eval()
     rows = []
     for start in range(0, len(specs), 128):
         batch = specs[start:start + 128]
-        vec = LocalEpisodes(bank, recent_fn, cfg, rules, max_steps, batch)
+        vec = LocalEpisodes(bank, recent_fn, cfg, rules, max_steps, batch, strict_feedback=strict_feedback)
         active = np.arange(len(batch))
         batch_rows = [None] * len(batch)
         while len(active):

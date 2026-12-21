@@ -27,10 +27,11 @@ from eemarl import arms, cells, device as devices, paths
 from eemarl.encoders import registry
 from eemarl.fusion.gmu import build_actor
 from eemarl.marl.evaluate import summarise
-from strict_observation import CRITIC_DIM, evaluate
+from strict_observation import CRITIC_DIM, OBJECTIVES, evaluate
 from strict_train import HP, budget, train
 
 RESULTS = HERE / "results"
+REWARD_RESULTS = HERE / "reward_results"
 FOLDS = {"S2": "goal_loss_transfer", "S3": "exploration_pilot"}
 LEARNERS = {"MAPPO": "allpos_MAPPO", "IPPO": "allpos_IPPO"}
 SEEDS = range(5)
@@ -88,8 +89,9 @@ def stack_of(device):
                 cublas_workspace=os.environ["CUBLAS_WORKSPACE_CONFIG"])
 
 
-def cell_path(root, fold, seed, learner):
-    return root / "cells" / fold / f"s{seed}" / learner
+def cell_path(root, fold, seed, learner, objective=None):
+    parent = root / "cells" if objective is None else root / "cells" / objective
+    return parent / fold / f"s{seed}" / learner
 
 
 def designs(fold, seed, repeats):
@@ -114,20 +116,31 @@ def code_identity():
     })
 
 
-def identity_for(fold, seed, learner, design, record, stack, hp, steps):
+def identity_for(fold, seed, learner, design, record, stack, hp, steps, objective=None):
     cfg, rules, training, select, final, labels = design
     return paths.fingerprint({
         "fold": fold, "seed": seed, "learner": learner, "stack": stack, "encoder": record,
         "cri_dim": CRITIC_DIM, "hp": hp, "steps": steps, "max_steps": cells.MAX_STEPS,
         "cfg": cfg.to_dict(), "rules": rules.to_dict(), "train": training,
         "select": select, "final": final, "labels": labels, "code": code_identity(),
+        "objective": objective, "reward_terms": OBJECTIVES.get(objective),
     })
 
 
-def check_cell(dest, identity, labels, hp, steps):
+def check_cell(dest, identity, labels, hp, steps, objective=None):
     result = paths.read_json(dest / "result.json")
     if result["identity_sha256"] != identity:
         raise ValueError(f"{dest}: stale cell identity")
+    if objective is not None:
+        penalty, bonus = OBJECTIVES[objective]
+        book = result["reward_accounting"]
+        if (result["objective"] != objective or book["eligible_losses"] < 0 or book["new_techniques"] < 0
+                or not np.isclose(book["goal_penalty"], penalty * book["eligible_losses"], rtol=0, atol=1e-7)
+                or not np.isclose(book["depth_bonus"], bonus * book["new_techniques"], rtol=1e-9, atol=1e-7)
+                or not np.isclose(book["shaped_reward"],
+                                  book["base_reward"] - book["goal_penalty"] + book["depth_bonus"],
+                                  rtol=1e-9, atol=1e-5)):
+            raise ValueError(f"{dest}: reward accounting mismatch")
     if (result["learner"], f"s{result['seed']}", result["fold"]) != (
             dest.name, dest.parent.name, dest.parent.parent.name):
         raise ValueError(f"{dest}: cell metadata does not agree with its path")
@@ -159,15 +172,15 @@ def check_cell(dest, identity, labels, hp, steps):
 
 
 def run_cell(fold, seed, learner, device, root, *, hp=None, steps=STEPS, repeats=cells.REPEATS,
-             stop_after_update=None):
+             stop_after_update=None, objective=None):
     hp = dict(HP if hp is None else hp)
     config = designs(fold, seed, repeats)
     cfg, rules, training, select, final, labels = config
     _, record = encoder_record(fold, seed)
-    identity = identity_for(fold, seed, learner, config, record, stack_of(device), hp, steps)
-    dest = cell_path(root, fold, seed, learner)
+    identity = identity_for(fold, seed, learner, config, record, stack_of(device), hp, steps, objective)
+    dest = cell_path(root, fold, seed, learner, objective)
     if (dest / "result.json").is_file():
-        return "skip", check_cell(dest, identity, labels, hp, steps)
+        return "skip", check_cell(dest, identity, labels, hp, steps, objective)
 
     model, loaded = load_encoder(fold, seed, device)
     if loaded != record:
@@ -175,34 +188,37 @@ def run_cell(fold, seed, learner, device, root, *, hp=None, steps=STEPS, repeats
     arm = arms.get(LEARNERS[learner])
     resume = dest / "resume.pkl"
     out = train(arm, model, cfg, training, select, seed, steps, record["window"], cells.MAX_STEPS,
-                rules, device, hp, resume, stop_after_update=stop_after_update, verbose=True, identity=identity)
+                rules, device, hp, resume, stop_after_update=stop_after_update, verbose=True, identity=identity,
+                objective=objective)
     actor, bank, recent_fn = (out.pop(k) for k in ("actor", "bank", "recent_fn"))
     rows = [dict(row, **label) for row, label in zip(
-        evaluate(actor, bank, recent_fn, final, cfg, cells.MAX_STEPS, rules, device), labels, strict=True)]
+        evaluate(actor, bank, recent_fn, final, cfg, cells.MAX_STEPS, rules, device,
+                 strict_feedback=objective is not None), labels, strict=True)]
     weights = io.BytesIO()
     torch.save({name: value.cpu() for name, value in actor.state_dict().items()}, weights)
     paths.write_bytes(dest / "actor.pt", weights.getvalue())
     paths.write_bytes(dest / "rows.json.gz", gzip.compress(
         json.dumps(paths._clean(rows), allow_nan=False).encode("utf-8"), mtime=0))
-    out.update(fold=fold, seed=seed, learner=learner, final=summarise(rows),
+    out.update(fold=fold, seed=seed, learner=learner, objective=objective, final=summarise(rows),
                files={name: paths.sha_file(dest / name) for name in ("actor.pt", "rows.json.gz")})
     paths.write_json(dest / "result.json", out)
-    verified = check_cell(dest, identity, labels, hp, steps)
+    verified = check_cell(dest, identity, labels, hp, steps, objective)
     resume.unlink(missing_ok=True)
     return "done", verified
 
 
 def job(item):
-    fold, seed, learner, device, root = item
+    fold, seed, learner, objective, device, root = item
     devices.configure(device, THREADS)
-    status, result = run_cell(fold, seed, learner, device, root)
+    status, result = run_cell(fold, seed, learner, device, root, objective=objective)
     score = result["final"]
-    return status, f"{fold}/s{seed}/{learner} E1 {score['E1']:.3f} P1 {score['P1']}"
+    return status, (f"{objective or 'original'}/{fold}/s{seed}/{learner} E1 {score['E1']:.3f} "
+                    f"P1 {score['P1']} depth {score['depth']:.3f}")
 
 
-def results_lock(root, device, write=False):
+def results_lock(root, device, write=False, reward_pilot=False):
     file = root / "RUN.json"
-    current = {"stack": stack_of(device), "code": code_identity()}
+    current = {"stack": stack_of(device), "code": code_identity(), "reward_pilot": reward_pilot}
     if file.exists():
         if paths.read_json(file) != current:
             raise RuntimeError(f"{root}: code or device stack differs. Use a fresh results directory.")
@@ -213,15 +229,21 @@ def results_lock(root, device, write=False):
     return current["stack"]
 
 
-def verify(root, device):
-    stack = results_lock(root, device)
+def planned_cells(reward_pilot):
+    return [(*cell, objective) for objective in (OBJECTIVES if reward_pilot else (None,)) for cell in plan()]
+
+
+def verify(root, device, reward_pilot=False):
+    stack = results_lock(root, device, reward_pilot=reward_pilot)
     checked = []
-    for fold, seed, learner in plan():
+    cohort = planned_cells(reward_pilot)
+    for fold, seed, learner, objective in cohort:
         design = designs(fold, seed, cells.REPEATS)
         _, record = encoder_record(fold, seed)
-        identity = identity_for(fold, seed, learner, design, record, stack, HP, STEPS)
-        checked.append(check_cell(cell_path(root, fold, seed, learner), identity, design[-1], HP, STEPS))
-    print(f"VERIFY PASS: {len(checked)}/{len(plan())} cells, final episode rows and selected weights", flush=True)
+        identity = identity_for(fold, seed, learner, design, record, stack, HP, STEPS, objective)
+        checked.append(check_cell(cell_path(root, fold, seed, learner, objective), identity, design[-1],
+                                  HP, STEPS, objective))
+    print(f"VERIFY PASS: {len(checked)}/{len(cohort)} cells, final episode rows and selected weights", flush=True)
     return checked
 
 
@@ -256,16 +278,48 @@ def report(root, data):
     paths.write_bytes(root / "SUMMARY.md", "\n".join(lines).encode("utf-8"))
 
 
+def reward_report(root, data):
+    lines = [
+        "# Matched single-attack goal-loss and depth pilot", "",
+        "Exploratory validation on S2 and S3, five paired seeds per fold. Evaluation uses the original reward.",
+        "All conditions use the same restricted actor inputs and the same E1-first checkpoint selection.", "",
+        "| Fold | Learner | Training reward | E1 | P1 | Depth | Exposure | Cost |",
+        "| --- | --- | --- | ---: | ---: | ---: | ---: | ---: |",
+    ]
+    scores = {(r["fold"], r["seed"], r["learner"], r["objective"]): r["final"] for r in data}
+    for group in (*FOLDS, "Overall"):
+        folds = tuple(FOLDS) if group == "Overall" else (group,)
+        for learner in LEARNERS:
+            for objective in OBJECTIVES:
+                rows = [scores[fold, seed, learner, objective] for fold in folds for seed in SEEDS]
+                e1, p1, depth, exposure, cost = (np.mean([r[key] for r in rows]) for key in METRICS)
+                lines.append(f"| {group} | {learner} | {objective} | {e1:.3f} | {p1:.2%} | "
+                             f"{depth:.3f} | {exposure:.2%} | {cost:.3f} |")
+    lines += ["", "## Paired changes", "",
+              "| Fold | Seed | Learner | Contrast | ΔE1 | ΔP1 (pp) | ΔDepth | ΔCost |",
+              "| --- | ---: | --- | --- | ---: | ---: | ---: | ---: |"]
+    for fold, seed, learner in plan():
+        for first, second in (("goal_loss", "control"), ("goal_loss_depth", "goal_loss")):
+            a, b = (scores[fold, seed, learner, key] for key in (first, second))
+            e1, p1, depth, cost = (a[key] - b[key] for key in ("E1", "P1", "depth", "cost"))
+            lines.append(f"| {fold} | {seed} | {learner} | {first} minus {second} | "
+                         f"{e1:+.3f} | {p1 * 100:+.2f} | {depth:+.3f} | {cost:+.3f} |")
+    lines += ["", "The second contrast measures the added depth incentive conditional on goal-loss shaping.",
+              "Repeated draws use the same underlying validation traces. These are descriptive results.", ""]
+    paths.write_bytes(root / "SUMMARY.md", "\n".join(lines).encode("utf-8"))
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("stage", choices=("selftest", "preflight", "smoke", "run", "verify"))
     parser.add_argument("--device", choices=("cpu", "cuda"), default="cpu")
     parser.add_argument("--workers", type=int, default=4)
-    parser.add_argument("--results", type=Path, default=RESULTS)
+    parser.add_argument("--results", type=Path)
+    parser.add_argument("--reward-pilot", action="store_true")
     args = parser.parse_args(argv)
     if args.workers < 1:
         parser.error("--workers must be positive")
-    root = args.results.resolve()
+    root = (args.results or (REWARD_RESULTS if args.reward_pilot else RESULTS)).resolve()
     devices.configure("cpu" if args.stage == "selftest" else args.device, THREADS)
     if args.stage == "selftest":
         import test_strict
@@ -278,24 +332,27 @@ def main(argv=None):
                 load_encoder(fold, seed, args.device)
                 designs(fold, seed, cells.REPEATS)
                 print(f"{fold}/s{seed}: encoder loaded and verified", flush=True)
-        print("PREFLIGHT PASS: 10 frozen encoders, 20 matched training cells", flush=True)
+        print(f"PREFLIGHT PASS: 10 frozen encoders, {len(planned_cells(args.reward_pilot))} cells", flush=True)
     elif args.stage == "smoke":
         from test_strict import compare_resume, smoke_workers
         with tempfile.TemporaryDirectory(prefix="eemarl_strict_smoke_") as tmp:
-            compare_resume(Path(tmp), args.device)
-            smoke_workers(Path(tmp) / "parallel", args.device)
+            objective = "goal_loss_depth" if args.reward_pilot else None
+            compare_resume(Path(tmp), args.device, objective)
+            smoke_workers(Path(tmp) / "parallel", args.device, objective)
         print("SMOKE PASS: both learners, real encoders, exact resume and parallel workers", flush=True)
     else:
         with workers.single_writer(root / "run.lock"):
             if args.stage == "run":
-                results_lock(root, args.device, write=True)
-                jobs = [(*cell, args.device, root) for cell in plan()]
+                results_lock(root, args.device, write=True, reward_pilot=args.reward_pilot)
+                cohort = planned_cells(args.reward_pilot)
+                jobs = [(*cell, args.device, root) for cell in cohort]
                 outcome = workers.run_jobs(jobs, "run_strict:job", args.workers,
                                            lambda kind, msg: print(kind, msg, flush=True),
-                                           names=[f"{f}/s{s}/{a}" for f, s, a in plan()])
+                                           names=[f"{o or 'original'}/{f}/s{s}/{a}" for f, s, a, o in cohort])
                 if outcome.get("failed"):
                     raise RuntimeError(f"Incomplete pilot: {outcome}")
-            report(root, verify(root, args.device))
+            checked = verify(root, args.device, args.reward_pilot)
+            (reward_report if args.reward_pilot else report)(root, checked)
     return 0
 
 

@@ -17,8 +17,8 @@ from strict_observation import EncoderCache, LocalEpisodes, actor_logits, critic
 from strict_train import Interrupted, budget
 
 
-def compare_resume(root, device):
-    kwargs = dict(hp=pilot.TINY_HP, steps=64, repeats=2)
+def compare_resume(root, device, objective=None):
+    kwargs = dict(hp=pilot.TINY_HP, steps=64, repeats=2, objective=objective)
     for learner in pilot.LEARNERS:
         continuous = root / "continuous"
         resumed = root / "resumed"
@@ -31,10 +31,10 @@ def compare_resume(root, device):
         else:
             raise AssertionError("Training did not stop at the requested checkpoint")
         pilot.run_cell(*args, resumed, **kwargs)
-        before = pilot.cell_path(continuous, "S2", 0, learner)
-        after = pilot.cell_path(resumed, "S2", 0, learner)
+        before = pilot.cell_path(continuous, "S2", 0, learner, objective)
+        after = pilot.cell_path(resumed, "S2", 0, learner, objective)
         a, b = [paths.read_json(folder / "result.json") for folder in (before, after)]
-        for key in ("identity_sha256", "best_update", "final", "diagnostics", "parameter_change"):
+        for key in ("identity_sha256", "best_update", "final", "diagnostics", "parameter_change", "reward_accounting"):
             if a[key] != b[key]:
                 raise AssertionError(f"{learner}: resume changed {key}")
         if (before / "rows.json.gz").read_bytes() != (after / "rows.json.gz").read_bytes():
@@ -49,18 +49,19 @@ def compare_resume(root, device):
 
 
 def smoke_job(item):
-    fold, learner, device, root = item
+    fold, learner, device, root, objective = item
     pilot.devices.configure(device, pilot.THREADS)
     status, result = pilot.run_cell(fold, 0, learner, device, root,
-                                    steps=4096, repeats=2, hp=dict(pilot.HP, n_evals=1))
+                                    steps=4096, repeats=2, hp=dict(pilot.HP, n_evals=1), objective=objective)
     if result["env_steps_achieved"] != 4096:
         raise AssertionError("Smoke worker did not complete the production-size PPO update")
     return status, f"{fold}/{learner}: production-size PPO update verified"
 
 
-def smoke_workers(root, device):
+def smoke_workers(root, device, objective=None):
     outcome = pilot.workers.run_jobs(
-        [("S2", "MAPPO", device, root), ("S3", "IPPO", device, root)], "test_strict:smoke_job", 2,
+        [("S2", "MAPPO", device, root, objective), ("S3", "IPPO", device, root, objective)],
+        "test_strict:smoke_job", 2,
         lambda kind, message: print(kind, message, flush=True),
     )
     if outcome["done"] != 2 or outcome["failed"]:
@@ -78,9 +79,10 @@ class StrictTests(unittest.TestCase):
         cls.cfg, cls.rules, _, _, specs, _ = pilot.designs("S2", 0, 2)
         cls.spec = specs[0]
 
-    def vec(self, specs, centralised=False):
+    def vec(self, specs, centralised=False, strict_feedback=False):
         bank = EncoderCache(self.model, self.record["window"], "cpu")
-        return LocalEpisodes(bank, self.recent, self.cfg, self.rules, 64, specs, centralised=centralised)
+        return LocalEpisodes(bank, self.recent, self.cfg, self.rules, 64, specs, centralised=centralised,
+                             strict_feedback=strict_feedback)
 
     def test_matched_cohort_and_old_world(self):
         self.assertEqual(len(set(pilot.plan())), 20)
@@ -94,7 +96,8 @@ class StrictTests(unittest.TestCase):
             self.assertFalse(np.array_equal(select[0].u, final[0].u))
 
     def test_observations_identical_and_only_central_critic_changes(self):
-        a, b = self.vec([self.spec], True), self.vec([self.spec])
+        a = self.vec([self.spec], True, strict_feedback=True)
+        b = self.vec([self.spec], strict_feedback=True)
         actions = np.array([[0, 2, 1, 0]])
         for _ in range(min(5, self.spec.horizon)):
             for field in ("local", "hcur", "rcur"):
@@ -127,7 +130,7 @@ class StrictTests(unittest.TestCase):
         future = replace(original, commands=original.commands[:1] + ((2,),) + original.commands[2:-1],
                          positions=positions[:-1], goal_cmd=goal[:-1], u=original.u[:, :-1])
         zone_agent = 0
-        vec = self.vec([original, altered, future], True)
+        vec = self.vec([original, altered, future], True, strict_feedback=True)
         np.testing.assert_array_equal(vec.local[:, :, E.O_SIGHTED], 0)
         np.testing.assert_array_equal(vec.hcur, 0)
         vec.step(np.zeros((3, E.N_AGENTS), np.int64))
@@ -180,6 +183,45 @@ class StrictTests(unittest.TestCase):
         self.assertEqual(vec.envs[0].zone, partner)
         self.assertEqual(tuple(vec.windows[0][1]), (spec.commands[0],))
         self.assertTrue(all(not vec.windows[0][agent] for agent in (0, 2, 3)))
+
+    def test_reward_pilot_allowlist(self):
+        self.assertEqual(len(set(pilot.planned_cells(True))), 60)
+        bank = EncoderCache(self.model, self.record["window"], "cpu")
+        vec = LocalEpisodes(bank, self.recent, self.cfg, self.rules, 64, [self.spec], objective="control")
+        env = vec.envs[0]
+        env.t, env.zone, env.cur_cmd = 1, E.AGENT_ZONE[0], (1,)
+        vec.obs(0)
+        before = vec.local.copy()
+        env.compromised[:] = 1
+        env.load = 2
+        env.t += 1
+        env.pending = E.AGENT_ZONE[0]
+        vec.obs(0)
+        np.testing.assert_array_equal(vec.local, before)
+        self.assertEqual(before[0, 0, E.O_TECH + 1], 1)
+        np.testing.assert_array_equal(before[0, 1:, E.O_TECH + 1], 0)
+        self.assertIsNone(vec.glob)
+
+    def test_reward_terms_use_eligible_losses_and_distinct_new_techniques(self):
+        bank = EncoderCache(self.model, self.record["window"], "cpu")
+        for eligible, expected_penalty in ((True, 5), (False, 0)):
+            spec = replace(self.spec, p1=eligible)
+            vec = LocalEpisodes(bank, self.recent, self.cfg, self.rules, 64, [spec],
+                                objective="goal_loss_depth")
+            env = vec.envs[0]
+            transitions = iter([(False, {0, 1}), (False, {0, 1}), (True, {0, 1, 2})])
+
+            def step(_):
+                terminal, depth = next(transitions)
+                env.depth_set = depth
+                return 1.0, terminal, dict(objective=terminal, zone=-1, labels=())
+
+            with patch.object(env, "step", side_effect=step):
+                rewards = [vec.step(np.zeros((1, E.N_AGENTS), np.int64))[0][0] for _ in range(3)]
+            np.testing.assert_allclose(rewards, [1.4, 1.0, 1.2 - expected_penalty], atol=1e-7)
+            self.assertEqual(vec.accounting["eligible_losses"], int(eligible))
+            self.assertEqual(vec.accounting["new_techniques"], 3)
+            self.assertAlmostEqual(vec.accounting["depth_bonus"], 0.6)
 
     def test_full_lifecycle_and_corruption(self):
         with tempfile.TemporaryDirectory() as tmp:

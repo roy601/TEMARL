@@ -35,7 +35,7 @@ RESUME_VERSION = 1
 def train(arm, encoder, cfg, train_runs, val_specs, seed: int, env_steps: int, window: int, max_steps: int = 64,
           rules=PRIMARY, device: str = "cpu", hp: Optional[dict] = None, resume_path: Optional[Path] = None,
           stop_after_update: Optional[int] = None, verbose: bool = False,
-          identity: str = "") -> Dict:
+          identity: str = "", objective=None) -> Dict:
     """Train one cell. `encoder` is the frozen, verified encoder model (None for NoHistory)."""
     hp = dict(HP if hp is None else hp)
     budget(env_steps, hp)
@@ -90,7 +90,7 @@ def train(arm, encoder, cfg, train_runs, val_specs, seed: int, env_steps: int, w
         _set_rng_state(saved["rng"])
     else:
         vec = LocalEpisodes(bank, recent_fn, cfg, rules, max_steps, [pool.next() for _ in range(NE)],
-                            pool=pool, centralised=arm.centralised)
+                            pool=pool, centralised=arm.centralised, objective=objective)
 
     for upd in range(state["upd"] + 1, n_updates + 1):
         buf_l = np.zeros((T, NE, A, E.LOCAL_DIM), np.float32)
@@ -205,7 +205,8 @@ def train(arm, encoder, cfg, train_runs, val_specs, seed: int, env_steps: int, w
         state["diagnostics"].append(diag)
 
         if upd in eval_at:
-            rows = evaluate(actor, bank, recent_fn, val_specs, cfg, max_steps, rules, device)
+            rows = evaluate(actor, bank, recent_fn, val_specs, cfg, max_steps, rules, device,
+                            strict_feedback=objective is not None)
             s = summarise(rows)
             state["curve"].append({"update": upd, "env_steps": upd * T * NE,
                                    "train_E1": float(np.mean(state["recent"])) if state["recent"] else 0.0,
@@ -248,4 +249,5 @@ def train(arm, encoder, cfg, train_runs, val_specs, seed: int, env_steps: int, w
                 "critic_final_vs_init_l2": float((final_critic - init_critic).norm()),
                 "gate_selected_vs_init_l2": (float((gate_now - init_gate).norm())
                                              if gate_now is not None else None)},
-            "seconds": state["elapsed"] + time.time() - t0, "hp": hp, "identity_sha256": identity}
+            "seconds": state["elapsed"] + time.time() - t0, "hp": hp, "identity_sha256": identity,
+            "reward_accounting": vec.accounting}
