@@ -4,7 +4,7 @@ No RL, gradient update, reward change or checkpoint selection occurs. The select
 
 ## Measurements
 
-For every reached agent decision, retain T, agent ID, normal action, same-state zero-payload action, base actor action, receiver residual-logit norm, payload-only logit contribution norm, message norm and both action margins. The base actor plus receiver normal residual is exactly the communication actor's forward expression. Zeroing the payload retains receiver biases; residual magnitude alone must not be mistaken for use of peer information.
+For every reached agent decision, retain T, agent ID, normal action, same-state zero-payload action, base actor action, receiver residual-logit norm, payload-only logit contribution norm, message norm and both action margins. Normal and zero-payload actions use the canonical actor Module.__call__, exactly as the parent evaluator. Base/residual decomposition is diagnostic only and never drives the replay. A forward-hook regression checks that instrumentation cannot bypass the canonical call. Replay mismatches report the first differing field and values; no numeric tolerance or row mismatch is accepted. Zeroing the payload retains receiver biases; residual magnitude alone must not be mistaken for use of peer information.
 
 PPO is never invoked. Hidden exposure, current technique, target and goal flags are used only AFTER decisions to annotate the saved trajectory. They never enter actor inputs. The instrumented diagnostic adapter uses the same delayed message cache and stale-message handling as the parent experiment.
 
@@ -25,3 +25,9 @@ The PC2 launcher runs selftests -> CUDA/parent preflight -> all frozen-policy re
 ## Checked cases
 
 Tests cover a complete two-control real replay/analysis/report lifecycle, byte-identical original weights before/after, corrupt compressed diagnostics, missing agent decisions, empty report rejection, zero receiver projection with nonzero bias, two same-zone goal commands counted as one actor decision, and wrong-stack rejection before replay. The PowerShell launcher is parsed separately. Old simulator, training, message implementation and model results are unchanged. No sealed test is opened. Findings remain exploratory on the reused S3 validation chains; they do not establish MAPPO superiority or a unique cause of protection loss.
+
+## Recent-error replay regression
+
+The diagnosis computed RecentError.from_actor but originally omitted recent_fn when constructing MessageDiagnostic. This replaced the parent recent-error reliability inputs with default ones and could change action choices, episode cost and trajectory. The direct-actor-call change alone did not fix this. The adapter now receives the exact same recent_fn as the parent evaluator. Two new regression tests were observed failing before this one-argument fix: one checks delivery of RecentError; the other enables reliability and compares ALL pre-action input fingerprints, episode rows and command/tick traces to the parent diagnostic evaluator. They do not rely on a particular weak smoke encoder making the difference visible in argmax actions. No tolerance, saved rows, trained weights or parent implementation was changed.
+
+Validation of this fix: both regression tests failed on the old missing-argument path before the fix. Afterward the full 10-test suite passed on Windows Python 3.13 with Torch 2.10.0+cpu and in an isolated Torch 2.6.0+cpu environment. The latter ran the full replay lifecycle and exact actor-input/row/trace comparison. The production CUDA stack still runs its own preflight and exact parent replay on PC2.
