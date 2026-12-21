@@ -64,3 +64,21 @@ None of MAPPO's lost episodes on these seeds ended with its target-zone response
 Use `--additional-fold` on each stage of `run_strict.py` to train 10 fresh cells (five paired seeds and two learners). Both learners use the fixed `goal_loss_depth` reward from S2/S3, with a one-time −5 penalty per eligible goal loss and +0.20 per newly engaged distinct technique. The five S6 encoders come from the existing goal-loss transfer artifacts and remain frozen. The simulator, restricted actor observations, budget, original evaluation reward and E1-first selection follow the reward pilot.
 
 Results go to `s6_results/`. The summary reports E1, P1, depth, exposure, cost and five paired MAPPO-minus-IPPO differences. This is a comparison under one fixed reward. The S6 training split differs, but its three validation traces already appear across S2 and S3, so this is not independent validation on unseen attacks. For original S2/S3 reward-pilot verification, use its archived revision `6791d51c2`.
+
+### S6 replay before the reward ablation
+
+Greedy CPU replay of all ten saved combined-reward actors reproduced all 600 archived episode rows exactly. Actors and episode rows matched their recorded file hashes. The table pools five paired seeds and 20 draws per trace.
+
+| Validation trace | MAPPO protected | Strict IPPO protected |
+| --- | ---: | ---: |
+| `1_autostart_localaccount` | 28/100 | 46/100 |
+| `2_cron` | 1/100 | 1/100 |
+| `3_ssh_apt` | 0/100 | 0/100 |
+
+On the first trace, the protection gaps for MAPPO minus IPPO were −10, +11, −8, −11 and 0 episodes by seed. The higher-protection learner in each of the four differing seeds executed a persona response at the terminal target decision in its lost episodes on that trace. In seed 4 both learners used that response there and protected 13 episodes each. Across all three traces, none of the 524 terminal goal losses had a denied response for the target agent on that final tick. This describes responses reached under each learned policy. It does not identify the effect of replacing a response or rule out an earlier budget constraint.
+
+### S6 goal-loss-only pilot
+
+Run `run_s6_goal_loss.py` on PC2 with the stages `selftest`, `preflight`, `smoke`, then `run`. Pass `--device cuda` to each stage and `--workers 4` to `run`. Ten fresh cells use the −5 eligible goal-loss penalty without the incremental +0.20 depth bonus. The original simulator reward, including its existing novelty component, remains the base reward. Fixed encoders, local information, centralized critic inputs, training budget, seeds, validation draws and E1-first checkpoint selection match the archived combined condition.
+
+The driver checks the ten archived combined-reward cells, their weights and the original PC2 stack before starting. It stores the ten new cells and a paired reward-effect report under `s6_goal_loss_results/`. The combined cells remain under `s6_results/`. Re-run on the same stack to resume incomplete cells or check the finished pilot with `verify --device cuda`.
