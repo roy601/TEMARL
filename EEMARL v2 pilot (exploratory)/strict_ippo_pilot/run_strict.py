@@ -32,7 +32,9 @@ from strict_train import HP, budget, train
 
 RESULTS = HERE / "results"
 REWARD_RESULTS = HERE / "reward_results"
+S6_RESULTS = HERE / "s6_results"
 FOLDS = {"S2": "goal_loss_transfer", "S3": "exploration_pilot"}
+ENCODER_HOMES = dict(FOLDS, S6="goal_loss_transfer")
 LEARNERS = {"MAPPO": "allpos_MAPPO", "IPPO": "allpos_IPPO"}
 SEEDS = range(5)
 STEPS = 1_024_000
@@ -55,7 +57,7 @@ def val_fold(fold_id):
 
 
 def encoder_record(fold_id, seed):
-    home = paths.RESULTS / FOLDS[fold_id]
+    home = paths.RESULTS / ENCODER_HOMES[fold_id]
     records = home / "encoders"
     record = paths.read_json(registry.record_path("allpos", fold_id, seed, records))
     checkpoint = home / "encoders_trained" / "variants" / "allpos" / fold_id / f"s{seed}" / "encoder.pt"
@@ -216,9 +218,11 @@ def job(item):
                     f"P1 {score['P1']} depth {score['depth']:.3f}")
 
 
-def results_lock(root, device, write=False, reward_pilot=False):
+def results_lock(root, device, write=False, reward_pilot=False, additional_fold=False):
     file = root / "RUN.json"
     current = {"stack": stack_of(device), "code": code_identity(), "reward_pilot": reward_pilot}
+    if additional_fold:
+        current["additional_fold"] = "S6"
     if file.exists():
         if paths.read_json(file) != current:
             raise RuntimeError(f"{root}: code or device stack differs. Use a fresh results directory.")
@@ -229,14 +233,16 @@ def results_lock(root, device, write=False, reward_pilot=False):
     return current["stack"]
 
 
-def planned_cells(reward_pilot):
+def planned_cells(reward_pilot, additional_fold=False):
+    if additional_fold:
+        return [("S6", seed, learner, "goal_loss_depth") for seed in SEEDS for learner in LEARNERS]
     return [(*cell, objective) for objective in (OBJECTIVES if reward_pilot else (None,)) for cell in plan()]
 
 
-def verify(root, device, reward_pilot=False):
-    stack = results_lock(root, device, reward_pilot=reward_pilot)
+def verify(root, device, reward_pilot=False, additional_fold=False):
+    stack = results_lock(root, device, reward_pilot=reward_pilot, additional_fold=additional_fold)
     checked = []
-    cohort = planned_cells(reward_pilot)
+    cohort = planned_cells(reward_pilot, additional_fold)
     for fold, seed, learner, objective in cohort:
         design = designs(fold, seed, cells.REPEATS)
         _, record = encoder_record(fold, seed)
@@ -247,18 +253,22 @@ def verify(root, device, reward_pilot=False):
     return checked
 
 
-def report(root, data):
+def report(root, data, additional_fold=False):
+    folds = ("S6",) if additional_fold else tuple(FOLDS)
+    protocol = ("S6 validation. Five paired seeds with a -5 goal-loss penalty and +0.20 per new "
+                "engaged technique during training. Evaluation uses the original reward."
+                if additional_fold else "Exploratory validation. Four agents, K=2, two folds, five paired seeds per fold.")
     lines = [
         "# MAPPO vs strict IPPO on the original single-attack simulator",
         "",
-        "Exploratory validation. Four agents, K=2, two folds, five paired seeds per fold.",
+        protocol,
         "Within a fold both learners use the same local actors, encoder, reward, budget and evaluation draws.",
         "Only the critic's access to global state differs. P1 and exposure are percentages.",
         "",
         "| Fold | Learner | E1 | P1 | Depth | Exposure | Cost |",
         "|---|---|---:|---:|---:|---:|---:|",
     ]
-    for fold in (*FOLDS, "Overall"):
+    for fold in (folds if additional_fold else (*folds, "Overall")):
         for learner in LEARNERS:
             matched = [r["final"] for r in data if (r["fold"] == fold or fold == "Overall") and r["learner"] == learner]
             e1, p1, depth, exposed, cost = (np.mean([r[k] for r in matched]) for k in METRICS)
@@ -267,7 +277,7 @@ def report(root, data):
               "| Fold | Seed | E1 | P1 (pp) | Depth | Exposure (pp) | Cost |",
               "|---|---:|---:|---:|---:|---:|---:|"]
     scores = {(r["fold"], r["seed"], r["learner"]): r["final"] for r in data}
-    for fold in FOLDS:
+    for fold in folds:
         for seed in SEEDS:
             a, b = (scores[fold, seed, arm] for arm in LEARNERS)
             e1, p1, depth, exposed, cost = (a[key] - b[key] for key in METRICS)
@@ -275,6 +285,9 @@ def report(root, data):
                          f"{exposed*100:+.2f} | {cost:+.3f} |")
     lines += ["", "Selection and reporting use different random draws of the same validation traces. "
               "The folds and repeats are not independent attack samples.", ""]
+    if additional_fold:
+        lines += ["S6 uses a different training split. All its validation traces also occur in S2 or S3.",
+                  "This fixed-reward comparison does not estimate the depth bonus effect on S6.", ""]
     paths.write_bytes(root / "SUMMARY.md", "\n".join(lines).encode("utf-8"))
 
 
@@ -315,11 +328,16 @@ def main(argv=None):
     parser.add_argument("--device", choices=("cpu", "cuda"), default="cpu")
     parser.add_argument("--workers", type=int, default=4)
     parser.add_argument("--results", type=Path)
-    parser.add_argument("--reward-pilot", action="store_true")
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--reward-pilot", action="store_true")
+    modes.add_argument("--additional-fold", action="store_true", help="S6 only, fixed goal-loss and depth reward")
     args = parser.parse_args(argv)
     if args.workers < 1:
         parser.error("--workers must be positive")
-    root = (args.results or (REWARD_RESULTS if args.reward_pilot else RESULTS)).resolve()
+    default_root = S6_RESULTS if args.additional_fold else (REWARD_RESULTS if args.reward_pilot else RESULTS)
+    root = (args.results or default_root).resolve()
+    cohort = planned_cells(args.reward_pilot, args.additional_fold)
+    folds = tuple(dict.fromkeys(fold for fold, _, _, _ in cohort))
     devices.configure("cpu" if args.stage == "selftest" else args.device, THREADS)
     if args.stage == "selftest":
         import test_strict
@@ -327,32 +345,36 @@ def main(argv=None):
         return 0 if unittest.TextTestRunner(verbosity=2).run(suite).wasSuccessful() else 1
     if args.stage == "preflight":
         print(devices.preflight(args.device), flush=True)
-        for fold in FOLDS:
+        for fold in folds:
             for seed in SEEDS:
                 load_encoder(fold, seed, args.device)
                 designs(fold, seed, cells.REPEATS)
                 print(f"{fold}/s{seed}: encoder loaded and verified", flush=True)
-        print(f"PREFLIGHT PASS: 10 frozen encoders, {len(planned_cells(args.reward_pilot))} cells", flush=True)
+        print(f"PREFLIGHT PASS: {len(folds) * len(SEEDS)} frozen encoders, {len(cohort)} cells", flush=True)
     elif args.stage == "smoke":
         from test_strict import compare_resume, smoke_workers
         with tempfile.TemporaryDirectory(prefix="eemarl_strict_smoke_") as tmp:
-            objective = "goal_loss_depth" if args.reward_pilot else None
-            compare_resume(Path(tmp), args.device, objective)
-            smoke_workers(Path(tmp) / "parallel", args.device, objective)
+            objective = "goal_loss_depth" if args.reward_pilot or args.additional_fold else None
+            smoke_folds = ("S6", "S6") if args.additional_fold else ("S2", "S3")
+            compare_resume(Path(tmp), args.device, objective, fold=smoke_folds[0])
+            smoke_workers(Path(tmp) / "parallel", args.device, objective, folds=smoke_folds)
         print("SMOKE PASS: both learners, real encoders, exact resume and parallel workers", flush=True)
     else:
         with workers.single_writer(root / "run.lock"):
             if args.stage == "run":
-                results_lock(root, args.device, write=True, reward_pilot=args.reward_pilot)
-                cohort = planned_cells(args.reward_pilot)
+                results_lock(root, args.device, write=True, reward_pilot=args.reward_pilot,
+                             additional_fold=args.additional_fold)
                 jobs = [(*cell, args.device, root) for cell in cohort]
                 outcome = workers.run_jobs(jobs, "run_strict:job", args.workers,
                                            lambda kind, msg: print(kind, msg, flush=True),
                                            names=[f"{o or 'original'}/{f}/s{s}/{a}" for f, s, a, o in cohort])
                 if outcome.get("failed"):
                     raise RuntimeError(f"Incomplete pilot: {outcome}")
-            checked = verify(root, args.device, args.reward_pilot)
-            (reward_report if args.reward_pilot else report)(root, checked)
+            checked = verify(root, args.device, args.reward_pilot, args.additional_fold)
+            if args.reward_pilot:
+                reward_report(root, checked)
+            else:
+                report(root, checked, args.additional_fold)
     return 0
 
 

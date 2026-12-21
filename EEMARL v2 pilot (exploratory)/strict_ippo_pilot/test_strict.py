@@ -17,12 +17,12 @@ from strict_observation import EncoderCache, LocalEpisodes, actor_logits, critic
 from strict_train import Interrupted, budget
 
 
-def compare_resume(root, device, objective=None):
+def compare_resume(root, device, objective=None, *, fold="S2"):
     kwargs = dict(hp=pilot.TINY_HP, steps=64, repeats=2, objective=objective)
     for learner in pilot.LEARNERS:
         continuous = root / "continuous"
         resumed = root / "resumed"
-        args = ("S2", 0, learner, device)
+        args = (fold, 0, learner, device)
         pilot.run_cell(*args, continuous, **kwargs)
         try:
             pilot.run_cell(*args, resumed, stop_after_update=1, **kwargs)
@@ -31,8 +31,8 @@ def compare_resume(root, device, objective=None):
         else:
             raise AssertionError("Training did not stop at the requested checkpoint")
         pilot.run_cell(*args, resumed, **kwargs)
-        before = pilot.cell_path(continuous, "S2", 0, learner, objective)
-        after = pilot.cell_path(resumed, "S2", 0, learner, objective)
+        before = pilot.cell_path(continuous, fold, 0, learner, objective)
+        after = pilot.cell_path(resumed, fold, 0, learner, objective)
         a, b = [paths.read_json(folder / "result.json") for folder in (before, after)]
         for key in ("identity_sha256", "best_update", "final", "diagnostics", "parameter_change", "reward_accounting"):
             if a[key] != b[key]:
@@ -58,9 +58,9 @@ def smoke_job(item):
     return status, f"{fold}/{learner}: production-size PPO update verified"
 
 
-def smoke_workers(root, device, objective=None):
+def smoke_workers(root, device, objective=None, *, folds=("S2", "S3")):
     outcome = pilot.workers.run_jobs(
-        [("S2", "MAPPO", device, root, objective), ("S3", "IPPO", device, root, objective)],
+        [(fold, learner, device, root, objective) for fold, learner in zip(folds, pilot.LEARNERS, strict=True)],
         "test_strict:smoke_job", 2,
         lambda kind, message: print(kind, message, flush=True),
     )
@@ -69,6 +69,16 @@ def smoke_workers(root, device, objective=None):
 
 
 class StrictTests(unittest.TestCase):
+    def test_s6_fixed_reward_cohort(self):
+        self.assertEqual(pilot.OBJECTIVES["goal_loss_depth"], (5.0, 0.2))
+        self.assertEqual(pilot.planned_cells(False, True),
+                         [("S6", seed, learner, "goal_loss_depth")
+                          for seed in range(5) for learner in ("MAPPO", "IPPO")])
+        self.assertEqual(len(pilot.planned_cells(True)), 60)
+        _, _, training, _, final, _ = pilot.designs("S6", 0, 2)
+        self.assertTrue({r["id"] for r in training}.isdisjoint({spec.run_id for spec in final}))
+        self.assertTrue(any(spec.p1 for spec in final))
+
     @classmethod
     def setUpClass(cls):
         pilot.devices.configure("cpu", pilot.THREADS)

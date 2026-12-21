@@ -58,3 +58,9 @@ Greedy CPU replay of the four saved policies matched all 240 stored evaluation r
 | 3 | `1_autostart_localaccount` | 2/20 | 13/20 |
 
 None of MAPPO's lost episodes on these seeds ended with its target-zone response denied by the budget. On the trace above, 11 of the 37 MAPPO losses followed earlier exposure. Another 23 ended with an executed environment response while the simulator had yet to mark the honeypot exposed. IPPO's 16 losses on that trace all ended with a persona response, and 10 followed earlier exposure. These are observations from the policies' own trajectories. They do not isolate the causal effect of swapping responses.
+
+## S6 additional-fold comparison
+
+Use `--additional-fold` on each stage of `run_strict.py` to train 10 fresh cells (five paired seeds and two learners). Both learners use the fixed `goal_loss_depth` reward from S2/S3, with a one-time −5 penalty per eligible goal loss and +0.20 per newly engaged distinct technique. The five S6 encoders come from the existing goal-loss transfer artifacts and remain frozen. The simulator, restricted actor observations, budget, original evaluation reward and E1-first selection follow the reward pilot.
+
+Results go to `s6_results/`. The summary reports E1, P1, depth, exposure, cost and five paired MAPPO-minus-IPPO differences. This is a comparison under one fixed reward. The S6 training split differs, but its three validation traces already appear across S2 and S3, so this is not independent validation on unseen attacks. For original S2/S3 reward-pilot verification, use its archived revision `6791d51c2`.
