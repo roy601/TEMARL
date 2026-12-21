@@ -155,6 +155,14 @@ powershell -ExecutionPolicy Bypass -File ".\EEMARL v2 pilot (exploratory)\multif
 which arm is better, and its cells count in the main run if nothing changes. Then `-Stage main` (all 400 cells) and, after the
 owner's decision, `-Stage open`. Paste the same line again after any stop.
 
+**Speed change (2026-12-22, after the small stage, before the main stage).** The simulator needs many network calls on tiny
+batches. With 12 workers sharing the GPU these calls took about 96% of a cell's time (7 to 12 s per update; one CPU core
+needs 0.5 to 1.2 s). The bundles are now played by a copy of the actor on the CPU (`ROLLOUT_DEVICE` in `mf_train.py`), and
+the PPO updates stay on the GPU. Held-out evaluation also runs on the CPU. Method, budget, arms, folds, seeds and criteria
+are the same. On a CPU the old and the new code give bit-identical networks for all eight arms. On a GPU the random draws of
+the rollout now come from the CPU generator, so numbers differ from the first small stage like another random stream would.
+Its 40 cells are therefore trained again, for every arm; no arm had been compared, and the old ones stay in git (`dfd482124`).
+
 ## Limits
 
 - Exploratory. Every run was already used in earlier studies of this project, so "held out" means held out from this pilot's

@@ -179,16 +179,16 @@ def evaluate_cell(arm, fold, seed, device="cpu", root=RESULTS, design=None, hear
     d, hb = design_of(design), heartbeat or (lambda **kw: None)
     r = paths.read_json(cell_dir(arm, fold, seed, root) / "result.json")
     cfg, _ = cells.config()
-    model, rec = X.load(fold, seed, device, d["enc_home"])
-    actor = AnnounceActor(True, T.ARMS[arm].listens).to(device)
+    model, rec = X.load(fold, seed, T.ROLLOUT_DEVICE, d["enc_home"])
+    actor = AnnounceActor(True, T.ARMS[arm].listens).to(T.ROLLOUT_DEVICE)
     actor.configure_reliability(model)
-    actor.load_state_dict(torch.load(cell_dir(arm, fold, seed, root) / "actor.pt", map_location=device, weights_only=True))
-    bank = M.HistoryBank(model, cells.data.W, device)
+    actor.load_state_dict(torch.load(cell_dir(arm, fold, seed, root) / "actor.pt", map_location=T.ROLLOUT_DEVICE, weights_only=True))
+    bank = M.HistoryBank(model, cells.data.W, T.ROLLOUT_DEVICE)
     dest, final, hashes = cell_dir(arm, fold, seed, root, "heldout"), {}, {}
     for k, s in SETTINGS.items():
         hb(phase=f"heldout {k}", update=r["n_updates"])
         rows = EV.evaluate(actor, heldout_bundles(fold, seed, k, d), bank, cfg, S.SETTINGS[s["world"]],
-                           device, k, s["muted"])
+                           T.ROLLOUT_DEVICE, k, s["muted"])
         hashes[k] = write_gz(dest / f"rows_{k}.json.gz", pack(rows))
         final[k] = EV.summarise(rows)
     paths.write_json(dest / "eval.json", {

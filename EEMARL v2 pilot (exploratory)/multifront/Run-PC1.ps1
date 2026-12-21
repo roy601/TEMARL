@@ -27,8 +27,8 @@ if ($Stage -eq 'open') {
 $seeds = if ($Stage -eq 'small') { @('0') } else { @(0..9 | ForEach-Object { "$_" }) }
 if ($Stage -eq 'small') {
     Step @('selftest', '--workers', '6')
-    Step @('smoke', '--device', 'cuda')
 }
+Step @('smoke', '--device', 'cuda')
 Step (@('encoders', '--device', 'cuda', '--workers', '4', '--seeds') + $seeds)
 Step (@('preflight', '--device', 'cuda', '--seeds') + $seeds)
 Step (@('run', '--device', 'cuda', '--workers', "$Workers", '--seeds') + $seeds)

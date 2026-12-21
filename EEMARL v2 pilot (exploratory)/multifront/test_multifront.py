@@ -495,6 +495,24 @@ def test_resume_equals_uninterrupted():
     shutil.rmtree(tmp)
 
 
+def test_a_separate_playing_copy_changes_nothing():
+    """On a GPU a CPU copy of the actor plays the bundles. Forced here: same numbers as one shared actor."""
+    model, _ = smoke_encoder()
+    orig = T.rollout_copy
+    for name in ("MAPPO_CF", "MAPPO_CF_silent", "IPPO"):
+        kw = dict(cfg=CFG, fold_id="MF1", seed=1, budget=96 * 4, hp=TINY, select_bundles=4)
+        one, copies = T.train(T.ARMS[name], model, **kw), []
+        T.rollout_copy = lambda actor, device: copies.append(copy.deepcopy(actor)) or copies[-1]
+        try:
+            two = T.train(T.ARMS[name], model, **kw)
+        finally:
+            T.rollout_copy = orig
+        assert len(copies) == 1 and copies[0] is not two["actor"] and one["curve"] == two["curve"]
+        for net in ("actor", "critic"):
+            a, b = one[net].state_dict(), two[net].state_dict()
+            assert all(torch.equal(a[k], b[k]) for k in a), (name, net)
+
+
 def test_training_never_touches_held_out_runs():
     held = {r for ids in MF.parts(0)["eval"].values() for r in ids}
     real = MF.all_runs()

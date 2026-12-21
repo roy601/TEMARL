@@ -43,6 +43,7 @@ BUDGET = 696_320                                     # joint ticks: 170 PPO upda
 RAMP = 0.5
 ENTROPY_START = 0.05
 RESUME_VERSION = 1
+ROLLOUT_DEVICE = "cpu"                               # simulator-side network calls (tiny batches); updates use `device`
 ROLLOUT_SEED = 930_000                               # + cell seed: response sampling and minibatch order
 
 
@@ -179,6 +180,16 @@ def build(arm, encoder, seed, device, hp):
     return actor, critic, opt(actor), opt(critic), M.ValueNorm()
 
 
+def rollout_copy(actor, device):
+    """The actor that plays: `actor` itself if it already lives on the rollout device, else a copy to be synced."""
+    return actor if torch.device(device).type == ROLLOUT_DEVICE else copy.deepcopy(actor).to(ROLLOUT_DEVICE)
+
+
+def sync(player, actor):
+    if player is not actor:
+        player.load_state_dict(actor.state_dict())
+
+
 def train(arm, encoder, cfg, fold_id, seed, budget=BUDGET, device="cpu", hp=None, resume_path=None,
           stop_after_update=None, encoder_sha256=None, select_bundles=B.SELECT_BUNDLES, heartbeat=None,
           snapshot=None):
@@ -195,9 +206,11 @@ def train(arm, encoder, cfg, fold_id, seed, budget=BUDGET, device="cpu", hp=None
     identity = run_identity(arm, fold_id, seed, common, hp, cfg, select_bundles, encoder_sha256)
     t0 = time.time()
     actor, critic, opt_a, opt_c, vnorm = build(arm, encoder, seed, device, hp)
-    bank = M.HistoryBank(encoder, cells.data.W, device, h_zero=False)
+    player = rollout_copy(actor, device)
+    encoder = copy.deepcopy(encoder).to(ROLLOUT_DEVICE)
+    bank = M.HistoryBank(encoder, cells.data.W, ROLLOUT_DEVICE, h_zero=False)
     chosen = B.fixed_bundles("select", fold_id, seed, select_bundles, cfg)
-    check = lambda: summarise(evaluate(actor, chosen, bank, cfg, device=device))
+    check = lambda: summarise(evaluate(player, chosen, bank, cfg, device=ROLLOUT_DEVICE))
     point = lambda s: {f"val_{k}": value(s, k) for k in s}
     evals = set(eval_updates(n_upd, hp["n_evals"]))
     init = _flat(actor)
@@ -210,6 +223,7 @@ def train(arm, encoder, cfg, fold_id, seed, budget=BUDGET, device="cpu", hp=None
             raise RuntimeError(f"{resume_path}: resume state belongs to another cell or configuration")
         for m, k in ((actor, "actor"), (critic, "critic"), (opt_a, "opt_a"), (opt_c, "opt_c")):
             m.load_state_dict(saved[k])
+        sync(player, actor)
         vnorm, vec, state = saved["vnorm"], saved["vec"], saved["state"]
         vec.source.bank = bank
         trainer._set_rng_state(saved["rng"])
@@ -219,7 +233,7 @@ def train(arm, encoder, cfg, fold_id, seed, budget=BUDGET, device="cpu", hp=None
         state["untrained"] = check()
         state["curve"].append({"update": 0, "ticks": 0, "selectable": False, **point(state["untrained"])})
         source = B.TrainBundles(fold_id, seed, cfg, bank, trainer.BORROWED_SHARE)
-        vec = VecFronts(NE, cfg, source, RecentError.from_actor(actor))
+        vec = VecFronts(NE, cfg, source, RecentError.from_actor(player))
         torch.manual_seed(ROLLOUT_SEED + seed)       # the critic's size must not change the rollout draws
     while state["upd"] < n_upd:
         upd = state["upd"] + 1
@@ -230,11 +244,12 @@ def train(arm, encoder, cfg, fold_id, seed, budget=BUDGET, device="cpu", hp=None
             snapshot(upd, actor, critic, vnorm)
         t1 = time.time()
         critic.eval()
-        b, cf, finished, gate = collect(actor, vec, T, arm.centralised, arm.credit == "cf", device)
+        b, cf, finished, gate = collect(player, vec, T, arm.centralised, arm.credit == "cf", ROLLOUT_DEVICE)
         t2 = time.time()
         adv, ret, old, info = advantages(arm.credit, b, cf, critic, vnorm, hp, device)
         ev = float(1.0 - np.var(ret - old) / max(np.var(ret), 1e-12))
         d = ppo_update(actor, critic, opt_a, opt_c, vnorm, b, adv, ret, old, hp, ent, device)
+        sync(player, actor)
         t3 = time.time()
         state["upd"] = upd
         state["ticks"] += T * NE
