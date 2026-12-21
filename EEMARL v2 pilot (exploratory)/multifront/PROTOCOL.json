@@ -1,0 +1,71 @@
+{
+ "pilot": "EEMARL v2 multi-front coordination pilot 0.1 (2026-12-21)",
+ "world": {
+  "attacks_at_once": 3,
+  "target_zones": [
+   "DMZ",
+   "LAN",
+   "User"
+  ],
+  "supporter": "Admin honeypot: never a native target",
+  "K": 2,
+  "dead_end_exposure": 0.4,
+  "partner_capacity": 1,
+  "origin": "K and the dead-end risk are EEMARL v.1's own values, chosen before this pilot"
+ },
+ "folds": {
+  "count": 5,
+  "rule": "inside each target zone, run i (sorted by name) belongs to part i mod 5; fold k evaluates part k, selects on part k+1, trains on the other three",
+  "encoder_only_runs": [
+   "4",
+   "5"
+  ]
+ },
+ "starts": {
+  "max_offset": 20,
+  "keep": 0.9,
+  "uses": "recorded zone visits only"
+ },
+ "arms": {
+  "IPPO": "local critic, GAE",
+  "MAPPO": "central critic, GAE",
+  "MAPPO_CF": "central critic, counterfactual credit (main proposal)",
+  "IPPO_CF": "local critic, counterfactual credit",
+  "MAPPO_CF_silent": "MAPPO_CF without announcements",
+  "IPPO_TD": "local critic, one-step advantage (control)",
+  "MAPPO_TD": "central critic, one-step advantage (control)",
+  "IPPO_long": "IPPO with three times the ticks and PPO updates (control)"
+ },
+ "seeds": 10,
+ "cells": 400,
+ "ticks_per_cell": {
+  "every arm except IPPO_long": 696320,
+  "IPPO_long": 2088960
+ },
+ "ppo_updates": {
+  "every arm except IPPO_long": 170,
+  "IPPO_long": 510
+ },
+ "simulator_use": "the counterfactual arms replay 1.5 to 1.7 extra simulator ticks per real tick; IPPO_long gets more simulator ticks than they do",
+ "encoder": "allpos",
+ "schedule": {
+  "cost_ramp": 0.5,
+  "entropy_start": 0.05,
+  "entropy_end": 0.01,
+  "goal_loss_penalty": 5
+ },
+ "selection": {
+  "split": "select",
+  "bundles": 120,
+  "checks": 10,
+  "rule": "per-stream E1, then P1, earliest wins ties"
+ },
+ "heldout": {
+  "split": "eval",
+  "bundles": {
+   "primary": 480,
+   "each other setting": 240
+  },
+  "opened": "once, for all cells together, only after the study owner's decision"
+ }
+}

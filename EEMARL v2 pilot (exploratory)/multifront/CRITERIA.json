@@ -1,0 +1,99 @@
+{
+ "status": "CONFIRMED by the study owner (2026-12-21, both endpoints E1 and P1), before the first production cell. The first run locks a copy and the summary decides with that copy.",
+ "question": "Three recorded attacks press the DMZ, LAN and User honeypots at the same time. Is MAPPO with counterfactual credit better than IPPO when both get the same announcements, encoder, actor inputs and training?",
+ "primary": {
+  "contrast": [
+   "MAPPO_CF",
+   "IPPO"
+  ],
+  "setting": "primary",
+  "min_folds_positive": 4,
+  "endpoints": [
+   {
+    "metric": "E1",
+    "claim": "engagement (E1)",
+    "min_difference": 0.5,
+    "guard": {
+     "metric": "P1",
+     "max_loss": 0.02,
+     "relative": false
+    }
+   },
+   {
+    "metric": "P1",
+    "claim": "protection (P1)",
+    "min_difference": 0.03,
+    "guard": {
+     "metric": "E1",
+     "max_loss": 0.05,
+     "relative": true
+    }
+   }
+  ],
+  "rule": "Each endpoint is decided on its own. It PASSES only if all four hold: the mean difference (average of five fold means) is at least the minimum; its two-sided p, Holm-adjusted over the listed endpoints, is below 0.05 and the mean is positive; at least 4 of 5 fold means are positive; the other metric is not worse than its guard allows (P1 at most 0.02 lower, E1 at most 5% lower).",
+  "why_two_endpoints": "EEMARL v.1's sealed MAPPO-IPPO test used E1 and P1 with Holm. The first draft of this file had P1 only. It was changed after the development check (README), before any production cell: on the two development folds no policy can exceed a mean P1 of about 0.62, and in 9 of 12 attacks both arms already reach about the P1 of a hand rule that sees the current command, so P1 alone leaves little to decide."
+ },
+ "seen_in_development": {
+  "folds": [
+   "MF2",
+   "MF5"
+  ],
+  "why": "The development check compared the two arms on the select runs of MF1 and MF4, which are the evaluation runs of MF2 and MF5. The summary also reports the mean over the other three folds; it is not part of the rule."
+ },
+ "attribution": [
+  {
+   "about": "central critic",
+   "contrast": [
+    "MAPPO_CF",
+    "IPPO_CF"
+   ]
+  },
+  {
+   "about": "counterfactual credit",
+   "contrast": [
+    "MAPPO_CF",
+    "MAPPO"
+   ]
+  },
+  {
+   "about": "counterfactual, not only one-step",
+   "contrast": [
+    "MAPPO_CF",
+    "MAPPO_TD"
+   ]
+  },
+  {
+   "about": "also better than one-step IPPO",
+   "contrast": [
+    "MAPPO_CF",
+    "IPPO_TD"
+   ]
+  },
+  {
+   "about": "not only faster than IPPO",
+   "contrast": [
+    "MAPPO_CF",
+    "IPPO_long"
+   ]
+  },
+  {
+   "about": "announcements",
+   "contrast": [
+    "MAPPO_CF",
+    "MAPPO_CF_silent"
+   ]
+  }
+ ],
+ "attribution_rule": "Decided only for an endpoint that passed, on the same metric and setting. Each of the six contrasts PASSES if its Holm-adjusted two-sided p (six tests) is below 0.05, its mean is positive and at least 4 of 5 fold means are positive.",
+ "conclusions": {
+  "nothing_passes": "MAPPO with counterfactual credit is not shown to be better than IPPO here. The MAPPO-over-IPPO claim is dropped and this line of work stops: this was the last attempt.",
+  "passes_with_critic": "MAPPO with counterfactual credit gives better {claim} than IPPO in this three-attack world, and the central critic is needed for it. The method must be named 'MAPPO with counterfactual credit', never plain MAPPO.",
+  "passes_critic_not_shown": "The counterfactual credit rule gives better {claim} than IPPO in this three-attack world, but the gain is not shown to need the central critic. It is a result about the credit rule, not about MAPPO over IPPO.",
+  "beats_long_ippo": "It also gives better {claim} than IPPO trained three times as long.",
+  "long_ippo_not_beaten": "It is not shown to give better {claim} than IPPO trained three times as long, so this is a claim about equal training only.",
+  "endpoint_fails": "Better {claim} than IPPO is not shown."
+ },
+ "learning_check": "Engineering only: every cell's selected checkpoint has a higher select-split E1 than its untrained actor.",
+ "scope": "Exploratory. New runs of attack families that were seen in training; no unseen family. Every run was already used in earlier studies. The overlap of the attacks, the response effects and the dead-end risk are simulated. EEMARL v.1's sealed test result (MAPPO worse than IPPO, both Holm p = 0.0405) is always reported next to this pilot.",
+ "stop_rule": "No setting, credit rule, criterion or seed count may change after the first production cell. If neither endpoint passes, the MAPPO-over-IPPO question ends."
+}
