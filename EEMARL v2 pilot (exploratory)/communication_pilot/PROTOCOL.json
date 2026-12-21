@@ -1,0 +1,27 @@
+{
+  "folds": [
+    "S2",
+    "S3"
+  ],
+  "modes": [
+    "self",
+    "peer"
+  ],
+  "arms": [
+    "allpos_MAPPO",
+    "allpos_IPPO"
+  ],
+  "seeds": [
+    0,
+    1,
+    2,
+    3,
+    4
+  ],
+  "cells": 40,
+  "penalty": 5,
+  "message": "One-tick-delayed broadcast of permitted local observation (106 floats per sender). Receiver gets four fixed zone-indexed slots; own slot zero. Peer mode: previous local observation of each other sender; self control: own previous observation repeated in those SAME three slots. At reset all slots zero. Shared history/occupancy were already available. No current/future command, hidden goal/progress or hidden exposure is transmitted. This is a fixed raw-message protocol with a learned receiver branch, NOT a learned sender/protocol.",
+  "actor": "Original actor first, then Linear(424,32), Tanh, Linear(32,6) residual on logits. Output projection zero initially. Both modes same architecture/parameter count/RNG consumption. Critic excludes message extension in BOTH modes and keeps completed local/global MAPPO or local IPPO input.",
+  "settings": "Original natural S2/S3 workload (not geometry stress subset). Goal-loss 5, current cost/entropy schedule, E1-first checkpoint and 1,024,000 command budget unchanged. Reuse matching per-seed S2 goal_loss_transfer and S3 exploration_pilot encoders. Four original evaluation settings, plus primary zero-message intervention for dependence only.",
+  "reporting": "All five within-fold peer-minus-self differences for E1/P1/cost/exposure/joint. Message zero intervention is policy dependence, not proof of timing or MAPPO superiority. No automatic PASS or significance. Small reused validation set, synthetic simultaneous scheduling. No sealed test opening."
+}
