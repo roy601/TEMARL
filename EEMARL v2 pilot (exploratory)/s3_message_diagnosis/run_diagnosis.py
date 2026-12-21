@@ -33,6 +33,20 @@ def parent_info(m,a,s,parent,d=None,stack=None):
  return folder,r,{'actor':r['actor_pt_sha256'],'rows':r['hashes']['rows_'+G.SETTING], 'encoder':r['encoder_checkpoint_sha256'],
   'encoder_provenance':enc_provenance,'identity':r['identity_sha256'],'zero_rows':r['zero_message_hash'],'result':C.paths.sha_lf(folder/'result.json')}
 
+def first_difference(actual,expected,path='rows'):
+ if isinstance(actual,dict) and isinstance(expected,dict):
+  if set(actual)!=set(expected):return path+': keys differ'
+  for k in expected:
+   result=first_difference(actual[k],expected[k],path+'.'+str(k))
+   if result:return result
+ elif isinstance(actual,list) and isinstance(expected,list):
+  if len(actual)!=len(expected):return f'{path}: lengths {len(actual)} vs {len(expected)}'
+  for i,(a,b) in enumerate(zip(actual,expected)):
+   result=first_difference(a,b,f'{path}[{i}]')
+   if result:return result
+ elif actual!=expected:return f'{path}: actual={actual!r}, expected={expected!r}'
+ return None
+
 @torch.no_grad()
 def rollout(actor,bundles,bank,cfg,device):
  rows=[];traces=[];decisions=[]
@@ -47,9 +61,12 @@ def rollout(actor,bundles,bank,cfg,device):
   live=[i for i,e in enumerate(envs) if not e.done]
   while live:
    local,h,mask,sighted,recent=EP.EV.actor_tensors([envs[i] for i in live],device)
+   # Step only with the canonical parent Module.__call__, never reconstructed logits.
+   normal=actor(local,h,mask,sighted,recent=recent)
+   zero_local=local.clone();zero_local[:,M.L:]=0
+   zero=actor(zero_local,h,mask,sighted,recent=recent)
    base=M.ACT.TwoStreamGatedActor.forward(actor,local[:,:M.L],h,mask,sighted,recent=recent)
-   residual=actor.message_branch(local[:,M.L:]);zero_residual=actor.message_branch(torch.zeros_like(local[:,M.L:]))
-   normal=base+residual;zero=base+zero_residual
+   residual=actor.message_branch(local[:,M.L:]);zero_residual=actor.message_branch(zero_local[:,M.L:])
    if not torch.isfinite(normal).all() or not torch.isfinite(zero).all():raise RuntimeError('Nonfinite actor logits')
    act=normal.argmax(-1);za=zero.argmax(-1);ba=base.argmax(-1)
    margin=lambda x: x.topk(2,dim=-1).values[:,0]-x.topk(2,dim=-1).values[:,1]
@@ -120,7 +137,9 @@ def run_cell(m,a,s,device,root,parent=P.RESULTS,d=None,stack=None):
   actor.configure_reliability(encoder);actor.load_state_dict(torch.load(folder/'actor.pt',map_location=device,weights_only=True));actor.eval()
   bank=C.M.HistoryBank(encoder,C.cells.data.W,device,h_zero=False);cfg,_=C.cells.config();bundles=CL.final_bundles(CL.pilot_fold(FOLD),s,CL.design_of(dd)['final_repeats'])
   rows,traces,decisions=rollout(actor,bundles,bank,cfg,device)
-  if C.paths._clean(rows)!=CL.read_rows(folder/f'rows_{G.SETTING}.json.gz'):raise RuntimeError('Normal replay differs from parent; stop, do not mix CPU/CUDA stacks')
+  expected=CL.read_rows(folder/f'rows_{G.SETTING}.json.gz')
+  mismatch=first_difference(C.paths._clean(rows),expected)
+  if mismatch:raise RuntimeError('Normal replay differs from parent: '+mismatch+'; exact check retained, no results accepted')
   analysis,goals=analyze(rows,traces,decisions,bundles,cfg)
   p=dest(root,m,a,s);p.mkdir(parents=True,exist_ok=True)
   hashes={name:CL.write_rows(p/(name+'.json.gz'),data) for name,data in (('rows',rows),('traces',traces),('messages',decisions),('goal_decisions',goals))}

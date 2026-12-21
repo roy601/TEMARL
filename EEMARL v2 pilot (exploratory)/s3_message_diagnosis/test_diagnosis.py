@@ -33,6 +33,24 @@ class DiagnosisTests(unittest.TestCase):
    with patch.object(Q,'ARMS',('allpos_MAPPO',)),patch.object(Q,'SEEDS',(0,)),contextlib.redirect_stdout(io.StringIO()):
     out,text=Q.report(root,parent,self.d,False)
     self.assertEqual(len(out['cells']),2)
+ def test_normal_actions_use_canonical_module_call(self):
+  class Bank:
+   def table(self,sp):return np.zeros((sp.horizon+1,Q.C.H_DIM),np.float32)
+  bundles=Q.CL.final_bundles(Q.CL.pilot_fold('S3'),0,1)[:3];cfg,_=Q.C.cells.config()
+  with Q.M.binding('S3','peer'):
+   actor=Q.M.MessageActor()
+   def mark(module,args,output):
+    result=output.clone();result[:,0]+=100;return result
+   handle=actor.register_forward_hook(mark)
+   try:
+    expected=Q.EP.EV.evaluate(actor,bundles,Bank(),cfg,device='cpu',setting=Q.G.SETTING)
+    rows,traces,decisions=Q.rollout(actor,bundles,Bank(),cfg,'cpu')
+   finally:handle.remove()
+   self.assertEqual(rows,expected)
+   self.assertTrue(all(d[Q.D['normal_action']]==0 for ds in decisions for d in ds))
+ def test_mismatch_identifies_first_field_without_tolerance(self):
+  self.assertEqual(Q.first_difference([{'a':1.0}],[{'a':1.0000000001}]),'rows[0].a: actual=1.0, expected=1.0000000001')
+  self.assertIsNone(Q.first_difference([{'a':1}],[{'a':1}]))
  def test_empty_results_cannot_report(self):
   with tempfile.TemporaryDirectory() as td:
    with self.assertRaises(OSError):Q.report(Path(td),Q.P.RESULTS)

@@ -4,7 +4,7 @@ No RL, gradient update, reward change or checkpoint selection occurs. The select
 
 ## Measurements
 
-For every reached agent decision, retain T, agent ID, normal action, same-state zero-payload action, base actor action, receiver residual-logit norm, payload-only logit contribution norm, message norm and both action margins. The base actor plus receiver normal residual is exactly the communication actor's forward expression. Zeroing the payload retains receiver biases; residual magnitude alone must not be mistaken for use of peer information.
+For every reached agent decision, retain T, agent ID, normal action, same-state zero-payload action, base actor action, receiver residual-logit norm, payload-only logit contribution norm, message norm and both action margins. Normal and zero-payload actions use the canonical actor Module.__call__, exactly as the parent evaluator. Base/residual decomposition is diagnostic only and never drives the replay. A forward-hook regression checks that instrumentation cannot bypass the canonical call. Replay mismatches report the first differing field and values; no numeric tolerance or row mismatch is accepted. Zeroing the payload retains receiver biases; residual magnitude alone must not be mistaken for use of peer information.
 
 PPO is never invoked. Hidden exposure, current technique, target and goal flags are used only AFTER decisions to annotate the saved trajectory. They never enter actor inputs. The instrumented diagnostic adapter uses the same delayed message cache and stale-message handling as the parent experiment.
 
