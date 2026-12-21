@@ -96,3 +96,36 @@ The verifier checks checkpoint coverage, weights, selection decisions, episode r
 Run `run_s6_checkpoint.py selftest` then `run_s6_checkpoint.py run --device cuda` on the original PC2 stack. The driver verifies and reuses the ten matched-cost cells and their saved checkpoint weights. It compares the original cost-only selection with a second rule requiring selection mean cost at most 3.90, E1 at least 6.0, and depth at least 7.0. Among eligible checkpoints it maximizes P1, with E1, depth and earliest update as tie-breaks.
 
 The floors are fixed exploratory thresholds informed by the earlier S6 results. Saved selection curves imply feasible checkpoints for four MAPPO seeds and three strict IPPO seeds, with two seeds in common. Means use this common cohort across both rules and learners. All five seeds are shown separately. The evaluation uses another 60 draws per validation trace and seed. The underlying traces are reused, and reporting checks whether cost or engagement constraints still hold. Outputs are written to `s6_checkpoint_results/`.
+# S6 MAPPO versus independent IPPO
+
+`run_s6_independent.py` compares the five verified S6 MAPPO cells from the
+matched-cost pilot with five new IPPO training cells. Each of the four IPPO
+agents has its own actor, local-only critic, actor and critic optimizers, random
+generator, advantage statistics, and value normalizer. An IPPO critic receives
+no global-state input. Each agent trains on its own action, local observation,
+and local history. The simulator supplies a common team reward and episode
+termination. MAPPO and IPPO both use the same frozen encoder parameters, with
+separate per-zone history windows and no encoder updates during PPO.
+
+Both learners use the original single-stream S6 environment, goal-loss penalty
+of 5, depth bonus of 0.20, the same five seeds, the same frozen fold, and
+1,024,000 environment steps per seed. Reporting always uses matched random
+draws on the S6 validation traces. The primary rule picks the highest
+selection P1 subject to mean cost ≤ 3.90, E1 ≥ 6.0, and depth ≥ 7.0. A cost-only
+rule is reported alongside it. The cap applies to selection scores. Reporting
+breaches and seeds without feasible candidates are visible in the summary.
+
+Run `selftest`, `preflight --device cuda`, `smoke --device cuda`, and then
+`run --device cuda --workers 3` on PC2. Preflight checks the archived MAPPO
+training provenance and loads the five original frozen encoders on the selected
+device. Both checkpoint pools are scored again on that device using the same
+selection draws. Workspace
+outputs go under `s6_independent_results/`. Rerunning continues incomplete
+training from a local checkpoint and validates already completed cells.
+`verify --device cuda` rechecks all artifacts and regenerates the comparison.
+Use only resume files created by your own run.
+
+The comparison varies both parameter sharing and critic information. It
+estimates performance of the two implementations on one exploratory fold.
+It does not isolate the effect of centralized value input. Reporting draws
+reuse validation traces and are not independent attacks.
