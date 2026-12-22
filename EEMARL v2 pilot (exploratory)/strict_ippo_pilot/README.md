@@ -154,3 +154,16 @@ an exact original-action control. The report includes all-episode and
 intervention-only P1, E1, depth and cost. The comparison is retrospective and
 uses the matched replay's S6 validation draws. Outputs are saved in
 `s6_alternative_response_results/`.
+
+## S6 local-history switch
+
+Run `run_s6_local_switch.py selftest`, `smoke --device cuda`, then
+`run --device cuda` for the five saved cost-only MAPPO checkpoints. The rule
+changes a proposed `high_environment` to `high_persona` if the agent sighted
+activity in the previous tick, its own executed response was
+`high_environment`, and its own engagement flag was false. The trigger sees
+only the original agent-local features. No model update or checkpoint
+selection occurs. All episodes use the same draws as the S6 matched replay.
+The mean actual cost limit of 3.90 is a reporting gate per seed and for the
+five-seed mean. The simulator's response budget still applies. Results go to
+`s6_local_switch_results/`.

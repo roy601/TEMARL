@@ -103,7 +103,9 @@ class ObservedEnv:
 
 
 @torch.no_grad()
-def replay(actor, bank, recent, specs, cfg, rules, device, *, interventions=None):
+def replay(actor, bank, recent, specs, cfg, rules, device, *, interventions=None, local_rule=None):
+    if interventions is not None and local_rule is not None:
+        raise ValueError("Use either scheduled interventions or a local rule")
     actor.eval()
     episodes = []
     for start in range(0, len(specs), 128):
@@ -112,13 +114,20 @@ def replay(actor, bank, recent, specs, cfg, rules, device, *, interventions=None
         vec.envs = [ObservedEnv(env, (interventions or {}).get(start + i)) for i, env in enumerate(vec.envs)]
         active = np.arange(len(batch))
         results = [None] * len(batch)
+        switches = np.zeros(len(batch), dtype=int)
         while len(active):
             logits = actor_logits(actor, vec.local[active], vec.hcur[active], vec.rcur[active], device)
             actions = logits.argmax(-1).cpu().numpy().reshape(-1, E.N_AGENTS)
+            if local_rule is not None:
+                proposed = local_rule(vec.local[active], actions)
+                switches[active] += np.count_nonzero(proposed != actions, axis=1)
+                actions = proposed
             _, done, finished = vec.step(actions, active)
             ended = done.astype(bool)
             for i, row in zip(active[ended], finished, strict=True):
-                results[i] = (row, vec.envs[i].trace(row))
+                trace = vec.envs[i].trace(row)
+                trace["local_switches"] = int(switches[i])
+                results[i] = (row, trace)
             active = active[~ended]
         episodes.extend(results)
     return episodes
