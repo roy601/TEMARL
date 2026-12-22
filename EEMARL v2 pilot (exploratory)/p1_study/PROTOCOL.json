@@ -1,0 +1,68 @@
+{
+ "study": "EEMARL v2 P1 study 0.1 (2026-12-22)",
+ "status": "DRAFT. Steps 1, 2 (gate) and 5 are development work on select runs only. The study owner freezes this file and CRITERIA.json before the main run (step 6). Nothing in the main run may change after its first cell.",
+ "question": "In the three-attack world of the multi-front pilot, can protection (P1) be raised above MAPPO_CF without losing more than 5% of its engagement (E1)?",
+ "starting_point": {
+  "MAPPO_CF_heldout": {"E1": 10.954, "P1": 0.369},
+  "IPPO_heldout": {"E1": 9.819, "P1": 0.347},
+  "source": "multifront/results (opened 2026-12-22). Those results are final: they are not rerun, changed or replaced by this study."
+ },
+ "unchanged": "World (concurrent sim 0.2, K = 2, dead-end exposure 0.4, three native attacks, Admin supporter), folds MF1-MF5, bundles, encoder protocol, announce-then-act actor, counterfactual credit, budget (696,320 joint ticks, 170 PPO updates), hyperparameters, cost ramp, entropy schedule and goal-loss penalty 5 (except where step 4 adapts it).",
+ "development_evidence": {
+  "when": "2026-12-22, before this file",
+  "data": "select runs of MF1 and MF4, development seed 100, development actors of multifront/development_check.py; no held-out run",
+  "lost_attacks_MAPPO_CF": {"already_exposed": [0.51, 0.57], "best_response_unlucky": [0.35, 0.23], "wrong_response_at_goal": [0.14, 0.19], "ordinary_K_dead_end": [0.01, 0.01]},
+  "privileged_rule_P1": [0.511, 0.469],
+  "privileged_stealth_rule": "answering ordinary on non-goal commands (lures and their partners kept) raises P1 by 0.031 / 0.089 but halves E1",
+  "catastrophic_attacks": "1_validaccount_pam, 1_sudo_sshkey, 2_rootkit: P1 about 0 while the privileged rule gets 0.60-0.70; the first goal command is poorly predicted (encoder set-F1 0.0-0.5)"
+ },
+ "steps": {
+  "1_diagnosis": {
+   "what": "The same loss decomposition for every trained multifront actor (8 arms x 5 folds x 10 seeds) and the privileged rule, on fresh select bundles. No training, no held-out run.",
+   "bundles": "select split, 120 bundles, uniforms drawn with cell seed + 5000",
+   "decides": "nothing automatically; it shows whether the development evidence holds across seeds and folds"
+  },
+  "2_goal_stage_probe": {
+   "feature": "logistic probe on the frozen encoder's history row h (64 values, the row the actor already gets): probability that the stream's next command is a goal command that counts (in its target zone). Trained on the fold's TRAIN runs only (class-balanced, L2 0.01, standardised inputs, LBFGS 200 iterations).",
+   "actor": "GoalActor = the multifront actor plus a goal term: per stream slot the probe probability times the actor's own reliability factor, masked by the active and sighted streams; a small residual head reads [fused feature, these values]; its last layer starts at zero (an untrained GoalActor is exactly the multifront actor).",
+   "gate": {
+    "data": "the fold's SELECT runs",
+    "G1": "pooled AUC (goal vs non-goal commands, every command index) of the probe is at least 0.05 above a time-only logistic on the command index",
+    "G2": "time-matched first-goal AUC >= 0.70: each run's FIRST goal command against every non-goal command at an index within 2 of it, in the select runs of the fold",
+    "passes": "a (fold, encoder seed) passes if G1 and G2 hold",
+    "keeps_step_2": "if at least 4 of the 6 pilot encoders (MF1, MF4 x seeds 100-102) pass; otherwise step 2 is dropped from the pilot and reported as: the history does not announce the goal stage",
+    "production_encoders": "the gate is also reported for the 50 multifront encoders (seeds 0-9), for information only"
+   }
+  },
+  "3_stage_aware_critic": {
+   "what": "the critic (central or local) also gets, per stream slot, 1 if the stream's next command is a goal command that counts (executes in its target zone after any redirect), else 0. Training only; no actor ever sees it.",
+   "why": "the counterfactual branch of a lure that redirects the goal command then differs from the real tick in the value, so the credit can see the protection"
+  },
+  "4_lagrangian": {
+   "what": "the goal-loss penalty L (start 5) is adapted after every PPO update: L <- min(50, max(0, L + 2 * (g - c))), g = share of eligible attacks of the bundles finished in that rollout that reached their goal",
+   "targets_c": [0.65, 0.60, 0.55],
+   "evaluation": "never uses the penalty; P1 and E1 as in multifront"
+  },
+  "5_pilot": {
+   "folds": ["MF1", "MF4"],
+   "seeds": [100, 101, 102],
+   "encoders": "trained for these development seeds under the same rule as the multifront encoders",
+   "variants": ["MAPPO_CF", "MAPPO_CF_G", "MAPPO_CF_P", "MAPPO_CF_GP", "MAPPO_CF_L65", "MAPPO_CF_L60", "MAPPO_CF_L55"],
+   "training": "full production budget and hyperparameters",
+   "score": "the chosen checkpoint, greedy, on 240 fresh select bundles (uniforms drawn with cell seed + 5000)",
+   "rule": "For each variant and each of the 6 (fold, seed) pairs: dP1 = P1(variant) - P1(MAPPO_CF), and E1 ratio. A variant qualifies if mean dP1 >= +0.02, mean E1 >= 0.95 x mean E1 of MAPPO_CF, and dP1 > 0 in at least 4 of 6 pairs. The qualifying variant with the largest mean dP1 is chosen; within 0.005 of it, the one earlier in [P, G, L65, L60, L55, GP]. No qualifying variant: the main run is not recommended.",
+   "G_variants": "run only if step 2 is kept"
+  },
+  "6_main": {
+   "status": "designed now, run only after the study owner freezes and gives a separate instruction",
+   "arms": ["MAPPO_CF", "MAPPO_CF+X", "IPPO_CF+X", "IPPO"],
+   "X": "the variant chosen in step 5",
+   "folds": ["MF1", "MF2", "MF3", "MF4", "MF5"],
+   "seeds": [10, 11, 12, 13, 14, 15, 16, 17, 18, 19],
+   "encoders": "new, trained for seeds 10-19 under the multifront rule",
+   "heldout": "the eval runs of each fold, 480 bundles, opened once for all cells together. These runs were already opened by the multifront study: new seeds, uniforms and starts, the SAME recorded attacks. This is a second look and is reported as such."
+  }
+ },
+ "checkpoint_rule": "Every arm of this study (MAPPO_CF included): of the 10 checks of a cell on the select bundles, keep those whose select E1 is at least 95% of the best select E1 of that cell; choose the highest select P1; earliest wins ties. Differs from multifront (E1 first) because this study is about P1 at nearly the same E1.",
+ "seeds": {"probe": "none (deterministic)", "goal_head_init": 940000, "lagrange_eta": 2.0, "lagrange_max": 50.0}
+}

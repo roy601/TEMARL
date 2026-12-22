@@ -1,0 +1,26 @@
+{
+ "status": "DRAFT for the main run (step 6). The study owner confirms it before the first main cell; the first main run locks a copy.",
+ "question": "Does the chosen P1 method (X) protect more attacks than MAPPO_CF at nearly the same engagement?",
+ "primary": {
+  "contrast": ["MAPPO_CF+X", "MAPPO_CF"],
+  "setting": "primary",
+  "min_folds_positive": 4,
+  "endpoints": [
+   {
+    "metric": "P1",
+    "claim": "protection (P1)",
+    "min_difference": 0.03,
+    "guard": {"metric": "E1", "max_loss": 0.05, "relative": true}
+   }
+  ],
+  "rule": "PASSES only if all four hold: the mean difference (average of five fold means) is at least +0.03; two-sided p (paired by fold and seed, Welch-Satterthwaite t over seeds within folds, as in multifront) below 0.05 with a positive mean; at least 4 of 5 fold means positive; E1 at most 5% below MAPPO_CF's."
+ },
+ "attribution": [
+  {"about": "central critic", "contrast": ["MAPPO_CF+X", "IPPO_CF+X"], "metric": "P1", "decided": "only if the primary endpoint passes; Holm over this family"}
+ ],
+ "reported": [
+  ["MAPPO_CF+X", "IPPO"],
+  ["IPPO_CF+X", "IPPO"]
+ ],
+ "if_it_fails": "P1 is reported as not improved by X; the multifront result (counterfactual credit raises E1, P1 not shown) stands unchanged."
+}
