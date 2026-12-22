@@ -129,3 +129,15 @@ The comparison varies both parameter sharing and critic information. It
 estimates performance of the two implementations on one exploratory fold.
 It does not isolate the effect of centralized value input. Reporting draws
 reuse validation traces and are not independent attacks.
+
+## Fresh S6 matched replay
+
+`run_s6_matched_replay.py` loads the cost-only checkpoints from the completed
+independent IPPO comparison. Run `selftest`, `smoke --device cuda` and
+`run --device cuda`. The smoke verifies checkpoint provenance for all five
+seeds and checks exact parity against ordinary replay for both learners.
+Each seed uses fixed fresh draws shared by both policies without training
+or checkpoint reselection. The output contains per-seed performance,
+paired outcomes, response and budget diagnostics, and detailed goal
+response counts for seeds 0, 2, and 3. Find the report and compressed
+episode telemetry under `s6_matched_replay_results/`.
