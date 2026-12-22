@@ -2,6 +2,7 @@
 import argparse
 from collections import Counter
 import gzip
+import hashlib
 import json
 
 import numpy as np
@@ -54,22 +55,41 @@ def opportunity(info, exposed_before):
 class ObservedEnv:
     """Record realized actions while delegating every transition to the simulator."""
 
-    def __init__(self, env):
+    def __init__(self, env, intervention=None):
         self.env = env
         self.goals = []
         self.denied = 0
         self.high_requests = 0
+        self.intervention = intervention
+        self.prefix = hashlib.sha256()
+        self.edit = None
 
     def __getattr__(self, name):
         return getattr(self.env, name)
 
     def step(self, actions):
         exposed_before = self.env.burned
+        draw_prefix = self.prefix.hexdigest()
+        proposals = actions.tolist()
+        if self.intervention is not None and self.env.t == self.intervention["tick"]:
+            target = self.intervention
+            if (draw_prefix != target["prefix"] or proposals != target["proposals"]
+                    or exposed_before != target["exposed_before"]):
+                raise ValueError("Intervention did not reach the baseline decision state")
+            actions = actions.copy()
+            actions[E.ZONE_AGENT[target["zone"]]] = target["action"]
         reward, done, info = self.env.step(actions)
+        self.prefix.update(bytes(info["proposed"] + info["executed"]))
         self.denied += info["denied"]
         self.high_requests += sum(action in HIGH for action in info["proposed"])
         if self.env.spec.p1 and info["goal_cmd"] and info["in_target"]:
-            self.goals.append(opportunity(info, exposed_before))
+            event = opportunity(info, exposed_before)
+            event.update(prefix=draw_prefix, proposals=proposals)
+            self.goals.append(event)
+            if self.intervention is not None and info["t"] == self.intervention["tick"]:
+                if info["zone"] != self.intervention["zone"]:
+                    raise ValueError("Intervention changed the realized goal zone")
+                self.edit = event
         return reward, done, info
 
     def trace(self, row):
@@ -77,17 +97,19 @@ class ObservedEnv:
             raise ValueError("Goal-loss counts differ from the simulator outcome")
         if self.denied != row["denied_requests"] or self.denied > self.high_requests:
             raise ValueError("Budget counts differ from the simulator outcome")
-        return dict(high_requests=self.high_requests, denied=self.denied, goals=self.goals)
+        if self.intervention is not None and self.edit is None:
+            raise ValueError("Scheduled intervention was not applied at a goal opportunity")
+        return dict(high_requests=self.high_requests, denied=self.denied, goals=self.goals, edit=self.edit)
 
 
 @torch.no_grad()
-def replay(actor, bank, recent, specs, cfg, rules, device):
+def replay(actor, bank, recent, specs, cfg, rules, device, *, interventions=None):
     actor.eval()
     episodes = []
     for start in range(0, len(specs), 128):
         batch = specs[start:start + 128]
         vec = LocalEpisodes(bank, recent, cfg, rules, pilot.cells.MAX_STEPS, batch, strict_feedback=True)
-        vec.envs = [ObservedEnv(env) for env in vec.envs]
+        vec.envs = [ObservedEnv(env, (interventions or {}).get(start + i)) for i, env in enumerate(vec.envs)]
         active = np.arange(len(batch))
         results = [None] * len(batch)
         while len(active):

@@ -141,3 +141,16 @@ or checkpoint reselection. The output contains per-seed performance,
 paired outcomes, response and budget diagnostics, and detailed goal
 response counts for seeds 0, 2, and 3. Find the report and compressed
 episode telemetry under `s6_matched_replay_results/`.
+
+## S6 alternative response replay
+
+`run_s6_alternative_response.py smoke --device cuda` checks both saved MAPPO
+seeds. `run_s6_alternative_response.py run --device cuda` compares all six
+defensive responses at the first eligible, unexposed goal opportunity where
+an executed high response failed in the baseline. Each arm changes one action
+proposal in the goal zone and continues with the frozen policy and original
+budget arbitration. Replay validates the unchanged decision prefix and runs
+an exact original-action control. The report includes all-episode and
+intervention-only P1, E1, depth and cost. The comparison is retrospective and
+uses the matched replay's S6 validation draws. Outputs are saved in
+`s6_alternative_response_results/`.
