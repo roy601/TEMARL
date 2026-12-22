@@ -1,0 +1,5650 @@
+{
+ "pilot": "EEMARL v2 multi-front coordination pilot 0.1 (2026-12-21)",
+ "criteria": {
+  "status": "CONFIRMED by the study owner (2026-12-21, both endpoints E1 and P1), before the first production cell. The first run locks a copy and the summary decides with that copy.",
+  "question": "Three recorded attacks press the DMZ, LAN and User honeypots at the same time. Is MAPPO with counterfactual credit better than IPPO when both get the same announcements, encoder, actor inputs and training?",
+  "primary": {
+   "contrast": [
+    "MAPPO_CF",
+    "IPPO"
+   ],
+   "setting": "primary",
+   "min_folds_positive": 4,
+   "endpoints": [
+    {
+     "metric": "E1",
+     "claim": "engagement (E1)",
+     "min_difference": 0.5,
+     "guard": {
+      "metric": "P1",
+      "max_loss": 0.02,
+      "relative": false
+     }
+    },
+    {
+     "metric": "P1",
+     "claim": "protection (P1)",
+     "min_difference": 0.03,
+     "guard": {
+      "metric": "E1",
+      "max_loss": 0.05,
+      "relative": true
+     }
+    }
+   ],
+   "rule": "Each endpoint is decided on its own. It PASSES only if all four hold: the mean difference (average of five fold means) is at least the minimum; its two-sided p, Holm-adjusted over the listed endpoints, is below 0.05 and the mean is positive; at least 4 of 5 fold means are positive; the other metric is not worse than its guard allows (P1 at most 0.02 lower, E1 at most 5% lower).",
+   "why_two_endpoints": "EEMARL v.1's sealed MAPPO-IPPO test used E1 and P1 with Holm. The first draft of this file had P1 only. It was changed after the development check (README), before any production cell: on the two development folds no policy can exceed a mean P1 of about 0.62, and in 9 of 12 attacks both arms already reach about the P1 of a hand rule that sees the current command, so P1 alone leaves little to decide."
+  },
+  "seen_in_development": {
+   "folds": [
+    "MF2",
+    "MF5"
+   ],
+   "why": "The development check compared the two arms on the select runs of MF1 and MF4, which are the evaluation runs of MF2 and MF5. The summary also reports the mean over the other three folds; it is not part of the rule."
+  },
+  "attribution": [
+   {
+    "about": "central critic",
+    "contrast": [
+     "MAPPO_CF",
+     "IPPO_CF"
+    ]
+   },
+   {
+    "about": "counterfactual credit",
+    "contrast": [
+     "MAPPO_CF",
+     "MAPPO"
+    ]
+   },
+   {
+    "about": "counterfactual, not only one-step",
+    "contrast": [
+     "MAPPO_CF",
+     "MAPPO_TD"
+    ]
+   },
+   {
+    "about": "also better than one-step IPPO",
+    "contrast": [
+     "MAPPO_CF",
+     "IPPO_TD"
+    ]
+   },
+   {
+    "about": "not only faster than IPPO",
+    "contrast": [
+     "MAPPO_CF",
+     "IPPO_long"
+    ]
+   },
+   {
+    "about": "announcements",
+    "contrast": [
+     "MAPPO_CF",
+     "MAPPO_CF_silent"
+    ]
+   }
+  ],
+  "attribution_rule": "Decided only for an endpoint that passed, on the same metric and setting. Each of the six contrasts PASSES if its Holm-adjusted two-sided p (six tests) is below 0.05, its mean is positive and at least 4 of 5 fold means are positive.",
+  "conclusions": {
+   "nothing_passes": "MAPPO with counterfactual credit is not shown to be better than IPPO here. The MAPPO-over-IPPO claim is dropped and this line of work stops: this was the last attempt.",
+   "passes_with_critic": "MAPPO with counterfactual credit gives better {claim} than IPPO in this three-attack world, and the central critic is needed for it. The method must be named 'MAPPO with counterfactual credit', never plain MAPPO.",
+   "passes_critic_not_shown": "The counterfactual credit rule gives better {claim} than IPPO in this three-attack world, but the gain is not shown to need the central critic. It is a result about the credit rule, not about MAPPO over IPPO.",
+   "beats_long_ippo": "It also gives better {claim} than IPPO trained three times as long.",
+   "long_ippo_not_beaten": "It is not shown to give better {claim} than IPPO trained three times as long, so this is a claim about equal training only.",
+   "endpoint_fails": "Better {claim} than IPPO is not shown."
+  },
+  "learning_check": "Engineering only: every cell's selected checkpoint has a higher select-split E1 than its untrained actor.",
+  "scope": "Exploratory. New runs of attack families that were seen in training; no unseen family. Every run was already used in earlier studies. The overlap of the attacks, the response effects and the dead-end risk are simulated. EEMARL v.1's sealed test result (MAPPO worse than IPPO, both Holm p = 0.0405) is always reported next to this pilot.",
+  "stop_rule": "No setting, credit rule, criterion or seed count may change after the first production cell. If neither endpoint passes, the MAPPO-over-IPPO question ends."
+ },
+ "cells": 400,
+ "folds": [
+  "MF1",
+  "MF2",
+  "MF3",
+  "MF4",
+  "MF5"
+ ],
+ "seeds": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7,
+  8,
+  9
+ ],
+ "analysis_code_sha256": "fd2c956e6ce021001f7a8bbbd5d84498f6de7e98c2cdd95fbf49b604f6f4a036",
+ "decision": {
+  "contrast": [
+   "MAPPO_CF",
+   "IPPO"
+  ],
+  "endpoints": [
+   {
+    "mean": 1.1354305555555557,
+    "by_fold": {
+     "MF1": 0.6531944444444445,
+     "MF2": 1.5540972222222222,
+     "MF3": 1.2251388888888888,
+     "MF4": 0.8690972222222226,
+     "MF5": 1.3756250000000005
+    },
+    "folds_positive": 5,
+    "folds": 5,
+    "pairs": 50,
+    "low": 1.0026893910095278,
+    "high": 1.2681717201015836,
+    "p_two_sided": 1.2634237525085033e-19,
+    "se": 0.06557130339597224,
+    "df": 38.008713755106946,
+    "metric": "E1",
+    "p_holm": 2.5268475050170065e-19,
+    "guard_metric": "P1",
+    "guard_loss": -0.022055555555555606,
+    "guard_relative": false,
+    "checks": {
+     "difference_at_least_minimum": true,
+     "holm_p_below_0.05": true,
+     "folds_same_direction": true,
+     "other_metric_kept": true
+    },
+    "pass": true,
+    "attribution": [
+     {
+      "mean": 0.03561111111111115,
+      "by_fold": {
+       "MF1": -0.0017361111111110715,
+       "MF2": -0.096875,
+       "MF3": 0.12298611111111102,
+       "MF4": 0.3403472222222225,
+       "MF5": -0.1866666666666667
+      },
+      "folds_positive": 2,
+      "folds": 5,
+      "pairs": 50,
+      "low": -0.06212044234046382,
+      "high": 0.13334266456268612,
+      "p_two_sided": 0.4653791102553321,
+      "se": 0.048295311069819095,
+      "df": 38.44551372003911,
+      "contrast": [
+       "MAPPO_CF",
+       "IPPO_CF"
+      ],
+      "about": "central critic",
+      "p_holm": 0.4653791102553321,
+      "decision": "FAIL"
+     },
+     {
+      "mean": 1.2395972222222222,
+      "by_fold": {
+       "MF1": 0.7297916666666667,
+       "MF2": 1.4064583333333334,
+       "MF3": 1.6894444444444445,
+       "MF4": 0.946805555555556,
+       "MF5": 1.4254861111111112
+      },
+      "folds_positive": 5,
+      "folds": 5,
+      "pairs": 50,
+      "low": 1.1104915153345125,
+      "high": 1.368702929109932,
+      "p_two_sided": 7.512492744048655e-22,
+      "se": 0.06386180165855655,
+      "df": 39.64324675567432,
+      "contrast": [
+       "MAPPO_CF",
+       "MAPPO"
+      ],
+      "about": "counterfactual credit",
+      "p_holm": 4.507495646429193e-21,
+      "decision": "PASS"
+     },
+     {
+      "mean": 0.3689722222222223,
+      "by_fold": {
+       "MF1": -0.031041666666666856,
+       "MF2": 0.3655555555555555,
+       "MF3": 0.6187499999999997,
+       "MF4": 0.35604166666666703,
+       "MF5": 0.535555555555556
+      },
+      "folds_positive": 4,
+      "folds": 5,
+      "pairs": 50,
+      "low": 0.2582069711213962,
+      "high": 0.47973747332304845,
+      "p_two_sided": 4.4511607372301155e-08,
+      "se": 0.05480316951186265,
+      "df": 39.95467788702465,
+      "contrast": [
+       "MAPPO_CF",
+       "MAPPO_TD"
+      ],
+      "about": "counterfactual, not only one-step",
+      "p_holm": 1.7804642948920462e-07,
+      "decision": "PASS"
+     },
+     {
+      "mean": 0.13441666666666677,
+      "by_fold": {
+       "MF1": -0.22402777777777771,
+       "MF2": 0.14215277777777774,
+       "MF3": 0.1033333333333335,
+       "MF4": 0.6522222222222226,
+       "MF5": -0.0015972222222222499
+      },
+      "folds_positive": 3,
+      "folds": 5,
+      "pairs": 50,
+      "low": -0.006607920116432908,
+      "high": 0.27544125344976644,
+      "p_two_sided": 0.06117703442549816,
+      "se": 0.06974843311120163,
+      "df": 39.48101799547369,
+      "contrast": [
+       "MAPPO_CF",
+       "IPPO_TD"
+      ],
+      "about": "also better than one-step IPPO",
+      "p_holm": 0.12235406885099633,
+      "decision": "FAIL"
+     },
+     {
+      "mean": 0.5620277777777779,
+      "by_fold": {
+       "MF1": 0.19951388888888905,
+       "MF2": 0.6109027777777778,
+       "MF3": 0.6078472222222221,
+       "MF4": 0.6988888888888891,
+       "MF5": 0.6929861111111114
+      },
+      "folds_positive": 5,
+      "folds": 5,
+      "pairs": 50,
+      "low": 0.4176888424211858,
+      "high": 0.70636671313437,
+      "p_two_sided": 2.0490482045174433e-08,
+      "se": 0.07013469856691983,
+      "df": 25.368022703171764,
+      "contrast": [
+       "MAPPO_CF",
+       "IPPO_long"
+      ],
+      "about": "not only faster than IPPO",
+      "p_holm": 1.0245241022587216e-07,
+      "decision": "PASS"
+     },
+     {
+      "mean": 0.11125000000000022,
+      "by_fold": {
+       "MF1": -0.09361111111111117,
+       "MF2": 0.22909722222222212,
+       "MF3": 0.09423611111111149,
+       "MF4": 0.37201388888888937,
+       "MF5": -0.045486111111110714
+      },
+      "folds_positive": 3,
+      "folds": 5,
+      "pairs": 50,
+      "low": 0.015337542391942335,
+      "high": 0.20716245760805813,
+      "p_two_sided": 0.024111577533703604,
+      "se": 0.04746392663145055,
+      "df": 40.21152601635117,
+      "contrast": [
+       "MAPPO_CF",
+       "MAPPO_CF_silent"
+      ],
+      "about": "announcements",
+      "p_holm": 0.07233473260111081,
+      "decision": "FAIL"
+     }
+    ],
+    "mean_folds_not_seen_in_development": 0.9158101851851853
+   },
+   {
+    "mean": 0.022055555555555554,
+    "by_fold": {
+     "MF1": 0.03527777777777776,
+     "MF2": 0.016458333333333335,
+     "MF3": -0.007430555555555546,
+     "MF4": 0.004930555555555554,
+     "MF5": 0.06104166666666666
+    },
+    "folds_positive": 4,
+    "folds": 5,
+    "pairs": 50,
+    "low": 0.00835891851555744,
+    "high": 0.035752192595553664,
+    "p_two_sided": 0.0023392078713656895,
+    "se": 0.0067699940125557825,
+    "df": 38.731864774314936,
+    "metric": "P1",
+    "p_holm": 0.0023392078713656895,
+    "guard_metric": "E1",
+    "guard_loss": -0.11564179349386708,
+    "guard_relative": true,
+    "checks": {
+     "difference_at_least_minimum": false,
+     "holm_p_below_0.05": true,
+     "folds_same_direction": true,
+     "other_metric_kept": true
+    },
+    "pass": false,
+    "attribution": [
+     {
+      "mean": 0.01530555555555555,
+      "by_fold": {
+       "MF1": 0.025902777777777768,
+       "MF2": 0.004375000000000001,
+       "MF3": 0.001597222222222222,
+       "MF4": 0.02819444444444445,
+       "MF5": 0.016458333333333318
+      },
+      "folds_positive": 5,
+      "folds": 5,
+      "pairs": 50,
+      "low": 0.008382209872356286,
+      "high": 0.022228901238754813,
+      "p_two_sided": 7.557989843754986e-05,
+      "se": 0.0034089544595879524,
+      "df": 34.60841845585167,
+      "contrast": [
+       "MAPPO_CF",
+       "IPPO_CF"
+      ],
+      "about": "central critic",
+      "p_holm": 0.00030231959375019946,
+      "decision": "not decided (this endpoint failed)"
+     },
+     {
+      "mean": 0.03583333333333333,
+      "by_fold": {
+       "MF1": 0.037083333333333315,
+       "MF2": 0.02145833333333333,
+       "MF3": 0.04041666666666667,
+       "MF4": 0.023333333333333334,
+       "MF5": 0.056874999999999995
+      },
+      "folds_positive": 5,
+      "folds": 5,
+      "pairs": 50,
+      "low": 0.020768274420834787,
+      "high": 0.05089839224583187,
+      "p_two_sided": 1.957219878759937e-05,
+      "se": 0.007470653031799586,
+      "df": 43.09384861782312,
+      "contrast": [
+       "MAPPO_CF",
+       "MAPPO"
+      ],
+      "about": "counterfactual credit",
+      "p_holm": 9.786099393799685e-05,
+      "decision": "not decided (this endpoint failed)"
+     },
+     {
+      "mean": 0.0050138888888888854,
+      "by_fold": {
+       "MF1": 0.025138888888888877,
+       "MF2": -0.02909722222222223,
+       "MF3": 0.01215277777777778,
+       "MF4": -0.011666666666666669,
+       "MF5": 0.02854166666666667
+      },
+      "folds_positive": 3,
+      "folds": 5,
+      "pairs": 50,
+      "low": -0.003060641548663045,
+      "high": 0.013088419326440816,
+      "p_two_sided": 0.21248269005723444,
+      "se": 0.003916828098415569,
+      "df": 24.5401348262893,
+      "contrast": [
+       "MAPPO_CF",
+       "MAPPO_TD"
+      ],
+      "about": "counterfactual, not only one-step",
+      "p_holm": 0.5728411261136939,
+      "decision": "not decided (this endpoint failed)"
+     },
+     {
+      "mean": 0.05204166666666667,
+      "by_fold": {
+       "MF1": 0.04284722222222221,
+       "MF2": 0.04145833333333333,
+       "MF3": 0.10020833333333334,
+       "MF4": 0.031458333333333324,
+       "MF5": 0.0442361111111111
+      },
+      "folds_positive": 5,
+      "folds": 5,
+      "pairs": 50,
+      "low": 0.040707734312247335,
+      "high": 0.063375599021086,
+      "p_two_sided": 1.3292942055117888e-11,
+      "se": 0.005611418598713366,
+      "df": 40.82888089718601,
+      "contrast": [
+       "MAPPO_CF",
+       "IPPO_TD"
+      ],
+      "about": "also better than one-step IPPO",
+      "p_holm": 7.975765233070733e-11,
+      "decision": "not decided (this endpoint failed)"
+     },
+     {
+      "mean": 0.007652777777777775,
+      "by_fold": {
+       "MF1": 0.03548611111111109,
+       "MF2": -0.005555555555555564,
+       "MF3": -0.018819444444444434,
+       "MF4": 0.020000000000000007,
+       "MF5": 0.007152777777777769
+      },
+      "folds_positive": 3,
+      "folds": 5,
+      "pairs": 50,
+      "low": -0.0041781027414295,
+      "high": 0.01948365829698505,
+      "p_two_sided": 0.19094704203789797,
+      "se": 0.005631492975617632,
+      "df": 18.009496931005756,
+      "contrast": [
+       "MAPPO_CF",
+       "IPPO_long"
+      ],
+      "about": "not only faster than IPPO",
+      "p_holm": 0.5728411261136939,
+      "decision": "not decided (this endpoint failed)"
+     },
+     {
+      "mean": -0.0019722222222222255,
+      "by_fold": {
+       "MF1": 0.005277777777777765,
+       "MF2": -0.00534722222222222,
+       "MF3": 0.008402777777777787,
+       "MF4": -0.017777777777777788,
+       "MF5": -0.00041666666666667076
+      },
+      "folds_positive": 2,
+      "folds": 5,
+      "pairs": 50,
+      "low": -0.010860478768721652,
+      "high": 0.0069160343242772,
+      "p_two_sided": 0.6520615142242459,
+      "se": 0.004323345366466847,
+      "df": 25.910581593576016,
+      "contrast": [
+       "MAPPO_CF",
+       "MAPPO_CF_silent"
+      ],
+      "about": "announcements",
+      "p_holm": 0.6520615142242459,
+      "decision": "not decided (this endpoint failed)"
+     }
+    ],
+    "mean_folds_not_seen_in_development": 0.010925925925925924
+   }
+  ],
+  "conclusion": "The counterfactual credit rule gives better engagement (E1) than IPPO in this three-attack world, but the gain is not shown to need the central critic. It is a result about the credit rule, not about MAPPO over IPPO. It also gives better engagement (E1) than IPPO trained three times as long. Better protection (P1) than IPPO is not shown."
+ },
+ "settings": {
+  "primary": {
+   "arms": {
+    "IPPO": {
+     "P1": 0.347375,
+     "E1": 9.81851388888889,
+     "joint_protection": 0.04479166666666667,
+     "reward_per_bundle": 18.02372083333333,
+     "cost_per_bundle": 20.761987499999996,
+     "exposed": 0.3645555555555556,
+     "depth": 6.487375,
+     "denial_rate": 0.010221650373097912,
+     "useful_high_share": 0.9623779796173914,
+     "lure_engagements_per_bundle": 2.1651666666666665,
+     "handoffs_reserved_per_bundle": 1.8210833333333334,
+     "redirects_engaged_per_bundle": 0.739625,
+     "lure_chains_per_bundle": 0.7087916666666667,
+     "dead_ends_per_bundle": 0.20733333333333331,
+     "dead_end_exposures_per_bundle": 0.07941666666666666
+    },
+    "MAPPO": {
+     "P1": 0.3335972222222222,
+     "E1": 9.714347222222221,
+     "joint_protection": 0.03916666666666667,
+     "reward_per_bundle": 17.353525,
+     "cost_per_bundle": 21.163475,
+     "exposed": 0.35801388888888885,
+     "depth": 6.639013888888888,
+     "denial_rate": 0.01247074037308379,
+     "useful_high_share": 0.9507542772652556,
+     "lure_engagements_per_bundle": 2.124291666666667,
+     "handoffs_reserved_per_bundle": 1.7789583333333336,
+     "redirects_engaged_per_bundle": 0.705125,
+     "lure_chains_per_bundle": 0.6711666666666666,
+     "dead_ends_per_bundle": 0.21862499999999999,
+     "dead_end_exposures_per_bundle": 0.08845833333333333
+    },
+    "MAPPO_CF": {
+     "P1": 0.3694305555555556,
+     "E1": 10.953944444444446,
+     "joint_protection": 0.04908333333333333,
+     "reward_per_bundle": 23.735399999999995,
+     "cost_per_bundle": 21.615141666666666,
+     "exposed": 0.348375,
+     "depth": 9.127694444444444,
+     "denial_rate": 0.006565110634998003,
+     "useful_high_share": 0.8548449561454159,
+     "lure_engagements_per_bundle": 4.420541666666667,
+     "handoffs_reserved_per_bundle": 4.066958333333334,
+     "redirects_engaged_per_bundle": 1.5861666666666667,
+     "lure_chains_per_bundle": 1.2082916666666665,
+     "dead_ends_per_bundle": 0.13408333333333336,
+     "dead_end_exposures_per_bundle": 0.05329166666666666
+    },
+    "IPPO_CF": {
+     "P1": 0.35412499999999997,
+     "E1": 10.918333333333333,
+     "joint_protection": 0.04108333333333333,
+     "reward_per_bundle": 22.232912499999998,
+     "cost_per_bundle": 22.879545833333335,
+     "exposed": 0.3715833333333333,
+     "depth": 9.23711111111111,
+     "denial_rate": 0.030786792135268352,
+     "useful_high_share": 0.728785263818682,
+     "lure_engagements_per_bundle": 7.041833333333334,
+     "handoffs_reserved_per_bundle": 6.2130833333333335,
+     "redirects_engaged_per_bundle": 3.8775416666666667,
+     "lure_chains_per_bundle": 0.8407500000000001,
+     "dead_ends_per_bundle": 0.32733333333333337,
+     "dead_end_exposures_per_bundle": 0.1277083333333333
+    },
+    "MAPPO_CF_silent": {
+     "P1": 0.3714027777777778,
+     "E1": 10.842694444444444,
+     "joint_protection": 0.05179166666666666,
+     "reward_per_bundle": 21.665374999999997,
+     "cost_per_bundle": 22.755416666666665,
+     "exposed": 0.35736111111111113,
+     "depth": 8.82775,
+     "denial_rate": 0.003336320372816116,
+     "useful_high_share": 0.8508607259665008,
+     "lure_engagements_per_bundle": 4.094625000000001,
+     "handoffs_reserved_per_bundle": 3.696083333333334,
+     "redirects_engaged_per_bundle": 1.3378750000000001,
+     "lure_chains_per_bundle": 1.172625,
+     "dead_ends_per_bundle": 0.190625,
+     "dead_end_exposures_per_bundle": 0.07395833333333332
+    },
+    "IPPO_TD": {
+     "P1": 0.3173888888888889,
+     "E1": 10.819527777777777,
+     "joint_protection": 0.028625,
+     "reward_per_bundle": 19.798333333333332,
+     "cost_per_bundle": 23.803000000000004,
+     "exposed": 0.3611111111111111,
+     "depth": 8.704291666666666,
+     "denial_rate": 0.07180287438851411,
+     "useful_high_share": 0.774274050310539,
+     "lure_engagements_per_bundle": 4.7955,
+     "handoffs_reserved_per_bundle": 4.104291666666667,
+     "redirects_engaged_per_bundle": 2.3172083333333333,
+     "lure_chains_per_bundle": 0.7888333333333334,
+     "dead_ends_per_bundle": 0.3925833333333334,
+     "dead_end_exposures_per_bundle": 0.15537499999999999
+    },
+    "MAPPO_TD": {
+     "P1": 0.3644166666666667,
+     "E1": 10.584972222222223,
+     "joint_protection": 0.049999999999999996,
+     "reward_per_bundle": 18.69579166666667,
+     "cost_per_bundle": 24.302416666666666,
+     "exposed": 0.35365277777777776,
+     "depth": 7.873305555555556,
+     "denial_rate": 0.012045944325458838,
+     "useful_high_share": 0.8750580814569769,
+     "lure_engagements_per_bundle": 3.4101249999999994,
+     "handoffs_reserved_per_bundle": 3.0371666666666663,
+     "redirects_engaged_per_bundle": 1.1897083333333334,
+     "lure_chains_per_bundle": 0.9653750000000001,
+     "dead_ends_per_bundle": 0.16933333333333334,
+     "dead_end_exposures_per_bundle": 0.06675
+    },
+    "IPPO_long": {
+     "P1": 0.36177777777777775,
+     "E1": 10.391916666666665,
+     "joint_protection": 0.04754166666666666,
+     "reward_per_bundle": 20.74143333333333,
+     "cost_per_bundle": 21.965275,
+     "exposed": 0.34573611111111113,
+     "depth": 8.101763888888888,
+     "denial_rate": 0.0095010920793833,
+     "useful_high_share": 0.8738577905372219,
+     "lure_engagements_per_bundle": 3.3194583333333334,
+     "handoffs_reserved_per_bundle": 2.985375,
+     "redirects_engaged_per_bundle": 1.356625,
+     "lure_chains_per_bundle": 1.0357916666666667,
+     "dead_ends_per_bundle": 0.14854166666666666,
+     "dead_end_exposures_per_bundle": 0.05854166666666667
+    }
+   },
+   "contrasts": {
+    "MAPPO_CF - IPPO": {
+     "P1": {
+      "mean": 0.022055555555555554,
+      "by_fold": {
+       "MF1": 0.03527777777777776,
+       "MF2": 0.016458333333333335,
+       "MF3": -0.007430555555555546,
+       "MF4": 0.004930555555555554,
+       "MF5": 0.06104166666666666
+      },
+      "folds_positive": 4,
+      "folds": 5,
+      "pairs": 50,
+      "low": 0.00835891851555744,
+      "high": 0.035752192595553664,
+      "p_two_sided": 0.0023392078713656895,
+      "se": 0.0067699940125557825,
+      "df": 38.731864774314936
+     },
+     "E1": {
+      "mean": 1.1354305555555557,
+      "by_fold": {
+       "MF1": 0.6531944444444445,
+       "MF2": 1.5540972222222222,
+       "MF3": 1.2251388888888888,
+       "MF4": 0.8690972222222226,
+       "MF5": 1.3756250000000005
+      },
+      "folds_positive": 5,
+      "folds": 5,
+      "pairs": 50,
+      "low": 1.0026893910095278,
+      "high": 1.2681717201015836,
+      "p_two_sided": 1.2634237525085033e-19,
+      "se": 0.06557130339597224,
+      "df": 38.008713755106946
+     },
+     "reward_per_bundle": {
+      "mean": 5.711679166666666,
+      "by_fold": {
+       "MF1": 3.7863541666666665,
+       "MF2": 9.896104166666664,
+       "MF3": 5.471437499999999,
+       "MF4": 2.621375000000001,
+       "MF5": 6.783125000000001
+      },
+      "folds_positive": 5,
+      "folds": 5,
+      "pairs": 50,
+      "low": 4.677419349568672,
+      "high": 6.745938983764661,
+      "p_two_sided": 1.9939013944290117e-11,
+      "se": 0.5024396610151649,
+      "df": 25.257192229639166
+     },
+     "cost_per_bundle": {
+      "mean": 0.8531541666666665,
+      "by_fold": {
+       "MF1": 0.8576041666666672,
+       "MF2": -0.8948541666666667,
+       "MF3": 1.3293958333333338,
+       "MF4": 2.4934166666666684,
+       "MF5": 0.48020833333333
+      },
+      "folds_positive": 4,
+      "folds": 5,
+      "pairs": 50,
+      "low": 0.0399119876238353,
+      "high": 1.6663963457094977,
+      "p_two_sided": 0.040640134126928906,
+      "se": 0.39108724787867727,
+      "df": 21.028994848707146
+     }
+    },
+    "MAPPO_CF - IPPO_CF": {
+     "P1": {
+      "mean": 0.01530555555555555,
+      "by_fold": {
+       "MF1": 0.025902777777777768,
+       "MF2": 0.004375000000000001,
+       "MF3": 0.001597222222222222,
+       "MF4": 0.02819444444444445,
+       "MF5": 0.016458333333333318
+      },
+      "folds_positive": 5,
+      "folds": 5,
+      "pairs": 50,
+      "low": 0.008382209872356286,
+      "high": 0.022228901238754813,
+      "p_two_sided": 7.557989843754986e-05,
+      "se": 0.0034089544595879524,
+      "df": 34.60841845585167
+     },
+     "E1": {
+      "mean": 0.03561111111111115,
+      "by_fold": {
+       "MF1": -0.0017361111111110715,
+       "MF2": -0.096875,
+       "MF3": 0.12298611111111102,
+       "MF4": 0.3403472222222225,
+       "MF5": -0.1866666666666667
+      },
+      "folds_positive": 2,
+      "folds": 5,
+      "pairs": 50,
+      "low": -0.06212044234046382,
+      "high": 0.13334266456268612,
+      "p_two_sided": 0.4653791102553321,
+      "se": 0.048295311069819095,
+      "df": 38.44551372003911
+     },
+     "reward_per_bundle": {
+      "mean": 1.5024875000000002,
+      "by_fold": {
+       "MF1": 0.9656875000000007,
+       "MF2": 3.027375,
+       "MF3": 2.778937499999999,
+       "MF4": -0.23220833333333352,
+       "MF5": 0.9726458333333341
+      },
+      "folds_positive": 4,
+      "folds": 5,
+      "pairs": 50,
+      "low": 0.5472783698785937,
+      "high": 2.457696630121407,
+      "p_two_sided": 0.0044417456741413265,
+      "se": 0.44693017025191323,
+      "df": 14.545342587981855
+     },
+     "cost_per_bundle": {
+      "mean": -1.2644041666666674,
+      "by_fold": {
+       "MF1": -1.2288125000000014,
+       "MF2": -3.1844583333333345,
+       "MF3": -2.543520833333335,
+       "MF4": 2.495333333333334,
+       "MF5": -1.8605625000000015
+      },
+      "folds_positive": 1,
+      "folds": 5,
+      "pairs": 50,
+      "low": -2.001265873388109,
+      "high": -0.5275424599452259,
+      "p_two_sided": 0.002310845547625609,
+      "se": 0.34607637939645264,
+      "df": 15.18516401369341
+     }
+    },
+    "MAPPO_CF - MAPPO": {
+     "P1": {
+      "mean": 0.03583333333333333,
+      "by_fold": {
+       "MF1": 0.037083333333333315,
+       "MF2": 0.02145833333333333,
+       "MF3": 0.04041666666666667,
+       "MF4": 0.023333333333333334,
+       "MF5": 0.056874999999999995
+      },
+      "folds_positive": 5,
+      "folds": 5,
+      "pairs": 50,
+      "low": 0.020768274420834787,
+      "high": 0.05089839224583187,
+      "p_two_sided": 1.957219878759937e-05,
+      "se": 0.007470653031799586,
+      "df": 43.09384861782312
+     },
+     "E1": {
+      "mean": 1.2395972222222222,
+      "by_fold": {
+       "MF1": 0.7297916666666667,
+       "MF2": 1.4064583333333334,
+       "MF3": 1.6894444444444445,
+       "MF4": 0.946805555555556,
+       "MF5": 1.4254861111111112
+      },
+      "folds_positive": 5,
+      "folds": 5,
+      "pairs": 50,
+      "low": 1.1104915153345125,
+      "high": 1.368702929109932,
+      "p_two_sided": 7.512492744048655e-22,
+      "se": 0.06386180165855655,
+      "df": 39.64324675567432
+     },
+     "reward_per_bundle": {
+      "mean": 6.381874999999999,
+      "by_fold": {
+       "MF1": 4.066833333333333,
+       "MF2": 10.619999999999997,
+       "MF3": 6.027083333333332,
+       "MF4": 4.883833333333333,
+       "MF5": 6.311624999999999
+      },
+      "folds_positive": 5,
+      "folds": 5,
+      "pairs": 50,
+      "low": 4.859994765495327,
+      "high": 7.903755234504671,
+      "p_two_sided": 2.2276027434380325e-08,
+      "se": 0.7311713075680706,
+      "df": 20.703672298751425
+     },
+     "cost_per_bundle": {
+      "mean": 0.45166666666666694,
+      "by_fold": {
+       "MF1": 0.8533749999999998,
+       "MF2": -2.3366666666666673,
+       "MF3": 2.1391666666666667,
+       "MF4": 0.713458333333336,
+       "MF5": 0.8889999999999993
+      },
+      "folds_positive": 4,
+      "folds": 5,
+      "pairs": 50,
+      "low": -0.7525384328227491,
+      "high": 1.655871766156083,
+      "p_two_sided": 0.4365814976273771,
+      "se": 0.5651091903531609,
+      "df": 15.042542325842579
+     }
+    },
+    "MAPPO_CF - MAPPO_TD": {
+     "P1": {
+      "mean": 0.0050138888888888854,
+      "by_fold": {
+       "MF1": 0.025138888888888877,
+       "MF2": -0.02909722222222223,
+       "MF3": 0.01215277777777778,
+       "MF4": -0.011666666666666669,
+       "MF5": 0.02854166666666667
+      },
+      "folds_positive": 3,
+      "folds": 5,
+      "pairs": 50,
+      "low": -0.003060641548663045,
+      "high": 0.013088419326440816,
+      "p_two_sided": 0.21248269005723444,
+      "se": 0.003916828098415569,
+      "df": 24.5401348262893
+     },
+     "E1": {
+      "mean": 0.3689722222222223,
+      "by_fold": {
+       "MF1": -0.031041666666666856,
+       "MF2": 0.3655555555555555,
+       "MF3": 0.6187499999999997,
+       "MF4": 0.35604166666666703,
+       "MF5": 0.535555555555556
+      },
+      "folds_positive": 4,
+      "folds": 5,
+      "pairs": 50,
+      "low": 0.2582069711213962,
+      "high": 0.47973747332304845,
+      "p_two_sided": 4.4511607372301155e-08,
+      "se": 0.05480316951186265,
+      "df": 39.95467788702465
+     },
+     "reward_per_bundle": {
+      "mean": 5.039608333333332,
+      "by_fold": {
+       "MF1": 1.1765416666666664,
+       "MF2": 7.1404583333333305,
+       "MF3": 5.900666666666664,
+       "MF4": 4.555645833333332,
+       "MF5": 6.4247291666666655
+      },
+      "folds_positive": 5,
+      "folds": 5,
+      "pairs": 50,
+      "low": 3.872075661238723,
+      "high": 6.207141005427941,
+      "p_two_sided": 1.15467551007041e-10,
+      "se": 0.5769458153537179,
+      "df": 38.43411142113432
+     },
+     "cost_per_bundle": {
+      "mean": -2.687275000000002,
+      "by_fold": {
+       "MF1": -1.1234166666666678,
+       "MF2": -3.9229583333333338,
+       "MF3": -2.1842083333333338,
+       "MF4": -2.5093958333333384,
+       "MF5": -3.6963958333333364
+      },
+      "folds_positive": 0,
+      "folds": 5,
+      "pairs": 50,
+      "low": -3.7015625777981813,
+      "high": -1.6729874222018224,
+      "p_two_sided": 5.386241129272807e-06,
+      "se": 0.49918058172885116,
+      "df": 34.15488169911653
+     }
+    },
+    "MAPPO_CF - IPPO_TD": {
+     "P1": {
+      "mean": 0.05204166666666667,
+      "by_fold": {
+       "MF1": 0.04284722222222221,
+       "MF2": 0.04145833333333333,
+       "MF3": 0.10020833333333334,
+       "MF4": 0.031458333333333324,
+       "MF5": 0.0442361111111111
+      },
+      "folds_positive": 5,
+      "folds": 5,
+      "pairs": 50,
+      "low": 0.040707734312247335,
+      "high": 0.063375599021086,
+      "p_two_sided": 1.3292942055117888e-11,
+      "se": 0.005611418598713366,
+      "df": 40.82888089718601
+     },
+     "E1": {
+      "mean": 0.13441666666666677,
+      "by_fold": {
+       "MF1": -0.22402777777777771,
+       "MF2": 0.14215277777777774,
+       "MF3": 0.1033333333333335,
+       "MF4": 0.6522222222222226,
+       "MF5": -0.0015972222222222499
+      },
+      "folds_positive": 3,
+      "folds": 5,
+      "pairs": 50,
+      "low": -0.006607920116432908,
+      "high": 0.27544125344976644,
+      "p_two_sided": 0.06117703442549816,
+      "se": 0.06974843311120163,
+      "df": 39.48101799547369
+     },
+     "reward_per_bundle": {
+      "mean": 3.9370666666666665,
+      "by_fold": {
+       "MF1": 1.8942708333333353,
+       "MF2": 4.869979166666665,
+       "MF3": 2.7366874999999995,
+       "MF4": 6.0826875000000005,
+       "MF5": 4.101708333333335
+      },
+      "folds_positive": 5,
+      "folds": 5,
+      "pairs": 50,
+      "low": 2.9873130987031487,
+      "high": 4.886820234630184,
+      "p_two_sided": 2.0156681700092734e-09,
+      "se": 0.4648875519237333,
+      "df": 29.756036318348908
+     },
+     "cost_per_bundle": {
+      "mean": -2.1878583333333372,
+      "by_fold": {
+       "MF1": -1.8159375000000033,
+       "MF2": -3.0210208333333357,
+       "MF3": -1.748562500000002,
+       "MF4": -1.1112291666666714,
+       "MF5": -3.2425416666666727
+      },
+      "folds_positive": 0,
+      "folds": 5,
+      "pairs": 50,
+      "low": -2.737293484451212,
+      "high": -1.6384231822154627,
+      "p_two_sided": 1.3683629279798411e-09,
+      "se": 0.27088725228233634,
+      "df": 35.905257477534235
+     }
+    },
+    "MAPPO_CF - IPPO_long": {
+     "P1": {
+      "mean": 0.007652777777777775,
+      "by_fold": {
+       "MF1": 0.03548611111111109,
+       "MF2": -0.005555555555555564,
+       "MF3": -0.018819444444444434,
+       "MF4": 0.020000000000000007,
+       "MF5": 0.007152777777777769
+      },
+      "folds_positive": 3,
+      "folds": 5,
+      "pairs": 50,
+      "low": -0.0041781027414295,
+      "high": 0.01948365829698505,
+      "p_two_sided": 0.19094704203789797,
+      "se": 0.005631492975617632,
+      "df": 18.009496931005756
+     },
+     "E1": {
+      "mean": 0.5620277777777779,
+      "by_fold": {
+       "MF1": 0.19951388888888905,
+       "MF2": 0.6109027777777778,
+       "MF3": 0.6078472222222221,
+       "MF4": 0.6988888888888891,
+       "MF5": 0.6929861111111114
+      },
+      "folds_positive": 5,
+      "folds": 5,
+      "pairs": 50,
+      "low": 0.4176888424211858,
+      "high": 0.70636671313437,
+      "p_two_sided": 2.0490482045174433e-08,
+      "se": 0.07013469856691983,
+      "df": 25.368022703171764
+     },
+     "reward_per_bundle": {
+      "mean": 2.9939666666666667,
+      "by_fold": {
+       "MF1": 1.259333333333333,
+       "MF2": 3.8296666666666668,
+       "MF3": 2.765791666666666,
+       "MF4": 4.247708333333333,
+       "MF5": 2.8673333333333337
+      },
+      "folds_positive": 5,
+      "folds": 5,
+      "pairs": 50,
+      "low": 1.5484593014818147,
+      "high": 4.4394740318515185,
+      "p_two_sided": 0.0002564012774329369,
+      "se": 0.7010866678253616,
+      "df": 24.46839430058877
+     },
+     "cost_per_bundle": {
+      "mean": -0.35013333333333363,
+      "by_fold": {
+       "MF1": 0.03879166666666585,
+       "MF2": -1.1815416666666678,
+       "MF3": -0.4649583333333339,
+       "MF4": -0.3110416666666637,
+       "MF5": 0.16808333333333145
+      },
+      "folds_positive": 2,
+      "folds": 5,
+      "pairs": 50,
+      "low": -1.5856554963848344,
+      "high": 0.8853888297181671,
+      "p_two_sided": 0.5579834874163389,
+      "se": 0.5860019841010528,
+      "df": 17.151972856383487
+     }
+    },
+    "MAPPO_CF - MAPPO_CF_silent": {
+     "P1": {
+      "mean": -0.0019722222222222255,
+      "by_fold": {
+       "MF1": 0.005277777777777765,
+       "MF2": -0.00534722222222222,
+       "MF3": 0.008402777777777787,
+       "MF4": -0.017777777777777788,
+       "MF5": -0.00041666666666667076
+      },
+      "folds_positive": 2,
+      "folds": 5,
+      "pairs": 50,
+      "low": -0.010860478768721652,
+      "high": 0.0069160343242772,
+      "p_two_sided": 0.6520615142242459,
+      "se": 0.004323345366466847,
+      "df": 25.910581593576016
+     },
+     "E1": {
+      "mean": 0.11125000000000022,
+      "by_fold": {
+       "MF1": -0.09361111111111117,
+       "MF2": 0.22909722222222212,
+       "MF3": 0.09423611111111149,
+       "MF4": 0.37201388888888937,
+       "MF5": -0.045486111111110714
+      },
+      "folds_positive": 3,
+      "folds": 5,
+      "pairs": 50,
+      "low": 0.015337542391942335,
+      "high": 0.20716245760805813,
+      "p_two_sided": 0.024111577533703604,
+      "se": 0.04746392663145055,
+      "df": 40.21152601635117
+     },
+     "reward_per_bundle": {
+      "mean": 2.0700249999999993,
+      "by_fold": {
+       "MF1": -0.3496666666666659,
+       "MF2": 1.9341249999999994,
+       "MF3": 0.5591874999999987,
+       "MF4": 8.47627083333333,
+       "MF5": -0.26979166666666676
+      },
+      "folds_positive": 3,
+      "folds": 5,
+      "pairs": 50,
+      "low": 1.0972723640220972,
+      "high": 3.0427776359779015,
+      "p_two_sided": 0.0003312474591411587,
+      "se": 0.46047603345680993,
+      "df": 16.721706725385488
+     },
+     "cost_per_bundle": {
+      "mean": -1.1402750000000013,
+      "by_fold": {
+       "MF1": 0.14487499999999934,
+       "MF2": -0.33766666666666545,
+       "MF3": 0.1349791666666663,
+       "MF4": -5.765229166666672,
+       "MF5": 0.1216666666666665
+      },
+      "folds_positive": 3,
+      "folds": 5,
+      "pairs": 50,
+      "low": -2.089563535570343,
+      "high": -0.19098646442965983,
+      "p_two_sided": 0.02272707233887621,
+      "se": 0.43275472806701043,
+      "df": 11.312279804853134
+     }
+    },
+    "MAPPO - IPPO": {
+     "P1": {
+      "mean": -0.013777777777777774,
+      "by_fold": {
+       "MF1": -0.0018055555555555546,
+       "MF2": -0.004999999999999996,
+       "MF3": -0.047847222222222215,
+       "MF4": -0.01840277777777778,
+       "MF5": 0.0041666666666666605
+      },
+      "folds_positive": 1,
+      "folds": 5,
+      "pairs": 50,
+      "low": -0.030336793162994112,
+      "high": 0.0027812376074385636,
+      "p_two_sided": 0.10053585542343459,
+      "se": 0.008203533879188644,
+      "df": 41.6928764622557
+     },
+     "E1": {
+      "mean": -0.1041666666666666,
+      "by_fold": {
+       "MF1": -0.07659722222222225,
+       "MF2": 0.14763888888888896,
+       "MF3": -0.46430555555555575,
+       "MF4": -0.07770833333333335,
+       "MF5": -0.04986111111111065
+      },
+      "folds_positive": 1,
+      "folds": 5,
+      "pairs": 50,
+      "low": -0.24538960502871046,
+      "high": 0.03705627169537726,
+      "p_two_sided": 0.1415471305225188,
+      "se": 0.0687065260351713,
+      "df": 26.020247899772386
+     },
+     "reward_per_bundle": {
+      "mean": -0.6701958333333325,
+      "by_fold": {
+       "MF1": -0.28047916666666667,
+       "MF2": -0.7238958333333331,
+       "MF3": -0.5556458333333334,
+       "MF4": -2.2624583333333312,
+       "MF5": 0.4715000000000014
+      },
+      "folds_positive": 1,
+      "folds": 5,
+      "pairs": 50,
+      "low": -2.0362928307962758,
+      "high": 0.6959011641296106,
+      "p_two_sided": 0.32014253111414226,
+      "se": 0.6590234797936769,
+      "df": 22.1775293560169
+     },
+     "cost_per_bundle": {
+      "mean": 0.40148749999999966,
+      "by_fold": {
+       "MF1": 0.004229166666667439,
+       "MF2": 1.4418125000000006,
+       "MF3": -0.8097708333333331,
+       "MF4": 1.7799583333333324,
+       "MF5": -0.40879166666666933
+      },
+      "folds_positive": 3,
+      "folds": 5,
+      "pairs": 50,
+      "low": -0.7628571854127432,
+      "high": 1.5658321854127424,
+      "p_two_sided": 0.4814775870906549,
+      "se": 0.5603590862320003,
+      "df": 21.296111201786086
+     }
+    },
+    "MAPPO_TD - IPPO_TD": {
+     "P1": {
+      "mean": 0.04702777777777778,
+      "by_fold": {
+       "MF1": 0.017708333333333333,
+       "MF2": 0.07055555555555557,
+       "MF3": 0.08805555555555557,
+       "MF4": 0.043125,
+       "MF5": 0.015694444444444428
+      },
+      "folds_positive": 5,
+      "folds": 5,
+      "pairs": 50,
+      "low": 0.035346311799216025,
+      "high": 0.058709243756339534,
+      "p_two_sided": 4.943871650673308e-10,
+      "se": 0.005781030215857115,
+      "df": 40.2691273974249
+     },
+     "E1": {
+      "mean": -0.2345555555555555,
+      "by_fold": {
+       "MF1": -0.19298611111111086,
+       "MF2": -0.22340277777777776,
+       "MF3": -0.5154166666666662,
+       "MF4": 0.29618055555555556,
+       "MF5": -0.5371527777777783
+      },
+      "folds_positive": 1,
+      "folds": 5,
+      "pairs": 50,
+      "low": -0.38479976038399516,
+      "high": -0.08431135072711582,
+      "p_two_sided": 0.003013780705304213,
+      "se": 0.0744155347403994,
+      "df": 41.371900836232776
+     },
+     "reward_per_bundle": {
+      "mean": -1.102541666666665,
+      "by_fold": {
+       "MF1": 0.717729166666669,
+       "MF2": -2.270479166666665,
+       "MF3": -3.163979166666665,
+       "MF4": 1.5270416666666669,
+       "MF5": -2.3230208333333313
+      },
+      "folds_positive": 2,
+      "folds": 5,
+      "pairs": 50,
+      "low": -2.414526498699143,
+      "high": 0.20944316536581264,
+      "p_two_sided": 0.09702429488072886,
+      "se": 0.6476734693034029,
+      "df": 37.27461343855473
+     },
+     "cost_per_bundle": {
+      "mean": 0.4994166666666649,
+      "by_fold": {
+       "MF1": -0.6925208333333355,
+       "MF2": 0.9019374999999983,
+       "MF3": 0.435645833333332,
+       "MF4": 1.398166666666667,
+       "MF5": 0.45385416666666245
+      },
+      "folds_positive": 4,
+      "folds": 5,
+      "pairs": 50,
+      "low": -0.5622832166604534,
+      "high": 1.5611165499937831,
+      "p_two_sided": 0.34641995289262406,
+      "se": 0.5234520955492266,
+      "df": 35.912491615559375
+     }
+    },
+    "IPPO_CF - IPPO": {
+     "P1": {
+      "mean": 0.006750000000000002,
+      "by_fold": {
+       "MF1": 0.009374999999999994,
+       "MF2": 0.012083333333333335,
+       "MF3": -0.009027777777777768,
+       "MF4": -0.023263888888888896,
+       "MF5": 0.04458333333333334
+      },
+      "folds_positive": 3,
+      "folds": 5,
+      "pairs": 50,
+      "low": -0.00802408745575459,
+      "high": 0.02152408745575459,
+      "p_two_sided": 0.3609776199026855,
+      "se": 0.007301132891216191,
+      "df": 38.49857544395862
+     },
+     "E1": {
+      "mean": 1.0998194444444445,
+      "by_fold": {
+       "MF1": 0.6549305555555556,
+       "MF2": 1.6509722222222223,
+       "MF3": 1.1021527777777778,
+       "MF4": 0.5287500000000002,
+       "MF5": 1.5622916666666673
+      },
+      "folds_positive": 5,
+      "folds": 5,
+      "pairs": 50,
+      "low": 0.9816733004677796,
+      "high": 1.2179655884211094,
+      "p_two_sided": 2.716886323853597e-21,
+      "se": 0.05842861981668851,
+      "df": 39.384670012542216
+     },
+     "reward_per_bundle": {
+      "mean": 4.209191666666666,
+      "by_fold": {
+       "MF1": 2.8206666666666655,
+       "MF2": 6.868729166666664,
+       "MF3": 2.692499999999999,
+       "MF4": 2.8535833333333342,
+       "MF5": 5.810479166666667
+      },
+      "folds_positive": 5,
+      "folds": 5,
+      "pairs": 50,
+      "low": 3.333654271030834,
+      "high": 5.084729062302499,
+      "p_two_sided": 7.759778602973215e-11,
+      "se": 0.42851208454497536,
+      "df": 29.6774945756473
+     },
+     "cost_per_bundle": {
+      "mean": 2.117558333333334,
+      "by_fold": {
+       "MF1": 2.086416666666669,
+       "MF2": 2.2896041666666678,
+       "MF3": 3.8729166666666672,
+       "MF4": -0.0019166666666652788,
+       "MF5": 2.3407708333333312
+      },
+      "folds_positive": 4,
+      "folds": 5,
+      "pairs": 50,
+      "low": 1.4434968405112736,
+      "high": 2.7916198261553946,
+      "p_two_sided": 3.3935863532846727e-07,
+      "se": 0.33096316110480895,
+      "df": 32.107370834501005
+     }
+    },
+    "IPPO_TD - IPPO": {
+     "P1": {
+      "mean": -0.029986111111111113,
+      "by_fold": {
+       "MF1": -0.0075694444444444455,
+       "MF2": -0.02499999999999999,
+       "MF3": -0.10763888888888891,
+       "MF4": -0.02652777777777777,
+       "MF5": 0.01680555555555556
+      },
+      "folds_positive": 1,
+      "folds": 5,
+      "pairs": 50,
+      "low": -0.04681570358529247,
+      "high": -0.013156518636929758,
+      "p_two_sided": 0.0008586402508897087,
+      "se": 0.008330916573424605,
+      "df": 40.60553064477181
+     },
+     "E1": {
+      "mean": 1.0010138888888889,
+      "by_fold": {
+       "MF1": 0.8772222222222222,
+       "MF2": 1.4119444444444444,
+       "MF3": 1.121805555555555,
+       "MF4": 0.2168750000000001,
+       "MF5": 1.3772222222222228
+      },
+      "folds_positive": 5,
+      "folds": 5,
+      "pairs": 50,
+      "low": 0.8442492166546871,
+      "high": 1.1577785611230906,
+      "p_two_sided": 9.174545696744522e-16,
+      "se": 0.07753732023783078,
+      "df": 39.54726715386264
+     },
+     "reward_per_bundle": {
+      "mean": 1.7746124999999995,
+      "by_fold": {
+       "MF1": 1.892083333333331,
+       "MF2": 5.026124999999999,
+       "MF3": 2.734749999999999,
+       "MF4": -3.4613124999999982,
+       "MF5": 2.681416666666667
+      },
+      "folds_positive": 4,
+      "folds": 5,
+      "pairs": 50,
+      "low": 0.7541413274641979,
+      "high": 2.7950836725358013,
+      "p_two_sided": 0.0011310549849031344,
+      "se": 0.5042740441534417,
+      "df": 38.43380884124032
+     },
+     "cost_per_bundle": {
+      "mean": 3.0410125000000034,
+      "by_fold": {
+       "MF1": 2.6735416666666705,
+       "MF2": 2.126166666666669,
+       "MF3": 3.077958333333336,
+       "MF4": 3.604645833333339,
+       "MF5": 3.7227500000000036
+      },
+      "folds_positive": 5,
+      "folds": 5,
+      "pairs": 50,
+      "low": 2.187769456230321,
+      "high": 3.894255543769686,
+      "p_two_sided": 3.7132492212588127e-08,
+      "se": 0.4181935929292231,
+      "df": 30.705582259707768
+     }
+    },
+    "MAPPO_TD - MAPPO": {
+     "P1": {
+      "mean": 0.030819444444444444,
+      "by_fold": {
+       "MF1": 0.011944444444444442,
+       "MF2": 0.05055555555555556,
+       "MF3": 0.028263888888888887,
+       "MF4": 0.035,
+       "MF5": 0.02833333333333333
+      },
+      "folds_positive": 5,
+      "folds": 5,
+      "pairs": 50,
+      "low": 0.015805818122203358,
+      "high": 0.04583307076668553,
+      "p_two_sided": 0.0001624937549036203,
+      "se": 0.007439244371871179,
+      "df": 41.94122046164676
+     },
+     "E1": {
+      "mean": 0.8706250000000001,
+      "by_fold": {
+       "MF1": 0.7608333333333336,
+       "MF2": 1.0409027777777777,
+       "MF3": 1.0706944444444446,
+       "MF4": 0.590763888888889,
+       "MF5": 0.8899305555555552
+      },
+      "folds_positive": 5,
+      "folds": 5,
+      "pairs": 50,
+      "low": 0.7103450174923296,
+      "high": 1.0309049825076706,
+      "p_two_sided": 1.807612061199607e-13,
+      "se": 0.07922386862932601,
+      "df": 38.7385741581323
+     },
+     "reward_per_bundle": {
+      "mean": 1.3422666666666667,
+      "by_fold": {
+       "MF1": 2.8902916666666667,
+       "MF2": 3.479541666666666,
+       "MF3": 0.12641666666666734,
+       "MF4": 0.3281874999999996,
+       "MF5": -0.11310416666666576
+      },
+      "folds_positive": 4,
+      "folds": 5,
+      "pairs": 50,
+      "low": -0.3537065270536208,
+      "high": 3.0382398603869545,
+      "p_two_sided": 0.11606315859336024,
+      "se": 0.8269627576374221,
+      "df": 27.279896849729944
+     },
+     "cost_per_bundle": {
+      "mean": 3.1389416666666685,
+      "by_fold": {
+       "MF1": 1.9767916666666676,
+       "MF2": 1.5862916666666667,
+       "MF3": 4.323375,
+       "MF4": 3.222854166666674,
+       "MF5": 4.585395833333334
+      },
+      "folds_positive": 5,
+      "folds": 5,
+      "pairs": 50,
+      "low": 1.737389722207095,
+      "high": 4.540493611126242,
+      "p_two_sided": 0.00011715414069350784,
+      "se": 0.6773245296406534,
+      "df": 22.882154511884448
+     }
+    }
+   }
+  },
+  "one_high_slot": {
+   "arms": {
+    "IPPO": {
+     "P1": 0.2536388888888889,
+     "E1": 7.793138888888889,
+     "joint_protection": 0.004916666666666666,
+     "reward_per_bundle": 15.665158333333332,
+     "cost_per_bundle": 15.936591666666661,
+     "exposed": 0.33172222222222225,
+     "depth": 5.916083333333334,
+     "denial_rate": 0.20378655353257108,
+     "useful_high_share": 0.9555016935926334,
+     "lure_engagements_per_bundle": 2.2159166666666663,
+     "handoffs_reserved_per_bundle": 1.8143333333333334,
+     "redirects_engaged_per_bundle": 0.6440833333333333,
+     "lure_chains_per_bundle": 0.6009166666666668,
+     "dead_ends_per_bundle": 0.265,
+     "dead_end_exposures_per_bundle": 0.10733333333333332
+    },
+    "MAPPO": {
+     "P1": 0.24530555555555553,
+     "E1": 7.7844999999999995,
+     "joint_protection": 0.004833333333333334,
+     "reward_per_bundle": 15.16630833333333,
+     "cost_per_bundle": 16.355191666666663,
+     "exposed": 0.3309722222222222,
+     "depth": 6.065388888888888,
+     "denial_rate": 0.20409877897385154,
+     "useful_high_share": 0.951623798202123,
+     "lure_engagements_per_bundle": 2.11375,
+     "handoffs_reserved_per_bundle": 1.6875833333333332,
+     "redirects_engaged_per_bundle": 0.5976666666666667,
+     "lure_chains_per_bundle": 0.5524166666666667,
+     "dead_ends_per_bundle": 0.29708333333333325,
+     "dead_end_exposures_per_bundle": 0.12183333333333332
+    },
+    "MAPPO_CF": {
+     "P1": 0.2807777777777778,
+     "E1": 8.745833333333334,
+     "joint_protection": 0.0075,
+     "reward_per_bundle": 20.667958333333335,
+     "cost_per_bundle": 16.658791666666666,
+     "exposed": 0.31861111111111107,
+     "depth": 8.458277777777777,
+     "denial_rate": 0.19680827013284374,
+     "useful_high_share": 0.8302535080353373,
+     "lure_engagements_per_bundle": 4.466166666666667,
+     "handoffs_reserved_per_bundle": 4.046250000000001,
+     "redirects_engaged_per_bundle": 1.5300833333333332,
+     "lure_chains_per_bundle": 1.1115833333333334,
+     "dead_ends_per_bundle": 0.2169166666666667,
+     "dead_end_exposures_per_bundle": 0.08941666666666667
+    },
+    "IPPO_CF": {
+     "P1": 0.2573888888888889,
+     "E1": 8.744638888888888,
+     "joint_protection": 0.0042499999999999994,
+     "reward_per_bundle": 20.030624999999997,
+     "cost_per_bundle": 17.02304166666666,
+     "exposed": 0.33947222222222223,
+     "depth": 8.550666666666666,
+     "denial_rate": 0.277265085132007,
+     "useful_high_share": 0.7180831498162024,
+     "lure_engagements_per_bundle": 6.855500000000001,
+     "handoffs_reserved_per_bundle": 5.988583333333334,
+     "redirects_engaged_per_bundle": 3.6525833333333333,
+     "lure_chains_per_bundle": 0.6129166666666667,
+     "dead_ends_per_bundle": 0.3821666666666667,
+     "dead_end_exposures_per_bundle": 0.15491666666666667
+    },
+    "MAPPO_CF_silent": {
+     "P1": 0.26994444444444443,
+     "E1": 8.47275,
+     "joint_protection": 0.006666666666666668,
+     "reward_per_bundle": 18.468766666666667,
+     "cost_per_bundle": 16.83781666666666,
+     "exposed": 0.33875,
+     "depth": 7.995972222222223,
+     "denial_rate": 0.20673989980986102,
+     "useful_high_share": 0.8439331867564948,
+     "lure_engagements_per_bundle": 4.1225000000000005,
+     "handoffs_reserved_per_bundle": 3.542333333333333,
+     "redirects_engaged_per_bundle": 1.2371666666666665,
+     "lure_chains_per_bundle": 1.0084166666666667,
+     "dead_ends_per_bundle": 0.3923333333333333,
+     "dead_end_exposures_per_bundle": 0.16508333333333333
+    },
+    "IPPO_TD": {
+     "P1": 0.24230555555555555,
+     "E1": 8.292305555555554,
+     "joint_protection": 0.0034166666666666664,
+     "reward_per_bundle": 17.926475,
+     "cost_per_bundle": 16.57085833333333,
+     "exposed": 0.3288333333333333,
+     "depth": 8.04336111111111,
+     "denial_rate": 0.3506406790799919,
+     "useful_high_share": 0.7787596887451235,
+     "lure_engagements_per_bundle": 4.7594166666666675,
+     "handoffs_reserved_per_bundle": 4.006333333333333,
+     "redirects_engaged_per_bundle": 2.04975,
+     "lure_chains_per_bundle": 0.4984166666666667,
+     "dead_ends_per_bundle": 0.46333333333333326,
+     "dead_end_exposures_per_bundle": 0.1815
+    },
+    "MAPPO_TD": {
+     "P1": 0.2735833333333334,
+     "E1": 8.361055555555556,
+     "joint_protection": 0.004666666666666666,
+     "reward_per_bundle": 16.59538333333333,
+     "cost_per_bundle": 18.40703333333333,
+     "exposed": 0.3179444444444445,
+     "depth": 7.172444444444444,
+     "denial_rate": 0.22063342044798975,
+     "useful_high_share": 0.878166108378761,
+     "lure_engagements_per_bundle": 3.504,
+     "handoffs_reserved_per_bundle": 3.0645833333333337,
+     "redirects_engaged_per_bundle": 1.0651666666666666,
+     "lure_chains_per_bundle": 0.8067499999999999,
+     "dead_ends_per_bundle": 0.24300000000000002,
+     "dead_end_exposures_per_bundle": 0.09758333333333333
+    },
+    "IPPO_long": {
+     "P1": 0.2753055555555555,
+     "E1": 8.315916666666666,
+     "joint_protection": 0.0052499999999999995,
+     "reward_per_bundle": 18.156041666666667,
+     "cost_per_bundle": 16.944291666666665,
+     "exposed": 0.31224999999999997,
+     "depth": 7.447833333333333,
+     "denial_rate": 0.2124187820683367,
+     "useful_high_share": 0.8591742042725319,
+     "lure_engagements_per_bundle": 3.3663333333333325,
+     "handoffs_reserved_per_bundle": 2.9837499999999997,
+     "redirects_engaged_per_bundle": 1.158,
+     "lure_chains_per_bundle": 0.7656666666666668,
+     "dead_ends_per_bundle": 0.18891666666666665,
+     "dead_end_exposures_per_bundle": 0.07483333333333334
+    }
+   },
+   "contrasts": {
+    "MAPPO_CF - IPPO": {
+     "P1": {
+      "mean": 0.02713888888888889,
+      "by_fold": {
+       "MF1": 0.03847222222222223,
+       "MF2": 0.026944444444444444,
+       "MF3": -0.016527777777777773,
+       "MF4": 0.01819444444444445,
+       "MF5": 0.0686111111111111
+      },
+      "folds_positive": 4,
+      "folds": 5,
+      "pairs": 50,
+      "low": 0.01452948751354383,
+      "high": 0.039748290264233946,
+      "p_two_sided": 0.00010667414606230138,
+      "se": 0.006209829755855455,
+      "df": 34.785707534822755
+     },
+     "E1": {
+      "mean": 0.9526944444444444,
+      "by_fold": {
+       "MF1": 0.7890277777777778,
+       "MF2": 1.4479166666666667,
+       "MF3": 0.6540277777777778,
+       "MF4": 0.745972222222222,
+       "MF5": 1.1265277777777778
+      },
+      "folds_positive": 5,
+      "folds": 5,
+      "pairs": 50,
+      "low": 0.8349362493332817,
+      "high": 1.070452639555607,
+      "p_two_sided": 1.2344374073322877e-19,
+      "se": 0.05832339788992589,
+      "df": 41.32699191748733
+     },
+     "reward_per_bundle": {
+      "mean": 5.002799999999999,
+      "by_fold": {
+       "MF1": 3.4413749999999985,
+       "MF2": 8.654583333333331,
+       "MF3": 4.464416666666665,
+       "MF4": 2.931125,
+       "MF5": 5.522500000000002
+      },
+      "folds_positive": 5,
+      "folds": 5,
+      "pairs": 50,
+      "low": 3.986291892930474,
+      "high": 6.019308107069524,
+      "p_two_sided": 3.586353101549229e-11,
+      "se": 0.49799341734518504,
+      "df": 30.377796011960633
+     },
+     "cost_per_bundle": {
+      "mean": 0.7221999999999994,
+      "by_fold": {
+       "MF1": 1.4911249999999998,
+       "MF2": -0.14916666666666512,
+       "MF3": 0.234333333333333,
+       "MF4": 1.386791666666666,
+       "MF5": 0.6479166666666636
+      },
+      "folds_positive": 4,
+      "folds": 5,
+      "pairs": 50,
+      "low": 0.037096529993990934,
+      "high": 1.4073034700060079,
+      "p_two_sided": 0.039633285697325576,
+      "se": 0.33245782065614293,
+      "df": 24.719786783312653
+     }
+    },
+    "MAPPO_CF - IPPO_CF": {
+     "P1": {
+      "mean": 0.02338888888888889,
+      "by_fold": {
+       "MF1": 0.027916666666666666,
+       "MF2": 0.023611111111111117,
+       "MF3": 0.005416666666666667,
+       "MF4": 0.029722222222222226,
+       "MF5": 0.030277777777777782
+      },
+      "folds_positive": 5,
+      "folds": 5,
+      "pairs": 50,
+      "low": 0.016377302687721574,
+      "high": 0.030400475090056205,
+      "p_two_sided": 3.844091257786477e-08,
+      "se": 0.0034721358013936623,
+      "df": 41.103136528186056
+     },
+     "E1": {
+      "mean": 0.0011944444444445053,
+      "by_fold": {
+       "MF1": -0.027222222222222304,
+       "MF2": 0.028055555555556035,
+       "MF3": -0.11819444444444427,
+       "MF4": 0.11527777777777767,
+       "MF5": 0.008055555555555394
+      },
+      "folds_positive": 3,
+      "folds": 5,
+      "pairs": 50,
+      "low": -0.08652920092412908,
+      "high": 0.0889180898130181,
+      "p_two_sided": 0.9781426344974761,
+      "se": 0.043304997264355584,
+      "df": 37.25937939480761
+     },
+     "reward_per_bundle": {
+      "mean": 0.6373333333333335,
+      "by_fold": {
+       "MF1": -0.14991666666666675,
+       "MF2": 1.8527083333333347,
+       "MF3": 0.060083333333332864,
+       "MF4": 0.6189166666666669,
+       "MF5": 0.8048749999999998
+      },
+      "folds_positive": 4,
+      "folds": 5,
+      "pairs": 50,
+      "low": -0.14459641324740558,
+      "high": 1.4192630799140726,
+      "p_two_sided": 0.10368298849378572,
+      "se": 0.3707838081993864,
+      "df": 17.102127760432168
+     },
+     "cost_per_bundle": {
+      "mean": -0.36425,
+      "by_fold": {
+       "MF1": 0.1549166666666663,
+       "MF2": -1.197708333333332,
+       "MF3": -0.9913333333333325,
+       "MF4": 0.6931666666666654,
+       "MF5": -0.48029166666666717
+      },
+      "folds_positive": 2,
+      "folds": 5,
+      "pairs": 50,
+      "low": -0.8256320261382926,
+      "high": 0.09713202613829247,
+      "p_two_sided": 0.1101837742925284,
+      "se": 0.2096942903032947,
+      "df": 11.029781095892707
+     }
+    },
+    "MAPPO_CF - MAPPO": {
+     "P1": {
+      "mean": 0.035472222222222224,
+      "by_fold": {
+       "MF1": 0.0475,
+       "MF2": 0.041527777777777775,
+       "MF3": -0.016805555555555553,
+       "MF4": 0.04055555555555557,
+       "MF5": 0.06458333333333334
+      },
+      "folds_positive": 4,
+      "folds": 5,
+      "pairs": 50,
+      "low": 0.022371774862512,
+      "high": 0.048572669581932446,
+      "p_two_sided": 2.4077881780200532e-06,
+      "se": 0.0064887195035392324,
+      "df": 41.394065770950256
+     },
+     "E1": {
+      "mean": 0.9613333333333334,
+      "by_fold": {
+       "MF1": 0.9081944444444444,
+       "MF2": 1.4272222222222224,
+       "MF3": 0.5016666666666667,
+       "MF4": 0.8695833333333335,
+       "MF5": 1.1
+      },
+      "folds_positive": 5,
+      "folds": 5,
+      "pairs": 50,
+      "low": 0.8397827655396862,
+      "high": 1.0828839011269804,
+      "p_two_sided": 7.330315681055089e-19,
+      "se": 0.060120433828990336,
+      "df": 39.5545648964844
+     },
+     "reward_per_bundle": {
+      "mean": 5.50165,
+      "by_fold": {
+       "MF1": 4.0623749999999985,
+       "MF2": 9.489499999999998,
+       "MF3": 3.9331249999999995,
+       "MF4": 4.865416666666666,
+       "MF5": 5.157833333333334
+      },
+      "folds_positive": 5,
+      "folds": 5,
+      "pairs": 50,
+      "low": 4.158863955386166,
+      "high": 6.8444360446138335,
+      "p_two_sided": 8.388383356430748e-09,
+      "se": 0.6521905185721668,
+      "df": 25.157203967231546
+     },
+     "cost_per_bundle": {
+      "mean": 0.3035999999999994,
+      "by_fold": {
+       "MF1": 1.6409583333333337,
+       "MF2": -1.087416666666666,
+       "MF3": 0.05187499999999971,
+       "MF4": 0.10666666666666487,
+       "MF5": 0.8059166666666648
+      },
+      "folds_positive": 4,
+      "folds": 5,
+      "pairs": 50,
+      "low": -0.527452393991684,
+      "high": 1.1346523939916828,
+      "p_two_sided": 0.45181665186377173,
+      "se": 0.3943927561790951,
+      "df": 17.284913283140355
+     }
+    },
+    "MAPPO_CF - MAPPO_TD": {
+     "P1": {
+      "mean": 0.007194444444444445,
+      "by_fold": {
+       "MF1": 0.028611111111111115,
+       "MF2": -0.0029166666666666672,
+       "MF3": -0.029444444444444447,
+       "MF4": -0.0022222222222222144,
+       "MF5": 0.04194444444444444
+      },
+      "folds_positive": 2,
+      "folds": 5,
+      "pairs": 50,
+      "low": -0.0011307791695640374,
+      "high": 0.015519668058452927,
+      "p_two_sided": 0.08810394388017068,
+      "se": 0.004099761192817751,
+      "df": 34.735524774949184
+     },
+     "E1": {
+      "mean": 0.38477777777777766,
+      "by_fold": {
+       "MF1": 0.2486111111111108,
+       "MF2": 0.6972222222222224,
+       "MF3": -0.05263888888888877,
+       "MF4": 0.4291666666666664,
+       "MF5": 0.6015277777777774
+      },
+      "folds_positive": 4,
+      "folds": 5,
+      "pairs": 50,
+      "low": 0.25876078053330054,
+      "high": 0.5107947750222548,
+      "p_two_sided": 3.327339575550719e-07,
+      "se": 0.062227332517218716,
+      "df": 37.59708667846718
+     },
+     "reward_per_bundle": {
+      "mean": 4.0725750000000005,
+      "by_fold": {
+       "MF1": 1.404083333333333,
+       "MF2": 7.019999999999999,
+       "MF3": 3.9943749999999993,
+       "MF4": 2.9210416666666683,
+       "MF5": 5.023375000000001
+      },
+      "folds_positive": 5,
+      "folds": 5,
+      "pairs": 50,
+      "low": 3.0534995134650975,
+      "high": 5.0916504865349035,
+      "p_two_sided": 6.428293791646157e-10,
+      "se": 0.5041441410257144,
+      "df": 39.7966938610983
+     },
+     "cost_per_bundle": {
+      "mean": -1.7482416666666687,
+      "by_fold": {
+       "MF1": -0.11033333333333459,
+       "MF2": -2.4441666666666664,
+       "MF3": -3.147708333333334,
+       "MF4": -0.863958333333338,
+       "MF5": -2.1750416666666714
+      },
+      "folds_positive": 0,
+      "folds": 5,
+      "pairs": 50,
+      "low": -2.440459256355994,
+      "high": -1.0560240769773435,
+      "p_two_sided": 9.17284429977637e-06,
+      "se": 0.3420400515656025,
+      "df": 38.3480045853763
+     }
+    },
+    "MAPPO_CF - IPPO_TD": {
+     "P1": {
+      "mean": 0.03847222222222223,
+      "by_fold": {
+       "MF1": 0.051944444444444446,
+       "MF2": 0.03958333333333333,
+       "MF3": 0.026944444444444448,
+       "MF4": 0.02611111111111112,
+       "MF5": 0.04777777777777777
+      },
+      "folds_positive": 5,
+      "folds": 5,
+      "pairs": 50,
+      "low": 0.02967386809245398,
+      "high": 0.04727057635199047,
+      "p_two_sided": 6.566423203855472e-11,
+      "se": 0.004351782899374943,
+      "df": 39.55649918966037
+     },
+     "E1": {
+      "mean": 0.4535277777777777,
+      "by_fold": {
+       "MF1": 0.28722222222222216,
+       "MF2": 0.5256944444444446,
+       "MF3": -0.15874999999999995,
+       "MF4": 1.0776388888888886,
+       "MF5": 0.5358333333333333
+      },
+      "folds_positive": 4,
+      "folds": 5,
+      "pairs": 50,
+      "low": 0.29200588212584266,
+      "high": 0.6150496734297127,
+      "p_two_sided": 3.2367809970138232e-06,
+      "se": 0.07897379961339857,
+      "df": 28.99033214805198
+     },
+     "reward_per_bundle": {
+      "mean": 2.741483333333334,
+      "by_fold": {
+       "MF1": 1.4572083333333339,
+       "MF2": 4.240708333333333,
+       "MF3": 1.2069166666666669,
+       "MF4": 3.4193333333333356,
+       "MF5": 3.383250000000001
+      },
+      "folds_positive": 5,
+      "folds": 5,
+      "pairs": 50,
+      "low": 1.6809052004458944,
+      "high": 3.8020614662207732,
+      "p_two_sided": 1.2509332539461084e-05,
+      "se": 0.5176593609075228,
+      "df": 27.88270385771139
+     },
+     "cost_per_bundle": {
+      "mean": 0.08793333333333109,
+      "by_fold": {
+       "MF1": 0.7444583333333318,
+       "MF2": -0.7152916666666673,
+       "MF3": -1.0094166666666666,
+       "MF4": 2.053166666666663,
+       "MF5": -0.6332500000000053
+      },
+      "folds_positive": 2,
+      "folds": 5,
+      "pairs": 50,
+      "low": -0.3967308032996686,
+      "high": 0.5725974699663308,
+      "p_two_sided": 0.7112849955677525,
+      "se": 0.2347543174309455,
+      "df": 23.855792176617964
+     }
+    },
+    "MAPPO_CF - IPPO_long": {
+     "P1": {
+      "mean": 0.005472222222222221,
+      "by_fold": {
+       "MF1": 0.025000000000000005,
+       "MF2": 0.0009722222222222299,
+       "MF3": -0.03569444444444445,
+       "MF4": 0.01625,
+       "MF5": 0.020833333333333325
+      },
+      "folds_positive": 4,
+      "folds": 5,
+      "pairs": 50,
+      "low": -0.0019541986541435057,
+      "high": 0.012898643098587948,
+      "p_two_sided": 0.14356917590880872,
+      "se": 0.0036562117126599076,
+      "df": 34.491145522263636
+     },
+     "E1": {
+      "mean": 0.4299166666666667,
+      "by_fold": {
+       "MF1": 0.3605555555555555,
+       "MF2": 0.530416666666667,
+       "MF3": 0.04833333333333343,
+       "MF4": 0.5945833333333332,
+       "MF5": 0.6156944444444443
+      },
+      "folds_positive": 5,
+      "folds": 5,
+      "pairs": 50,
+      "low": 0.31004546327009763,
+      "high": 0.5497878700632358,
+      "p_two_sided": 8.35611934673904e-09,
+      "se": 0.059315727580539546,
+      "df": 40.11122167276851
+     },
+     "reward_per_bundle": {
+      "mean": 2.5119166666666666,
+      "by_fold": {
+       "MF1": 1.3566249999999997,
+       "MF2": 3.4807500000000005,
+       "MF3": 1.5805833333333337,
+       "MF4": 3.762833333333333,
+       "MF5": 2.3787916666666673
+      },
+      "folds_positive": 5,
+      "folds": 5,
+      "pairs": 50,
+      "low": 1.3362431438254738,
+      "high": 3.6875901895078593,
+      "p_two_sided": 0.00013435288751494624,
+      "se": 0.5763987266496458,
+      "df": 30.934710985139446
+     },
+     "cost_per_bundle": {
+      "mean": -0.28550000000000103,
+      "by_fold": {
+       "MF1": 0.5087916666666654,
+       "MF2": -0.6415833333333326,
+       "MF3": -1.2714166666666675,
+       "MF4": -0.503250000000001,
+       "MF5": 0.4799583333333306
+      },
+      "folds_positive": 2,
+      "folds": 5,
+      "pairs": 50,
+      "low": -1.0676125998372097,
+      "high": 0.4966125998372077,
+      "p_two_sided": 0.4566528676374325,
+      "se": 0.3766299395606472,
+      "df": 21.511395515338144
+     }
+    },
+    "MAPPO_CF - MAPPO_CF_silent": {
+     "P1": {
+      "mean": 0.010833333333333339,
+      "by_fold": {
+       "MF1": 0.023055555555555565,
+       "MF2": 0.011250000000000005,
+       "MF3": 0.01180555555555556,
+       "MF4": -0.00041666666666665406,
+       "MF5": 0.00847222222222222
+      },
+      "folds_positive": 4,
+      "folds": 5,
+      "pairs": 50,
+      "low": 0.004769815734480808,
+      "high": 0.016896850932185868,
+      "p_two_sided": 0.0009698435470375571,
+      "se": 0.002973476716910397,
+      "df": 31.11751900680653
+     },
+     "E1": {
+      "mean": 0.27308333333333334,
+      "by_fold": {
+       "MF1": 0.21930555555555556,
+       "MF2": 0.3045833333333336,
+       "MF3": 0.14861111111111108,
+       "MF4": 0.6712499999999997,
+       "MF5": 0.021666666666666678
+      },
+      "folds_positive": 5,
+      "folds": 5,
+      "pairs": 50,
+      "low": 0.18433252327913607,
+      "high": 0.3618341433875306,
+      "p_two_sided": 2.3906307325233726e-07,
+      "se": 0.04390161852430386,
+      "df": 39.67951378617814
+     },
+     "reward_per_bundle": {
+      "mean": 2.1991916666666667,
+      "by_fold": {
+       "MF1": 0.9899583333333337,
+       "MF2": 2.9564166666666667,
+       "MF3": 0.7150833333333333,
+       "MF4": 6.328958333333333,
+       "MF5": 0.005541666666666956
+      },
+      "folds_positive": 5,
+      "folds": 5,
+      "pairs": 50,
+      "low": 1.4697048291292936,
+      "high": 2.92867850420404,
+      "p_two_sided": 1.789916757134441e-06,
+      "se": 0.3539637930387899,
+      "df": 24.676591008786644
+     },
+     "cost_per_bundle": {
+      "mean": -0.17902500000000046,
+      "by_fold": {
+       "MF1": 0.9746249999999994,
+       "MF2": -0.17224999999999965,
+       "MF3": 0.5936666666666662,
+       "MF4": -2.672708333333334,
+       "MF5": 0.38154166666666567
+      },
+      "folds_positive": 3,
+      "folds": 5,
+      "pairs": 50,
+      "low": -0.6834797269553331,
+      "high": 0.32542972695533223,
+      "p_two_sided": 0.4621658438131248,
+      "se": 0.23748691443808218,
+      "df": 15.617138265584012
+     }
+    },
+    "MAPPO - IPPO": {
+     "P1": {
+      "mean": -0.008333333333333335,
+      "by_fold": {
+       "MF1": -0.009027777777777773,
+       "MF2": -0.014583333333333334,
+       "MF3": 0.00027777777777777957,
+       "MF4": -0.02236111111111112,
+       "MF5": 0.004027777777777778
+      },
+      "folds_positive": 2,
+      "folds": 5,
+      "pairs": 50,
+      "low": -0.023818628337476715,
+      "high": 0.0071519616708100465,
+      "p_two_sided": 0.2823169686450235,
+      "se": 0.007634617211921313,
+      "df": 35.89494658256245
+     },
+     "E1": {
+      "mean": -0.008638888888888979,
+      "by_fold": {
+       "MF1": -0.11916666666666664,
+       "MF2": 0.020694444444444394,
+       "MF3": 0.15236111111111103,
+       "MF4": -0.12361111111111142,
+       "MF5": 0.02652777777777775
+      },
+      "folds_positive": 3,
+      "folds": 5,
+      "pairs": 50,
+      "low": -0.1168457528390148,
+      "high": 0.09956797506123685,
+      "p_two_sided": 0.8727784389710798,
+      "se": 0.053621244964310866,
+      "df": 42.06809831630859
+     },
+     "reward_per_bundle": {
+      "mean": -0.4988500000000003,
+      "by_fold": {
+       "MF1": -0.6210000000000007,
+       "MF2": -0.8349166666666671,
+       "MF3": 0.5312916666666657,
+       "MF4": -1.9342916666666656,
+       "MF5": 0.36466666666666664
+      },
+      "folds_positive": 2,
+      "folds": 5,
+      "pairs": 50,
+      "low": -1.76601782186323,
+      "high": 0.7683178218632296,
+      "p_two_sided": 0.4261456078286215,
+      "se": 0.6172819132177794,
+      "df": 26.725064865019316
+     },
+     "cost_per_bundle": {
+      "mean": 0.41859999999999997,
+      "by_fold": {
+       "MF1": -0.14983333333333385,
+       "MF2": 0.9382500000000009,
+       "MF3": 0.1824583333333333,
+       "MF4": 1.280125000000001,
+       "MF5": -0.15800000000000125
+      },
+      "folds_positive": 3,
+      "folds": 5,
+      "pairs": 50,
+      "low": -0.525379429168233,
+      "high": 1.362579429168233,
+      "p_two_sided": 0.36867123344943925,
+      "se": 0.4566007605355088,
+      "df": 23.254290954566763
+     }
+    },
+    "MAPPO_TD - IPPO_TD": {
+     "P1": {
+      "mean": 0.03127777777777778,
+      "by_fold": {
+       "MF1": 0.023333333333333338,
+       "MF2": 0.0425,
+       "MF3": 0.0563888888888889,
+       "MF4": 0.028333333333333332,
+       "MF5": 0.005833333333333338
+      },
+      "folds_positive": 5,
+      "folds": 5,
+      "pairs": 50,
+      "low": 0.020810456782138775,
+      "high": 0.04174509877341678,
+      "p_two_sided": 3.1477033755357776e-07,
+      "se": 0.00519347881696096,
+      "df": 43.917971705820996
+     },
+     "E1": {
+      "mean": 0.06875000000000009,
+      "by_fold": {
+       "MF1": 0.038611111111111374,
+       "MF2": -0.17152777777777786,
+       "MF3": -0.10611111111111118,
+       "MF4": 0.6484722222222222,
+       "MF5": -0.06569444444444414
+      },
+      "folds_positive": 2,
+      "folds": 5,
+      "pairs": 50,
+      "low": -0.09421825543603662,
+      "high": 0.2317182554360368,
+      "p_two_sided": 0.3982448292860408,
+      "se": 0.08044831889499962,
+      "df": 37.24047511047929
+     },
+     "reward_per_bundle": {
+      "mean": -1.3310916666666661,
+      "by_fold": {
+       "MF1": 0.05312500000000089,
+       "MF2": -2.7792916666666656,
+       "MF3": -2.7874583333333325,
+       "MF4": 0.49829166666666697,
+       "MF5": -1.6401249999999998
+      },
+      "folds_positive": 2,
+      "folds": 5,
+      "pairs": 50,
+      "low": -2.5796764972581276,
+      "high": -0.08250683607520459,
+      "p_two_sided": 0.03732579524176605,
+      "se": 0.6158691187981399,
+      "df": 36.382360786038646
+     },
+     "cost_per_bundle": {
+      "mean": 1.8361750000000001,
+      "by_fold": {
+       "MF1": 0.8547916666666664,
+       "MF2": 1.7288749999999986,
+       "MF3": 2.1382916666666674,
+       "MF4": 2.917125000000001,
+       "MF5": 1.541791666666666
+      },
+      "folds_positive": 5,
+      "folds": 5,
+      "pairs": 50,
+      "low": 1.0066786569875283,
+      "high": 2.665671343012472,
+      "p_two_sided": 8.446856732886782e-05,
+      "se": 0.4069119868076096,
+      "df": 31.379044236109234
+     }
+    },
+    "IPPO_CF - IPPO": {
+     "P1": {
+      "mean": 0.0037499999999999977,
+      "by_fold": {
+       "MF1": 0.010555555555555565,
+       "MF2": 0.003333333333333327,
+       "MF3": -0.02194444444444444,
+       "MF4": -0.01152777777777778,
+       "MF5": 0.038333333333333316
+      },
+      "folds_positive": 3,
+      "folds": 5,
+      "pairs": 50,
+      "low": -0.011443350435077665,
+      "high": 0.01894335043507766,
+      "p_two_sided": 0.6203737748105257,
+      "se": 0.007510218233510393,
+      "df": 38.80029872775682
+     },
+     "E1": {
+      "mean": 0.9515,
+      "by_fold": {
+       "MF1": 0.8162500000000001,
+       "MF2": 1.419861111111111,
+       "MF3": 0.772222222222222,
+       "MF4": 0.6306944444444443,
+       "MF5": 1.1184722222222223
+      },
+      "folds_positive": 5,
+      "folds": 5,
+      "pairs": 50,
+      "low": 0.830055133508611,
+      "high": 1.072944866491389,
+      "p_two_sided": 3.076161846993704e-18,
+      "se": 0.05996784975397421,
+      "df": 37.563891755223224
+     },
+     "reward_per_bundle": {
+      "mean": 4.365466666666666,
+      "by_fold": {
+       "MF1": 3.5912916666666654,
+       "MF2": 6.801874999999998,
+       "MF3": 4.404333333333332,
+       "MF4": 2.3122083333333334,
+       "MF5": 4.717625000000002
+      },
+      "folds_positive": 5,
+      "folds": 5,
+      "pairs": 50,
+      "low": 3.4472619489593797,
+      "high": 5.283671384373953,
+      "p_two_sided": 2.4181632200134872e-11,
+      "se": 0.4520705594713513,
+      "df": 34.523844199345646
+     },
+     "cost_per_bundle": {
+      "mean": 1.0864499999999995,
+      "by_fold": {
+       "MF1": 1.3362083333333337,
+       "MF2": 1.048541666666667,
+       "MF3": 1.2256666666666658,
+       "MF4": 0.6936250000000005,
+       "MF5": 1.1282083333333308
+      },
+      "folds_positive": 5,
+      "folds": 5,
+      "pairs": 50,
+      "low": 0.5497546805200011,
+      "high": 1.6231453194799979,
+      "p_two_sided": 0.00027219002453731696,
+      "se": 0.2624474227180713,
+      "df": 29.087251207503858
+     }
+    },
+    "IPPO_TD - IPPO": {
+     "P1": {
+      "mean": -0.011333333333333332,
+      "by_fold": {
+       "MF1": -0.013472222222222219,
+       "MF2": -0.01263888888888889,
+       "MF3": -0.043472222222222225,
+       "MF4": -0.007916666666666674,
+       "MF5": 0.020833333333333336
+      },
+      "folds_positive": 1,
+      "folds": 5,
+      "pairs": 50,
+      "low": -0.027785495883232453,
+      "high": 0.00511882921656579,
+      "p_two_sided": 0.1716155827468769,
+      "se": 0.00814389619699869,
+      "df": 40.57522971611812
+     },
+     "E1": {
+      "mean": 0.4991666666666667,
+      "by_fold": {
+       "MF1": 0.5018055555555556,
+       "MF2": 0.9222222222222222,
+       "MF3": 0.8127777777777776,
+       "MF4": -0.33166666666666667,
+       "MF5": 0.5906944444444445
+      },
+      "folds_positive": 4,
+      "folds": 5,
+      "pairs": 50,
+      "low": 0.3438362893724294,
+      "high": 0.654497043960904,
+      "p_two_sided": 1.6989204645302973e-07,
+      "se": 0.07646469527024166,
+      "df": 34.38814336641237
+     },
+     "reward_per_bundle": {
+      "mean": 2.2613166666666658,
+      "by_fold": {
+       "MF1": 1.9841666666666646,
+       "MF2": 4.413874999999999,
+       "MF3": 3.257499999999999,
+       "MF4": -0.488208333333335,
+       "MF5": 2.1392499999999997
+      },
+      "folds_positive": 4,
+      "folds": 5,
+      "pairs": 50,
+      "low": 1.2295678831658352,
+      "high": 3.2930654501674965,
+      "p_two_sided": 7.546965411914981e-05,
+      "se": 0.5097042957640932,
+      "df": 38.10528632694075
+     },
+     "cost_per_bundle": {
+      "mean": 0.6342666666666684,
+      "by_fold": {
+       "MF1": 0.7466666666666681,
+       "MF2": 0.5661250000000022,
+       "MF3": 1.2437499999999997,
+       "MF4": -0.6663749999999968,
+       "MF5": 1.2811666666666688
+      },
+      "folds_positive": 4,
+      "folds": 5,
+      "pairs": 50,
+      "low": -0.01982281078350734,
+      "high": 1.288356144116844,
+      "p_two_sided": 0.05692436577538036,
+      "se": 0.32111346017499115,
+      "df": 31.996553232875478
+     }
+    },
+    "MAPPO_TD - MAPPO": {
+     "P1": {
+      "mean": 0.02827777777777778,
+      "by_fold": {
+       "MF1": 0.018888888888888893,
+       "MF2": 0.04444444444444444,
+       "MF3": 0.01263888888888889,
+       "MF4": 0.04277777777777778,
+       "MF5": 0.022638888888888896
+      },
+      "folds_positive": 5,
+      "folds": 5,
+      "pairs": 50,
+      "low": 0.012461304636520745,
+      "high": 0.044094250919034815,
+      "p_two_sided": 0.0008398915325242022,
+      "se": 0.007822896032286355,
+      "df": 39.533755165156805
+     },
+     "E1": {
+      "mean": 0.5765555555555557,
+      "by_fold": {
+       "MF1": 0.6595833333333336,
+       "MF2": 0.73,
+       "MF3": 0.5543055555555555,
+       "MF4": 0.440416666666667,
+       "MF5": 0.4984722222222226
+      },
+      "folds_positive": 5,
+      "folds": 5,
+      "pairs": 50,
+      "low": 0.4053428577822429,
+      "high": 0.7477682533288685,
+      "p_two_sided": 3.139304270580955e-08,
+      "se": 0.08478038885676967,
+      "df": 41.037655010383865
+     },
+     "reward_per_bundle": {
+      "mean": 1.4290749999999997,
+      "by_fold": {
+       "MF1": 2.658291666666666,
+       "MF2": 2.469500000000001,
+       "MF3": -0.061249999999999714,
+       "MF4": 1.9443749999999977,
+       "MF5": 0.13445833333333362
+      },
+      "folds_positive": 4,
+      "folds": 5,
+      "pairs": 50,
+      "low": -0.12471699480639065,
+      "high": 2.9828669948063897,
+      "p_two_sided": 0.07008785104731903,
+      "se": 0.7609211406827666,
+      "df": 30.099919012846158
+     },
+     "cost_per_bundle": {
+      "mean": 2.051841666666668,
+      "by_fold": {
+       "MF1": 1.7512916666666682,
+       "MF2": 1.3567500000000001,
+       "MF3": 3.199583333333334,
+       "MF4": 0.970625000000003,
+       "MF5": 2.9809583333333363
+      },
+      "folds_positive": 5,
+      "folds": 5,
+      "pairs": 50,
+      "low": 1.0790175767489463,
+      "high": 3.02466575658439,
+      "p_two_sided": 0.00018420219051841673,
+      "se": 0.4742134652018053,
+      "df": 27.108128879616217
+     }
+    }
+   }
+  },
+  "no_dead_end_risk": {
+   "arms": {
+    "IPPO": {
+     "P1": 0.3636388888888889,
+     "E1": 9.919666666666666,
+     "joint_protection": 0.04891666666666667,
+     "reward_per_bundle": 18.854975000000003,
+     "cost_per_bundle": 20.812525,
+     "exposed": 0.3433611111111111,
+     "depth": 6.577000000000001,
+     "denial_rate": 0.010335228660646744,
+     "useful_high_share": 0.961466848930489,
+     "lure_engagements_per_bundle": 2.3181666666666665,
+     "handoffs_reserved_per_bundle": 1.9056666666666668,
+     "redirects_engaged_per_bundle": 0.7744166666666666,
+     "lure_chains_per_bundle": 0.7395833333333333,
+     "dead_ends_per_bundle": 0.26808333333333334,
+     "dead_end_exposures_per_bundle": 0.0
+    },
+    "MAPPO": {
+     "P1": 0.348,
+     "E1": 9.81786111111111,
+     "joint_protection": 0.04475,
+     "reward_per_bundle": 18.17565833333333,
+     "cost_per_bundle": 21.227341666666668,
+     "exposed": 0.3360833333333333,
+     "depth": 6.711,
+     "denial_rate": 0.012431679815753684,
+     "useful_high_share": 0.9502984444398521,
+     "lure_engagements_per_bundle": 2.2576666666666667,
+     "handoffs_reserved_per_bundle": 1.8530000000000002,
+     "redirects_engaged_per_bundle": 0.7355833333333334,
+     "lure_chains_per_bundle": 0.6993333333333334,
+     "dead_ends_per_bundle": 0.26325000000000004,
+     "dead_end_exposures_per_bundle": 0.0
+    },
+    "MAPPO_CF": {
+     "P1": 0.3828888888888889,
+     "E1": 11.068027777777777,
+     "joint_protection": 0.05558333333333334,
+     "reward_per_bundle": 24.504083333333334,
+     "cost_per_bundle": 21.704,
+     "exposed": 0.3336388888888889,
+     "depth": 9.224277777777777,
+     "denial_rate": 0.006677830413449469,
+     "useful_high_share": 0.8536970054001276,
+     "lure_engagements_per_bundle": 4.561999999999999,
+     "handoffs_reserved_per_bundle": 4.187833333333333,
+     "redirects_engaged_per_bundle": 1.6447499999999997,
+     "lure_chains_per_bundle": 1.2514166666666666,
+     "dead_ends_per_bundle": 0.14375,
+     "dead_end_exposures_per_bundle": 0.0
+    },
+    "IPPO_CF": {
+     "P1": 0.3745,
+     "E1": 11.14175,
+     "joint_protection": 0.050083333333333334,
+     "reward_per_bundle": 23.762724999999996,
+     "cost_per_bundle": 23.00994166666667,
+     "exposed": 0.3419444444444445,
+     "depth": 9.430361111111111,
+     "denial_rate": 0.03111954256495446,
+     "useful_high_share": 0.7268080965285055,
+     "lure_engagements_per_bundle": 7.340416666666667,
+     "handoffs_reserved_per_bundle": 6.453083333333334,
+     "redirects_engaged_per_bundle": 4.020333333333333,
+     "lure_chains_per_bundle": 0.8926666666666667,
+     "dead_ends_per_bundle": 0.35283333333333333,
+     "dead_end_exposures_per_bundle": 0.0
+    },
+    "MAPPO_CF_silent": {
+     "P1": 0.38372222222222224,
+     "E1": 10.948666666666664,
+     "joint_protection": 0.05658333333333333,
+     "reward_per_bundle": 22.426041666666663,
+     "cost_per_bundle": 22.838208333333334,
+     "exposed": 0.34230555555555553,
+     "depth": 8.911750000000001,
+     "denial_rate": 0.003322791734381117,
+     "useful_high_share": 0.8486204345573013,
+     "lure_engagements_per_bundle": 4.24775,
+     "handoffs_reserved_per_bundle": 3.81875,
+     "redirects_engaged_per_bundle": 1.3964166666666666,
+     "lure_chains_per_bundle": 1.2101666666666666,
+     "dead_ends_per_bundle": 0.20566666666666666,
+     "dead_end_exposures_per_bundle": 0.0
+    },
+    "IPPO_TD": {
+     "P1": 0.33708333333333335,
+     "E1": 11.109666666666666,
+     "joint_protection": 0.03525,
+     "reward_per_bundle": 21.775074999999998,
+     "cost_per_bundle": 23.913341666666668,
+     "exposed": 0.3249444444444444,
+     "depth": 8.95036111111111,
+     "denial_rate": 0.07187662820830235,
+     "useful_high_share": 0.7715046248039343,
+     "lure_engagements_per_bundle": 5.108916666666667,
+     "handoffs_reserved_per_bundle": 4.3334166666666665,
+     "redirects_engaged_per_bundle": 2.430416666666667,
+     "lure_chains_per_bundle": 0.8326666666666667,
+     "dead_ends_per_bundle": 0.4488333333333333,
+     "dead_end_exposures_per_bundle": 0.0
+    },
+    "MAPPO_TD": {
+     "P1": 0.37891666666666673,
+     "E1": 10.669611111111111,
+     "joint_protection": 0.05249999999999999,
+     "reward_per_bundle": 19.360224999999996,
+     "cost_per_bundle": 24.388191666666664,
+     "exposed": 0.33499999999999996,
+     "depth": 7.939111111111112,
+     "denial_rate": 0.012247305425886637,
+     "useful_high_share": 0.8738199911400569,
+     "lure_engagements_per_bundle": 3.510583333333334,
+     "handoffs_reserved_per_bundle": 3.117166666666667,
+     "redirects_engaged_per_bundle": 1.2295000000000003,
+     "lure_chains_per_bundle": 1.00025,
+     "dead_ends_per_bundle": 0.18616666666666665,
+     "dead_end_exposures_per_bundle": 0.0
+    },
+    "IPPO_long": {
+     "P1": 0.37088888888888893,
+     "E1": 10.474916666666665,
+     "joint_protection": 0.05166666666666666,
+     "reward_per_bundle": 21.288991666666664,
+     "cost_per_bundle": 22.012091666666667,
+     "exposed": 0.33344444444444443,
+     "depth": 8.169527777777779,
+     "denial_rate": 0.009513421611578225,
+     "useful_high_share": 0.8728603836429729,
+     "lure_engagements_per_bundle": 3.3985833333333333,
+     "handoffs_reserved_per_bundle": 3.047416666666667,
+     "redirects_engaged_per_bundle": 1.3748333333333334,
+     "lure_chains_per_bundle": 1.0462500000000001,
+     "dead_ends_per_bundle": 0.15466666666666667,
+     "dead_end_exposures_per_bundle": 0.0
+    }
+   },
+   "contrasts": {
+    "MAPPO_CF - IPPO": {
+     "P1": {
+      "mean": 0.01925,
+      "by_fold": {
+       "MF1": 0.03513888888888889,
+       "MF2": 0.011527777777777776,
+       "MF3": -0.020416666666666677,
+       "MF4": 0.002083333333333337,
+       "MF5": 0.06791666666666667
+      },
+      "folds_positive": 4,
+      "folds": 5,
+      "pairs": 50,
+      "low": 0.005760773701357445,
+      "high": 0.03273922629864255,
+      "p_two_sided": 0.0067164349818353425,
+      "se": 0.006597746892716987,
+      "df": 29.233554720377548
+     },
+     "E1": {
+      "mean": 1.1483611111111114,
+      "by_fold": {
+       "MF1": 0.6644444444444446,
+       "MF2": 1.5622222222222224,
+       "MF3": 1.200555555555556,
+       "MF4": 0.8108333333333334,
+       "MF5": 1.5037500000000001
+      },
+      "folds_positive": 5,
+      "folds": 5,
+      "pairs": 50,
+      "low": 1.0193298812966685,
+      "high": 1.2773923409255543,
+      "p_two_sided": 2.4897769757681e-20,
+      "se": 0.06376145436244586,
+      "df": 38.427004131156274
+     },
+     "reward_per_bundle": {
+      "mean": 5.6491083333333325,
+      "by_fold": {
+       "MF1": 3.605999999999999,
+       "MF2": 9.908874999999998,
+       "MF3": 4.882208333333331,
+       "MF4": 2.1686666666666667,
+       "MF5": 7.679791666666667
+      },
+      "folds_positive": 5,
+      "folds": 5,
+      "pairs": 50,
+      "low": 4.655890245877886,
+      "high": 6.642326420788779,
+      "p_two_sided": 2.7257374629624955e-12,
+      "se": 0.48502950676279005,
+      "df": 28.201564846577604
+     },
+     "cost_per_bundle": {
+      "mean": 0.8914749999999996,
+      "by_fold": {
+       "MF1": 0.9402499999999993,
+       "MF2": -0.9230416666666666,
+       "MF3": 1.4619583333333337,
+       "MF4": 2.4805000000000015,
+       "MF5": 0.4977083333333301
+      },
+      "folds_positive": 4,
+      "folds": 5,
+      "pairs": 50,
+      "low": 0.08890166803112232,
+      "high": 1.6940483319688768,
+      "p_two_sided": 0.03116710407889458,
+      "se": 0.3855895923076605,
+      "df": 20.705148863315813
+     }
+    },
+    "MAPPO_CF - IPPO_CF": {
+     "P1": {
+      "mean": 0.008388888888888888,
+      "by_fold": {
+       "MF1": 0.02180555555555556,
+       "MF2": 0.01388888888888889,
+       "MF3": -0.004027777777777792,
+       "MF4": 0.00625,
+       "MF5": 0.00402777777777778
+      },
+      "folds_positive": 4,
+      "folds": 5,
+      "pairs": 50,
+      "low": 0.001398174804926937,
+      "high": 0.01537960297285084,
+      "p_two_sided": 0.020670371639989683,
+      "se": 0.0033897489295245187,
+      "df": 24.35442289311791
+     },
+     "E1": {
+      "mean": -0.07372222222222206,
+      "by_fold": {
+       "MF1": -0.04361111111111118,
+       "MF2": -0.06847222222222218,
+       "MF3": 0.0006944444444448195,
+       "MF4": -0.0036111111111109652,
+       "MF5": -0.2536111111111108
+      },
+      "folds_positive": 1,
+      "folds": 5,
+      "pairs": 50,
+      "low": -0.16558865955905228,
+      "high": 0.01814421511460816,
+      "p_two_sided": 0.11261122577300842,
+      "se": 0.04542119035877066,
+      "df": 39.08772408372617
+     },
+     "reward_per_bundle": {
+      "mean": 0.7413583333333338,
+      "by_fold": {
+       "MF1": 0.6097500000000011,
+       "MF2": 3.2405,
+       "MF3": 2.026833333333332,
+       "MF4": -2.6004166666666655,
+       "MF5": 0.43012500000000103
+      },
+      "folds_positive": 4,
+      "folds": 5,
+      "pairs": 50,
+      "low": -0.12039040802178902,
+      "high": 1.6031070746884566,
+      "p_two_sided": 0.08755309493824269,
+      "se": 0.410971851272785,
+      "df": 18.50043910896918
+     },
+     "cost_per_bundle": {
+      "mean": -1.3059416666666674,
+      "by_fold": {
+       "MF1": -1.2455833333333346,
+       "MF2": -3.151333333333335,
+       "MF3": -2.5230833333333345,
+       "MF4": 2.3537499999999993,
+       "MF5": -1.9634583333333335
+      },
+      "folds_positive": 1,
+      "folds": 5,
+      "pairs": 50,
+      "low": -2.0441079732124057,
+      "high": -0.5677753601209291,
+      "p_two_sided": 0.0018379464789001975,
+      "se": 0.34653963000216453,
+      "df": 15.109376547723604
+     }
+    },
+    "MAPPO_CF - MAPPO": {
+     "P1": {
+      "mean": 0.034888888888888886,
+      "by_fold": {
+       "MF1": 0.03749999999999999,
+       "MF2": 0.02777777777777778,
+       "MF3": 0.03263888888888887,
+       "MF4": 0.02055555555555556,
+       "MF5": 0.05597222222222222
+      },
+      "folds_positive": 5,
+      "folds": 5,
+      "pairs": 50,
+      "low": 0.019779747008458436,
+      "high": 0.049998030769319336,
+      "p_two_sided": 3.32000719735258e-05,
+      "se": 0.007479865520383227,
+      "df": 40.711905747771574
+     },
+     "E1": {
+      "mean": 1.2501666666666669,
+      "by_fold": {
+       "MF1": 0.7468055555555555,
+       "MF2": 1.527638888888889,
+       "MF3": 1.66875,
+       "MF4": 0.8336111111111112,
+       "MF5": 1.4740277777777782
+      },
+      "folds_positive": 5,
+      "folds": 5,
+      "pairs": 50,
+      "low": 1.1264173414379488,
+      "high": 1.373915991895385,
+      "p_two_sided": 2.9956192710404447e-23,
+      "se": 0.06129921387260342,
+      "df": 41.518660923096704
+     },
+     "reward_per_bundle": {
+      "mean": 6.328424999999998,
+      "by_fold": {
+       "MF1": 3.9298333333333333,
+       "MF2": 11.334791666666664,
+       "MF3": 5.465333333333332,
+       "MF4": 4.267374999999999,
+       "MF5": 6.6447916666666655
+      },
+      "folds_positive": 5,
+      "folds": 5,
+      "pairs": 50,
+      "low": 4.936188517692768,
+      "high": 7.720661482307229,
+      "p_two_sided": 1.7135424906049306e-09,
+      "se": 0.6744949778055254,
+      "df": 23.952122643079964
+     },
+     "cost_per_bundle": {
+      "mean": 0.4766583333333335,
+      "by_fold": {
+       "MF1": 0.9693333333333338,
+       "MF2": -2.295208333333335,
+       "MF3": 2.2234166666666666,
+       "MF4": 0.6522083333333353,
+       "MF5": 0.8335416666666664
+      },
+      "folds_positive": 4,
+      "folds": 5,
+      "pairs": 50,
+      "low": -0.7373405351178285,
+      "high": 1.6906572017844956,
+      "p_two_sided": 0.4156179278202569,
+      "se": 0.5692394494907055,
+      "df": 14.902226629018621
+     }
+    },
+    "MAPPO_CF - MAPPO_TD": {
+     "P1": {
+      "mean": 0.003972222222222216,
+      "by_fold": {
+       "MF1": 0.024999999999999994,
+       "MF2": -0.020555555555555566,
+       "MF3": 0.0022222222222222088,
+       "MF4": -0.019027777777777775,
+       "MF5": 0.03222222222222222
+      },
+      "folds_positive": 3,
+      "folds": 5,
+      "pairs": 50,
+      "low": -0.0046905400009170034,
+      "high": 0.012634984445361437,
+      "p_two_sided": 0.3571031379061925,
+      "se": 0.004250161378361119,
+      "df": 31.4932313538266
+     },
+     "E1": {
+      "mean": 0.39841666666666675,
+      "by_fold": {
+       "MF1": -0.003333333333333499,
+       "MF2": 0.5152777777777778,
+       "MF3": 0.6030555555555557,
+       "MF4": 0.28597222222222224,
+       "MF5": 0.5911111111111115
+      },
+      "folds_positive": 4,
+      "folds": 5,
+      "pairs": 50,
+      "low": 0.2790705328872873,
+      "high": 0.5177628004460462,
+      "p_two_sided": 3.70376564023288e-08,
+      "se": 0.059108962326348324,
+      "df": 41.305847841678414
+     },
+     "reward_per_bundle": {
+      "mean": 5.143858333333332,
+      "by_fold": {
+       "MF1": 1.2810833333333336,
+       "MF2": 8.17220833333333,
+       "MF3": 5.368916666666665,
+       "MF4": 4.084749999999999,
+       "MF5": 6.812333333333332
+      },
+      "folds_positive": 5,
+      "folds": 5,
+      "pairs": 50,
+      "low": 3.972940838750562,
+      "high": 6.314775827916103,
+      "p_two_sided": 1.4565656254959282e-10,
+      "se": 0.5769364970096708,
+      "df": 35.274614883338835
+     },
+     "cost_per_bundle": {
+      "mean": -2.6841916666666683,
+      "by_fold": {
+       "MF1": -1.1127500000000012,
+       "MF2": -3.901791666666668,
+       "MF3": -2.0943333333333327,
+       "MF4": -2.5768333333333393,
+       "MF5": -3.7352500000000006
+      },
+      "folds_positive": 0,
+      "folds": 5,
+      "pairs": 50,
+      "low": -3.711393956628509,
+      "high": -1.6569893767048276,
+      "p_two_sided": 6.515651758680927e-06,
+      "se": 0.5057985845728161,
+      "df": 34.64469941090196
+     }
+    },
+    "MAPPO_CF - IPPO_TD": {
+     "P1": {
+      "mean": 0.04580555555555555,
+      "by_fold": {
+       "MF1": 0.045,
+       "MF2": 0.042083333333333334,
+       "MF3": 0.09749999999999999,
+       "MF4": 0.010694444444444434,
+       "MF5": 0.033749999999999995
+      },
+      "folds_positive": 5,
+      "folds": 5,
+      "pairs": 50,
+      "low": 0.033846606530785285,
+      "high": 0.057764504580325816,
+      "p_two_sided": 2.571051365113467e-09,
+      "se": 0.005905222805161615,
+      "df": 37.57419757013733
+     },
+     "E1": {
+      "mean": -0.041638888888888836,
+      "by_fold": {
+       "MF1": -0.3204166666666669,
+       "MF2": 0.10361111111111132,
+       "MF3": 0.029305555555555605,
+       "MF4": 0.06416666666666675,
+       "MF5": -0.08486111111111097
+      },
+      "folds_positive": 3,
+      "folds": 5,
+      "pairs": 50,
+      "low": -0.1585500030793917,
+      "high": 0.07527222530161402,
+      "p_two_sided": 0.47662431008661477,
+      "se": 0.05799911530828043,
+      "df": 43.71434140929261
+     },
+     "reward_per_bundle": {
+      "mean": 2.7290083333333337,
+      "by_fold": {
+       "MF1": 1.225250000000002,
+       "MF2": 4.686416666666668,
+       "MF3": 1.8626666666666647,
+       "MF4": 2.4175833333333343,
+       "MF5": 3.453125
+      },
+      "folds_positive": 5,
+      "folds": 5,
+      "pairs": 50,
+      "low": 1.9915233923306763,
+      "high": 3.466493274335991,
+      "p_two_sided": 5.510586457215471e-09,
+      "se": 0.36424534039784656,
+      "df": 37.83005204863286
+     },
+     "cost_per_bundle": {
+      "mean": -2.2093416666666705,
+      "by_fold": {
+       "MF1": -1.7298333333333364,
+       "MF2": -3.035583333333336,
+       "MF3": -1.6722500000000025,
+       "MF4": -1.2655000000000054,
+       "MF5": -3.3435416666666717
+      },
+      "folds_positive": 0,
+      "folds": 5,
+      "pairs": 50,
+      "low": -2.76040504449689,
+      "high": -1.6582782888364511,
+      "p_two_sided": 1.4373395868068696e-09,
+      "se": 0.2713859159538065,
+      "df": 34.78688895521298
+     }
+    },
+    "MAPPO_CF - IPPO_long": {
+     "P1": {
+      "mean": 0.012,
+      "by_fold": {
+       "MF1": 0.034583333333333334,
+       "MF2": 0.0005555555555555591,
+       "MF3": -0.010972222222222227,
+       "MF4": 0.021527777777777774,
+       "MF5": 0.014305555555555561
+      },
+      "folds_positive": 4,
+      "folds": 5,
+      "pairs": 50,
+      "low": 2.8050457351417105e-05,
+      "high": 0.023971949542648585,
+      "p_two_sided": 0.0495110213545693,
+      "se": 0.005767916560946998,
+      "df": 21.686841490679647
+     },
+     "E1": {
+      "mean": 0.5931111111111111,
+      "by_fold": {
+       "MF1": 0.18777777777777746,
+       "MF2": 0.6933333333333334,
+       "MF3": 0.6652777777777781,
+       "MF4": 0.6247222222222222,
+       "MF5": 0.7944444444444448
+      },
+      "folds_positive": 5,
+      "folds": 5,
+      "pairs": 50,
+      "low": 0.4493039179963414,
+      "high": 0.7369183042258809,
+      "p_two_sided": 3.801300223852957e-09,
+      "se": 0.07016240468762504,
+      "df": 27.633088554055433
+     },
+     "reward_per_bundle": {
+      "mean": 3.215091666666666,
+      "by_fold": {
+       "MF1": 1.272208333333333,
+       "MF2": 4.414291666666666,
+       "MF3": 2.844874999999999,
+       "MF4": 3.838499999999999,
+       "MF5": 3.705583333333334
+      },
+      "folds_positive": 5,
+      "folds": 5,
+      "pairs": 50,
+      "low": 1.7233332041447036,
+      "high": 4.706850129188629,
+      "p_two_sided": 0.00018620811156148874,
+      "se": 0.720107863957216,
+      "df": 22.428848308041538
+     },
+     "cost_per_bundle": {
+      "mean": -0.30809166666666704,
+      "by_fold": {
+       "MF1": 0.06904166666666711,
+       "MF2": -1.1467916666666689,
+       "MF3": -0.27904166666666763,
+       "MF4": -0.34349999999999736,
+       "MF5": 0.1598333333333315
+      },
+      "folds_positive": 2,
+      "folds": 5,
+      "pairs": 50,
+      "low": -1.5353478052080172,
+      "high": 0.919164471874683,
+      "p_two_sided": 0.6036541064794811,
+      "se": 0.5826595281141128,
+      "df": 17.38071355785035
+     }
+    },
+    "MAPPO_CF - MAPPO_CF_silent": {
+     "P1": {
+      "mean": -0.0008333333333333349,
+      "by_fold": {
+       "MF1": 0.007916666666666666,
+       "MF2": 0.0051388888888888986,
+       "MF3": -0.001527777777777789,
+       "MF4": -0.018888888888888893,
+       "MF5": 0.003194444444444444
+      },
+      "folds_positive": 3,
+      "folds": 5,
+      "pairs": 50,
+      "low": -0.008362051728010838,
+      "high": 0.0066953850613441675,
+      "p_two_sided": 0.8214166057789828,
+      "se": 0.0036526105439819655,
+      "df": 24.611475547377612
+     },
+     "E1": {
+      "mean": 0.11936111111111132,
+      "by_fold": {
+       "MF1": -0.039444444444444574,
+       "MF2": 0.3173611111111116,
+       "MF3": 0.028055555555555854,
+       "MF4": 0.2893055555555556,
+       "MF5": 0.0015277777777781055
+      },
+      "folds_positive": 4,
+      "folds": 5,
+      "pairs": 50,
+      "low": 0.03722223579783254,
+      "high": 0.2014999864243901,
+      "p_two_sided": 0.005460837306843659,
+      "se": 0.04065744325512729,
+      "df": 40.520746463589624
+     },
+     "reward_per_bundle": {
+      "mean": 2.0780416666666657,
+      "by_fold": {
+       "MF1": -0.1547083333333333,
+       "MF2": 2.6842916666666663,
+       "MF3": 0.01583333333333208,
+       "MF4": 7.812083333333329,
+       "MF5": 0.032708333333333076
+      },
+      "folds_positive": 4,
+      "folds": 5,
+      "pairs": 50,
+      "low": 1.0624462366659129,
+      "high": 3.0936370966674183,
+      "p_two_sided": 0.0005555207603887398,
+      "se": 0.4766429771615952,
+      "df": 15.058736374093034
+     },
+     "cost_per_bundle": {
+      "mean": -1.1342083333333348,
+      "by_fold": {
+       "MF1": 0.2055416666666666,
+       "MF2": -0.3080416666666668,
+       "MF3": 0.06458333333333251,
+       "MF4": -5.769166666666672,
+       "MF5": 0.13604166666666656
+      },
+      "folds_positive": 3,
+      "folds": 5,
+      "pairs": 50,
+      "low": -2.083276058736884,
+      "high": -0.1851406079297857,
+      "p_two_sided": 0.023328677420179394,
+      "se": 0.43205498002440523,
+      "df": 11.181399958835806
+     }
+    },
+    "MAPPO - IPPO": {
+     "P1": {
+      "mean": -0.01563888888888889,
+      "by_fold": {
+       "MF1": -0.002361111111111103,
+       "MF2": -0.016250000000000007,
+       "MF3": -0.05305555555555554,
+       "MF4": -0.018472222222222223,
+       "MF5": 0.011944444444444442
+      },
+      "folds_positive": 1,
+      "folds": 5,
+      "pairs": 50,
+      "low": -0.03153445374808872,
+      "high": 0.0002566759703109371,
+      "p_two_sided": 0.05362227409334427,
+      "se": 0.007846494285039514,
+      "df": 37.20404450242439
+     },
+     "E1": {
+      "mean": -0.10180555555555551,
+      "by_fold": {
+       "MF1": -0.08236111111111093,
+       "MF2": 0.03458333333333332,
+       "MF3": -0.4681944444444442,
+       "MF4": -0.022777777777777786,
+       "MF5": 0.029722222222222074
+      },
+      "folds_positive": 2,
+      "folds": 5,
+      "pairs": 50,
+      "low": -0.24403980094078967,
+      "high": 0.04042868982967865,
+      "p_two_sided": 0.15478107521665094,
+      "se": 0.0699112011479803,
+      "df": 33.007103194379525
+     },
+     "reward_per_bundle": {
+      "mean": -0.6793166666666663,
+      "by_fold": {
+       "MF1": -0.323833333333333,
+       "MF2": -1.4259166666666667,
+       "MF3": -0.5831250000000006,
+       "MF4": -2.0987083333333323,
+       "MF5": 1.0350000000000006
+      },
+      "folds_positive": 1,
+      "folds": 5,
+      "pairs": 50,
+      "low": -1.978135859994023,
+      "high": 0.6195025266606904,
+      "p_two_sided": 0.2910357591336405,
+      "se": 0.6291399607160181,
+      "df": 23.882506445766207
+     },
+     "cost_per_bundle": {
+      "mean": 0.4148166666666661,
+      "by_fold": {
+       "MF1": -0.029083333333334592,
+       "MF2": 1.372166666666668,
+       "MF3": -0.7614583333333329,
+       "MF4": 1.8282916666666662,
+       "MF5": -0.33583333333333626
+      },
+      "folds_positive": 2,
+      "folds": 5,
+      "pairs": 50,
+      "low": -0.7518382400420711,
+      "high": 1.5814715733754034,
+      "p_two_sided": 0.4675367336280763,
+      "se": 0.5604549879917341,
+      "df": 20.672609117540834
+     }
+    },
+    "MAPPO_TD - IPPO_TD": {
+     "P1": {
+      "mean": 0.04183333333333333,
+      "by_fold": {
+       "MF1": 0.020000000000000007,
+       "MF2": 0.06263888888888891,
+       "MF3": 0.09527777777777777,
+       "MF4": 0.029722222222222212,
+       "MF5": 0.0015277777777777779
+      },
+      "folds_positive": 5,
+      "folds": 5,
+      "pairs": 50,
+      "low": 0.030114213911101206,
+      "high": 0.053552452755565444,
+      "p_two_sided": 6.872533801709141e-09,
+      "se": 0.005809843947482712,
+      "df": 42.69106633375442
+     },
+     "E1": {
+      "mean": -0.4400555555555556,
+      "by_fold": {
+       "MF1": -0.31708333333333344,
+       "MF2": -0.4116666666666665,
+       "MF3": -0.5737500000000001,
+       "MF4": -0.2218055555555555,
+       "MF5": -0.6759722222222224
+      },
+      "folds_positive": 0,
+      "folds": 5,
+      "pairs": 50,
+      "low": -0.5822496129841137,
+      "high": -0.29786149812699747,
+      "p_two_sided": 2.2211760160255826e-07,
+      "se": 0.07031008382527462,
+      "df": 39.18540261154316
+     },
+     "reward_per_bundle": {
+      "mean": -2.4148499999999986,
+      "by_fold": {
+       "MF1": -0.05583333333333158,
+       "MF2": -3.4857916666666653,
+       "MF3": -3.5062499999999988,
+       "MF4": -1.6671666666666654,
+       "MF5": -3.3592083333333305
+      },
+      "folds_positive": 0,
+      "folds": 5,
+      "pairs": 50,
+      "low": -3.6326825053490204,
+      "high": -1.197017494650977,
+      "p_two_sided": 0.0002930445356315173,
+      "se": 0.5996205139554287,
+      "df": 34.57262237248597
+     },
+     "cost_per_bundle": {
+      "mean": 0.47484999999999794,
+      "by_fold": {
+       "MF1": -0.6170833333333352,
+       "MF2": 0.8662083333333317,
+       "MF3": 0.42208333333333015,
+       "MF4": 1.3113333333333337,
+       "MF5": 0.3917083333333295
+      },
+      "folds_positive": 4,
+      "folds": 5,
+      "pairs": 50,
+      "low": -0.5987763357979343,
+      "high": 1.5484763357979303,
+      "p_two_sided": 0.37573092632232563,
+      "se": 0.529466806496969,
+      "df": 36.176732586855124
+     }
+    },
+    "IPPO_CF - IPPO": {
+     "P1": {
+      "mean": 0.01086111111111111,
+      "by_fold": {
+       "MF1": 0.01333333333333333,
+       "MF2": -0.0023611111111111137,
+       "MF3": -0.016388888888888887,
+       "MF4": -0.004166666666666663,
+       "MF5": 0.06388888888888888
+      },
+      "folds_positive": 2,
+      "folds": 5,
+      "pairs": 50,
+      "low": -0.003578047749045604,
+      "high": 0.025300269971267823,
+      "p_two_sided": 0.13526619912660365,
+      "se": 0.007086455375872954,
+      "df": 31.746511601034094
+     },
+     "E1": {
+      "mean": 1.2220833333333334,
+      "by_fold": {
+       "MF1": 0.7080555555555558,
+       "MF2": 1.6306944444444447,
+       "MF3": 1.199861111111111,
+       "MF4": 0.8144444444444444,
+       "MF5": 1.757361111111111
+      },
+      "folds_positive": 5,
+      "folds": 5,
+      "pairs": 50,
+      "low": 1.1065620238066516,
+      "high": 1.3376046428600152,
+      "p_two_sided": 1.536578552194716e-22,
+      "se": 0.05702600226951081,
+      "df": 37.232464500701354
+     },
+     "reward_per_bundle": {
+      "mean": 4.907749999999998,
+      "by_fold": {
+       "MF1": 2.9962499999999985,
+       "MF2": 6.6683749999999975,
+       "MF3": 2.8553749999999987,
+       "MF4": 4.769083333333332,
+       "MF5": 7.249666666666665
+      },
+      "folds_positive": 5,
+      "folds": 5,
+      "pairs": 50,
+      "low": 4.087238436467098,
+      "high": 5.728261563532898,
+      "p_two_sided": 1.9614815961569166e-14,
+      "se": 0.40492212376175274,
+      "df": 36.91814452410508
+     },
+     "cost_per_bundle": {
+      "mean": 2.197416666666667,
+      "by_fold": {
+       "MF1": 2.185833333333334,
+       "MF2": 2.228291666666668,
+       "MF3": 3.9850416666666675,
+       "MF4": 0.12675000000000197,
+       "MF5": 2.4611666666666636
+      },
+      "folds_positive": 5,
+      "folds": 5,
+      "pairs": 50,
+      "low": 1.5238554857477005,
+      "high": 2.870977847585633,
+      "p_two_sided": 1.67719177577505e-07,
+      "se": 0.3307153674140758,
+      "df": 32.10205260719092
+     }
+    },
+    "IPPO_TD - IPPO": {
+     "P1": {
+      "mean": -0.026555555555555554,
+      "by_fold": {
+       "MF1": -0.009861111111111109,
+       "MF2": -0.030555555555555558,
+       "MF3": -0.11791666666666667,
+       "MF4": -0.008611111111111097,
+       "MF5": 0.034166666666666665
+      },
+      "folds_positive": 1,
+      "folds": 5,
+      "pairs": 50,
+      "low": -0.04288581026415574,
+      "high": -0.010225300846955367,
+      "p_two_sided": 0.002116265874951788,
+      "se": 0.008080092473224384,
+      "df": 40.0174121932795
+     },
+     "E1": {
+      "mean": 1.1900000000000002,
+      "by_fold": {
+       "MF1": 0.9848611111111115,
+       "MF2": 1.458611111111111,
+       "MF3": 1.1712500000000001,
+       "MF4": 0.7466666666666667,
+       "MF5": 1.5886111111111112
+      },
+      "folds_positive": 5,
+      "folds": 5,
+      "pairs": 50,
+      "low": 1.0566467840823333,
+      "high": 1.323353215917667,
+      "p_two_sided": 5.2055490195733674e-21,
+      "se": 0.06601662638190273,
+      "df": 40.69917111680146
+     },
+     "reward_per_bundle": {
+      "mean": 2.920099999999998,
+      "by_fold": {
+       "MF1": 2.3807499999999977,
+       "MF2": 5.22245833333333,
+       "MF3": 3.0195416666666657,
+       "MF4": -0.24891666666666765,
+       "MF5": 4.226666666666666
+      },
+      "folds_positive": 4,
+      "folds": 5,
+      "pairs": 50,
+      "low": 1.8626560658536477,
+      "high": 3.977543934146348,
+      "p_two_sided": 2.4623856978023956e-06,
+      "se": 0.5211435520434073,
+      "df": 35.50124742536701
+     },
+     "cost_per_bundle": {
+      "mean": 3.10081666666667,
+      "by_fold": {
+       "MF1": 2.6700833333333356,
+       "MF2": 2.1125416666666696,
+       "MF3": 3.134208333333336,
+       "MF4": 3.746000000000007,
+       "MF5": 3.8412500000000023
+      },
+      "folds_positive": 5,
+      "folds": 5,
+      "pairs": 50,
+      "low": 2.2617501604489467,
+      "high": 3.939883172884393,
+      "p_two_sided": 1.8056660695933713e-08,
+      "se": 0.4112334607541407,
+      "df": 30.683905309700574
+     }
+    },
+    "MAPPO_TD - MAPPO": {
+     "P1": {
+      "mean": 0.03091666666666667,
+      "by_fold": {
+       "MF1": 0.0125,
+       "MF2": 0.04833333333333335,
+       "MF3": 0.030416666666666665,
+       "MF4": 0.03958333333333334,
+       "MF5": 0.023750000000000004
+      },
+      "folds_positive": 5,
+      "folds": 5,
+      "pairs": 50,
+      "low": 0.014847180557181205,
+      "high": 0.04698615277615213,
+      "p_two_sided": 0.0003683419012821859,
+      "se": 0.007954016291878448,
+      "df": 40.50004120015261
+     },
+     "E1": {
+      "mean": 0.85175,
+      "by_fold": {
+       "MF1": 0.750138888888889,
+       "MF2": 1.0123611111111113,
+       "MF3": 1.0656944444444443,
+       "MF4": 0.547638888888889,
+       "MF5": 0.8829166666666666
+      },
+      "folds_positive": 5,
+      "folds": 5,
+      "pairs": 50,
+      "low": 0.6823854623036493,
+      "high": 1.0211145376963509,
+      "p_two_sided": 2.3214648945403467e-12,
+      "se": 0.08363171939537092,
+      "df": 37.58792917009044
+     },
+     "reward_per_bundle": {
+      "mean": 1.1845666666666665,
+      "by_fold": {
+       "MF1": 2.648749999999999,
+       "MF2": 3.162583333333332,
+       "MF3": 0.09641666666666726,
+       "MF4": 0.18262499999999945,
+       "MF5": -0.16754166666666565
+      },
+      "folds_positive": 4,
+      "folds": 5,
+      "pairs": 50,
+      "low": -0.4700645211979997,
+      "high": 2.8391978545313328,
+      "p_two_sided": 0.15369272858030059,
+      "se": 0.8079337778735407,
+      "df": 28.13061895103242
+     },
+     "cost_per_bundle": {
+      "mean": 3.1608500000000017,
+      "by_fold": {
+       "MF1": 2.082083333333335,
+       "MF2": 1.606583333333333,
+       "MF3": 4.317749999999999,
+       "MF4": 3.2290416666666744,
+       "MF5": 4.568791666666668
+      },
+      "folds_positive": 5,
+      "folds": 5,
+      "pairs": 50,
+      "low": 1.7462981794403354,
+      "high": 4.575401820559668,
+      "p_two_sided": 0.00011980240385026779,
+      "se": 0.683697685779412,
+      "df": 22.936879130459694
+     }
+    }
+   }
+  },
+  "staggered_starts": {
+   "arms": {
+    "IPPO": {
+     "P1": 0.32305555555555554,
+     "E1": 9.703388888888888,
+     "joint_protection": 0.03716666666666667,
+     "reward_per_bundle": 16.79606666666667,
+     "cost_per_bundle": 20.70485,
+     "exposed": 0.38725,
+     "depth": 6.342222222222223,
+     "denial_rate": 0.004602355395564757,
+     "useful_high_share": 0.952086405211164,
+     "lure_engagements_per_bundle": 2.028666666666666,
+     "handoffs_reserved_per_bundle": 1.48475,
+     "redirects_engaged_per_bundle": 0.5728333333333333,
+     "lure_chains_per_bundle": 0.5395833333333333,
+     "dead_ends_per_bundle": 0.43933333333333324,
+     "dead_end_exposures_per_bundle": 0.17341666666666666
+    },
+    "MAPPO": {
+     "P1": 0.3126388888888889,
+     "E1": 9.654749999999998,
+     "joint_protection": 0.034166666666666665,
+     "reward_per_bundle": 16.185066666666664,
+     "cost_per_bundle": 21.167683333333336,
+     "exposed": 0.38225,
+     "depth": 6.492805555555556,
+     "denial_rate": 0.0050082770632934115,
+     "useful_high_share": 0.9457943369628333,
+     "lure_engagements_per_bundle": 1.9666666666666663,
+     "handoffs_reserved_per_bundle": 1.4340833333333332,
+     "redirects_engaged_per_bundle": 0.5295833333333333,
+     "lure_chains_per_bundle": 0.49766666666666665,
+     "dead_ends_per_bundle": 0.42824999999999996,
+     "dead_end_exposures_per_bundle": 0.1736666666666667
+    },
+    "MAPPO_CF": {
+     "P1": 0.3630555555555556,
+     "E1": 10.669166666666666,
+     "joint_protection": 0.04466666666666667,
+     "reward_per_bundle": 22.547191666666663,
+     "cost_per_bundle": 20.79764166666667,
+     "exposed": 0.36336111111111113,
+     "depth": 8.741222222222223,
+     "denial_rate": 0.0018121581295828006,
+     "useful_high_share": 0.8848606059800067,
+     "lure_engagements_per_bundle": 4.031333333333334,
+     "handoffs_reserved_per_bundle": 3.5821666666666667,
+     "redirects_engaged_per_bundle": 1.2759999999999998,
+     "lure_chains_per_bundle": 1.0373333333333332,
+     "dead_ends_per_bundle": 0.25183333333333335,
+     "dead_end_exposures_per_bundle": 0.09733333333333334
+    },
+    "IPPO_CF": {
+     "P1": 0.35088888888888886,
+     "E1": 10.767305555555556,
+     "joint_protection": 0.0385,
+     "reward_per_bundle": 21.90824166666666,
+     "cost_per_bundle": 21.883091666666665,
+     "exposed": 0.37683333333333335,
+     "depth": 8.86161111111111,
+     "denial_rate": 0.022361385919227993,
+     "useful_high_share": 0.7737500902173297,
+     "lure_engagements_per_bundle": 6.368583333333334,
+     "handoffs_reserved_per_bundle": 5.48925,
+     "redirects_engaged_per_bundle": 3.2055833333333332,
+     "lure_chains_per_bundle": 0.7030833333333334,
+     "dead_ends_per_bundle": 0.3945833333333334,
+     "dead_end_exposures_per_bundle": 0.15733333333333335
+    },
+    "MAPPO_CF_silent": {
+     "P1": 0.356,
+     "E1": 10.595916666666666,
+     "joint_protection": 0.043916666666666666,
+     "reward_per_bundle": 20.549691666666664,
+     "cost_per_bundle": 22.027058333333333,
+     "exposed": 0.37322222222222223,
+     "depth": 8.488833333333334,
+     "denial_rate": 0.0013679724644563508,
+     "useful_high_share": 0.8721989660744992,
+     "lure_engagements_per_bundle": 3.6945833333333327,
+     "handoffs_reserved_per_bundle": 3.2035833333333334,
+     "redirects_engaged_per_bundle": 1.1013333333333333,
+     "lure_chains_per_bundle": 0.9467500000000001,
+     "dead_ends_per_bundle": 0.30325,
+     "dead_end_exposures_per_bundle": 0.11933333333333333
+    },
+    "IPPO_TD": {
+     "P1": 0.3121111111111111,
+     "E1": 10.872916666666665,
+     "joint_protection": 0.02683333333333333,
+     "reward_per_bundle": 20.04088333333333,
+     "cost_per_bundle": 22.923866666666672,
+     "exposed": 0.36838888888888893,
+     "depth": 8.408555555555555,
+     "denial_rate": 0.05029415097848805,
+     "useful_high_share": 0.8192083337236433,
+     "lure_engagements_per_bundle": 4.29975,
+     "handoffs_reserved_per_bundle": 3.612833333333333,
+     "redirects_engaged_per_bundle": 1.8896666666666668,
+     "lure_chains_per_bundle": 0.6702499999999999,
+     "dead_ends_per_bundle": 0.39533333333333337,
+     "dead_end_exposures_per_bundle": 0.15225
+    },
+    "MAPPO_TD": {
+     "P1": 0.3541388888888889,
+     "E1": 10.426972222222224,
+     "joint_protection": 0.04208333333333333,
+     "reward_per_bundle": 17.864249999999995,
+     "cost_per_bundle": 23.780250000000002,
+     "exposed": 0.36497222222222225,
+     "depth": 7.582166666666668,
+     "denial_rate": 0.004546499000057484,
+     "useful_high_share": 0.8792835435947086,
+     "lure_engagements_per_bundle": 3.2271666666666663,
+     "handoffs_reserved_per_bundle": 2.7684166666666665,
+     "redirects_engaged_per_bundle": 1.0105,
+     "lure_chains_per_bundle": 0.8133333333333332,
+     "dead_ends_per_bundle": 0.27008333333333334,
+     "dead_end_exposures_per_bundle": 0.10616666666666667
+    },
+    "IPPO_long": {
+     "P1": 0.3555555555555555,
+     "E1": 10.232277777777778,
+     "joint_protection": 0.042583333333333334,
+     "reward_per_bundle": 19.98405833333333,
+     "cost_per_bundle": 21.578108333333333,
+     "exposed": 0.3515833333333333,
+     "depth": 7.891416666666667,
+     "denial_rate": 0.004900287127794035,
+     "useful_high_share": 0.8765002683692427,
+     "lure_engagements_per_bundle": 3.132833333333333,
+     "handoffs_reserved_per_bundle": 2.74775,
+     "redirects_engaged_per_bundle": 1.18325,
+     "lure_chains_per_bundle": 0.8776666666666667,
+     "dead_ends_per_bundle": 0.20399999999999996,
+     "dead_end_exposures_per_bundle": 0.07816666666666668
+    }
+   },
+   "contrasts": {
+    "MAPPO_CF - IPPO": {
+     "P1": {
+      "mean": 0.04,
+      "by_fold": {
+       "MF1": 0.05180555555555556,
+       "MF2": 0.028333333333333332,
+       "MF3": -0.011249999999999986,
+       "MF4": 0.050694444444444445,
+       "MF5": 0.08041666666666666
+      },
+      "folds_positive": 4,
+      "folds": 5,
+      "pairs": 50,
+      "low": 0.02681609220997962,
+      "high": 0.053183907790020385,
+      "p_two_sided": 2.803054280603478e-07,
+      "se": 0.006529242021225902,
+      "df": 41.22279709652855
+     },
+     "E1": {
+      "mean": 0.9657777777777777,
+      "by_fold": {
+       "MF1": 0.4200000000000001,
+       "MF2": 1.4119444444444447,
+       "MF3": 1.0190277777777779,
+       "MF4": 0.7112499999999997,
+       "MF5": 1.2666666666666664
+      },
+      "folds_positive": 5,
+      "folds": 5,
+      "pairs": 50,
+      "low": 0.8040991721726107,
+      "high": 1.1274563833829447,
+      "p_two_sided": 5.152521923996447e-13,
+      "se": 0.07908376534419119,
+      "df": 29.27451314851691
+     },
+     "reward_per_bundle": {
+      "mean": 5.751124999999998,
+      "by_fold": {
+       "MF1": 4.118749999999998,
+       "MF2": 9.144041666666663,
+       "MF3": 5.815958333333331,
+       "MF4": 2.3752499999999994,
+       "MF5": 7.301624999999999
+      },
+      "folds_positive": 5,
+      "folds": 5,
+      "pairs": 50,
+      "low": 4.725377240203176,
+      "high": 6.77687275979682,
+      "p_two_sided": 9.377090629749995e-12,
+      "se": 0.49918972211487195,
+      "df": 26.18430917762198
+     },
+     "cost_per_bundle": {
+      "mean": 0.09279166666666704,
+      "by_fold": {
+       "MF1": -0.43458333333333454,
+       "MF2": -1.3277916666666667,
+       "MF3": 0.21070833333333425,
+       "MF4": 2.008500000000003,
+       "MF5": 0.00712499999999956
+      },
+      "folds_positive": 3,
+      "folds": 5,
+      "pairs": 50,
+      "low": -0.8401555541920684,
+      "high": 1.0257388875254025,
+      "p_two_sided": 0.8373118179711135,
+      "se": 0.4457527616274035,
+      "df": 19.007233768228712
+     }
+    },
+    "MAPPO_CF - IPPO_CF": {
+     "P1": {
+      "mean": 0.01216666666666667,
+      "by_fold": {
+       "MF1": 0.01833333333333333,
+       "MF2": -0.0016666666666666663,
+       "MF3": 0.007500000000000009,
+       "MF4": 0.02736111111111112,
+       "MF5": 0.009305555555555556
+      },
+      "folds_positive": 4,
+      "folds": 5,
+      "pairs": 50,
+      "low": 0.005293695251549813,
+      "high": 0.019039638081783525,
+      "p_two_sided": 0.0009482881561710632,
+      "se": 0.003395485383219065,
+      "df": 38.14014919766054
+     },
+     "E1": {
+      "mean": -0.09813888888888891,
+      "by_fold": {
+       "MF1": 0.005833333333333357,
+       "MF2": -0.118194444444444,
+       "MF3": 0.10569444444444454,
+       "MF4": -0.13930555555555593,
+       "MF5": -0.3447222222222225
+      },
+      "folds_positive": 2,
+      "folds": 5,
+      "pairs": 50,
+      "low": -0.2173113759877729,
+      "high": 0.02103359820999505,
+      "p_two_sided": 0.10348100130263191,
+      "se": 0.05870162325440696,
+      "df": 34.9847553603315
+     },
+     "reward_per_bundle": {
+      "mean": 0.6389500000000002,
+      "by_fold": {
+       "MF1": 1.0130416666666666,
+       "MF2": 1.4379166666666667,
+       "MF3": 2.2682499999999988,
+       "MF4": -2.374166666666664,
+       "MF5": 0.8497083333333325
+      },
+      "folds_positive": 4,
+      "folds": 5,
+      "pairs": 50,
+      "low": -0.2900900160160359,
+      "high": 1.5679900160160365,
+      "p_two_sided": 0.16161713669132727,
+      "se": 0.4312415849778374,
+      "df": 13.368063379542118
+     },
+     "cost_per_bundle": {
+      "mean": -1.0854500000000011,
+      "by_fold": {
+       "MF1": -1.240958333333334,
+       "MF2": -2.2854166666666678,
+       "MF3": -2.1020000000000003,
+       "MF4": 2.6566666666666636,
+       "MF5": -2.4555416666666683
+      },
+      "folds_positive": 1,
+      "folds": 5,
+      "pairs": 50,
+      "low": -1.8733126302184542,
+      "high": -0.297587369781548,
+      "p_two_sided": 0.010482516699869424,
+      "se": 0.3669617064027927,
+      "df": 13.848592638493638
+     }
+    },
+    "MAPPO_CF - MAPPO": {
+     "P1": {
+      "mean": 0.050416666666666665,
+      "by_fold": {
+       "MF1": 0.06569444444444446,
+       "MF2": 0.04291666666666666,
+       "MF3": 0.026250000000000013,
+       "MF4": 0.05486111111111112,
+       "MF5": 0.06236111111111111
+      },
+      "folds_positive": 5,
+      "folds": 5,
+      "pairs": 50,
+      "low": 0.036747808886801105,
+      "high": 0.06408552444653223,
+      "p_two_sided": 2.6914302056254247e-09,
+      "se": 0.00678188122089851,
+      "df": 43.90058441191098
+     },
+     "E1": {
+      "mean": 1.0144166666666667,
+      "by_fold": {
+       "MF1": 0.6488888888888888,
+       "MF2": 1.2111111111111115,
+       "MF3": 1.228888888888889,
+       "MF4": 0.6213888888888885,
+       "MF5": 1.3618055555555553
+      },
+      "folds_positive": 5,
+      "folds": 5,
+      "pairs": 50,
+      "low": 0.9007333677383198,
+      "high": 1.1280999655950137,
+      "p_two_sided": 2.6965963812982885e-20,
+      "se": 0.05616491507324821,
+      "df": 38.16999984142829
+     },
+     "reward_per_bundle": {
+      "mean": 6.362124999999997,
+      "by_fold": {
+       "MF1": 4.832958333333332,
+       "MF2": 9.829166666666662,
+       "MF3": 5.560208333333332,
+       "MF4": 4.416916666666665,
+       "MF5": 7.171374999999998
+      },
+      "folds_positive": 5,
+      "folds": 5,
+      "pairs": 50,
+      "low": 4.994128762938829,
+      "high": 7.730121237061165,
+      "p_two_sided": 4.319693402871599e-09,
+      "se": 0.6567678546955683,
+      "df": 20.466115711921876
+     },
+     "cost_per_bundle": {
+      "mean": -0.37004166666666644,
+      "by_fold": {
+       "MF1": 0.0887083333333333,
+       "MF2": -2.4941666666666675,
+       "MF3": 0.7518750000000001,
+       "MF4": -0.3019166666666635,
+       "MF5": 0.10529166666666541
+      },
+      "folds_positive": 3,
+      "folds": 5,
+      "pairs": 50,
+      "low": -1.635784879034783,
+      "high": 0.8957015457014503,
+      "p_two_sided": 0.5389237585641407,
+      "se": 0.5865278885402583,
+      "df": 13.140233140265526
+     }
+    },
+    "MAPPO_CF - MAPPO_TD": {
+     "P1": {
+      "mean": 0.008916666666666665,
+      "by_fold": {
+       "MF1": 0.026944444444444444,
+       "MF2": -0.029305555555555557,
+       "MF3": 0.01277777777777778,
+       "MF4": 0.0036111111111110984,
+       "MF5": 0.030555555555555558
+      },
+      "folds_positive": 4,
+      "folds": 5,
+      "pairs": 50,
+      "low": -0.0016458015402391907,
+      "high": 0.019479134873572522,
+      "p_two_sided": 0.09407865299138078,
+      "se": 0.00510447267496238,
+      "df": 22.880130591432117
+     },
+     "E1": {
+      "mean": 0.2421944444444442,
+      "by_fold": {
+       "MF1": -0.2072222222222228,
+       "MF2": 0.28180555555555564,
+       "MF3": 0.43875000000000003,
+       "MF4": 0.31861111111111085,
+       "MF5": 0.37902777777777724
+      },
+      "folds_positive": 4,
+      "folds": 5,
+      "pairs": 50,
+      "low": 0.09784758061653451,
+      "high": 0.3865413082723539,
+      "p_two_sided": 0.0020366356493621163,
+      "se": 0.06988264646109243,
+      "df": 23.640457150926323
+     },
+     "reward_per_bundle": {
+      "mean": 4.682941666666665,
+      "by_fold": {
+       "MF1": 0.7817916666666662,
+       "MF2": 6.460041666666664,
+       "MF3": 5.8149583333333315,
+       "MF4": 3.197708333333333,
+       "MF5": 7.1602083333333315
+      },
+      "folds_positive": 5,
+      "folds": 5,
+      "pairs": 50,
+      "low": 3.528083656452429,
+      "high": 5.8377996768809,
+      "p_two_sided": 1.5096044935547716e-09,
+      "se": 0.5677804641502547,
+      "df": 33.227229995288866
+     },
+     "cost_per_bundle": {
+      "mean": -2.982608333333336,
+      "by_fold": {
+       "MF1": -1.144291666666668,
+       "MF2": -4.210875000000002,
+       "MF3": -2.8420416666666686,
+       "MF4": -1.8585416666666745,
+       "MF5": -4.857291666666667
+      },
+      "folds_positive": 0,
+      "folds": 5,
+      "pairs": 50,
+      "low": -4.024831129851417,
+      "high": -1.9403855368152547,
+      "p_two_sided": 2.137036357211362e-06,
+      "se": 0.5103842953378063,
+      "df": 30.083283018994216
+     }
+    },
+    "MAPPO_CF - IPPO_TD": {
+     "P1": {
+      "mean": 0.050944444444444445,
+      "by_fold": {
+       "MF1": 0.05180555555555555,
+       "MF2": 0.04569444444444444,
+       "MF3": 0.07125000000000001,
+       "MF4": 0.04055555555555555,
+       "MF5": 0.04541666666666667
+      },
+      "folds_positive": 5,
+      "folds": 5,
+      "pairs": 50,
+      "low": 0.03756311699738021,
+      "high": 0.06432577189150869,
+      "p_two_sided": 4.043916975843327e-09,
+      "se": 0.006595608964543663,
+      "df": 35.630943587607824
+     },
+     "E1": {
+      "mean": -0.20375000000000001,
+      "by_fold": {
+       "MF1": -0.26625000000000015,
+       "MF2": -0.27611111111111075,
+       "MF3": -0.008750000000000036,
+       "MF4": -0.15777777777777793,
+       "MF5": -0.3098611111111113
+      },
+      "folds_positive": 0,
+      "folds": 5,
+      "pairs": 50,
+      "low": -0.3644982486556461,
+      "high": -0.04300175134435391,
+      "p_two_sided": 0.014309805339706261,
+      "se": 0.07949582373360045,
+      "df": 39.361727768615346
+     },
+     "reward_per_bundle": {
+      "mean": 2.5063083333333322,
+      "by_fold": {
+       "MF1": 2.1134999999999993,
+       "MF2": 2.670708333333333,
+       "MF3": 3.455625,
+       "MF4": 0.38137499999999924,
+       "MF5": 3.9103333333333326
+      },
+      "folds_positive": 5,
+      "folds": 5,
+      "pairs": 50,
+      "low": 1.687605157060992,
+      "high": 3.3250115096056723,
+      "p_two_sided": 3.843204039490808e-07,
+      "se": 0.4034787097107041,
+      "df": 35.48762998663886
+     },
+     "cost_per_bundle": {
+      "mean": -2.126225000000003,
+      "by_fold": {
+       "MF1": -1.8289166666666699,
+       "MF2": -2.656541666666671,
+       "MF3": -2.528125000000002,
+       "MF4": 0.3890416666666631,
+       "MF5": -4.006583333333336
+      },
+      "folds_positive": 1,
+      "folds": 5,
+      "pairs": 50,
+      "low": -2.6883568296416107,
+      "high": -1.5640931703583951,
+      "p_two_sided": 1.9878103544576148e-09,
+      "se": 0.2784262963930457,
+      "df": 41.39152726180238
+     }
+    },
+    "MAPPO_CF - IPPO_long": {
+     "P1": {
+      "mean": 0.007500000000000004,
+      "by_fold": {
+       "MF1": 0.022222222222222227,
+       "MF2": -0.01638888888888889,
+       "MF3": -0.00777777777777777,
+       "MF4": 0.020000000000000007,
+       "MF5": 0.019444444444444448
+      },
+      "folds_positive": 3,
+      "folds": 5,
+      "pairs": 50,
+      "low": -0.003929973473145546,
+      "high": 0.018929973473145553,
+      "p_two_sided": 0.18726693464363237,
+      "se": 0.00550894023352683,
+      "df": 21.83097871895333
+     },
+     "E1": {
+      "mean": 0.4368888888888887,
+      "by_fold": {
+       "MF1": -0.1140277777777781,
+       "MF2": 0.4941666666666668,
+       "MF3": 0.6518055555555555,
+       "MF4": 0.4686111111111108,
+       "MF5": 0.6838888888888887
+      },
+      "folds_positive": 4,
+      "folds": 5,
+      "pairs": 50,
+      "low": 0.2871502044724614,
+      "high": 0.586627573305316,
+      "p_two_sided": 3.3620740324898614e-06,
+      "se": 0.07250491563677045,
+      "df": 23.71302463959188
+     },
+     "reward_per_bundle": {
+      "mean": 2.563133333333333,
+      "by_fold": {
+       "MF1": 0.8559583333333329,
+       "MF2": 2.580708333333334,
+       "MF3": 2.810666666666667,
+       "MF4": 2.958124999999999,
+       "MF5": 3.6102083333333326
+      },
+      "folds_positive": 5,
+      "folds": 5,
+      "pairs": 50,
+      "low": 1.1627539309649162,
+      "high": 3.96351273570175,
+      "p_two_sided": 0.0009004466177937059,
+      "se": 0.679587362751185,
+      "df": 24.741098789232755
+     },
+     "cost_per_bundle": {
+      "mean": -0.780466666666667,
+      "by_fold": {
+       "MF1": -1.0080416666666683,
+       "MF2": -1.0444583333333355,
+       "MF3": -0.4973333333333345,
+       "MF4": -1.0631249999999959,
+       "MF5": -0.28937500000000077
+      },
+      "folds_positive": 0,
+      "folds": 5,
+      "pairs": 50,
+      "low": -1.8925066028660913,
+      "high": 0.33157326953275745,
+      "p_two_sided": 0.15834360405796333,
+      "se": 0.5317692371452807,
+      "df": 19.246978612421007
+     }
+    },
+    "MAPPO_CF - MAPPO_CF_silent": {
+     "P1": {
+      "mean": 0.007055555555555554,
+      "by_fold": {
+       "MF1": 0.017916666666666664,
+       "MF2": 0.003749999999999992,
+       "MF3": 0.02166666666666667,
+       "MF4": -0.0062500000000000056,
+       "MF5": -0.0018055555555555546
+      },
+      "folds_positive": 3,
+      "folds": 5,
+      "pairs": 50,
+      "low": 0.0007172490958737565,
+      "high": 0.01339386201523735,
+      "p_two_sided": 0.030800150342688043,
+      "se": 0.003050219808131039,
+      "df": 21.274108597615964
+     },
+     "E1": {
+      "mean": 0.07325000000000001,
+      "by_fold": {
+       "MF1": -0.02624999999999993,
+       "MF2": 0.19111111111111131,
+       "MF3": 0.1148611111111113,
+       "MF4": 0.24513888888888874,
+       "MF5": -0.1586111111111114
+      },
+      "folds_positive": 3,
+      "folds": 5,
+      "pairs": 50,
+      "low": -0.04361044180518439,
+      "high": 0.1901104418051844,
+      "p_two_sided": 0.21075357344547777,
+      "se": 0.05734026464825058,
+      "df": 31.571893135104084
+     },
+     "reward_per_bundle": {
+      "mean": 1.9974999999999994,
+      "by_fold": {
+       "MF1": 0.2103333333333346,
+       "MF2": 1.7199999999999993,
+       "MF3": 0.8007083333333338,
+       "MF4": 7.739249999999996,
+       "MF5": -0.48279166666666773
+      },
+      "folds_positive": 4,
+      "folds": 5,
+      "pairs": 50,
+      "low": 1.1354495257701362,
+      "high": 2.8595504742298625,
+      "p_two_sided": 8.861276252649581e-05,
+      "se": 0.415036547494522,
+      "df": 21.43498886969506
+     },
+     "cost_per_bundle": {
+      "mean": -1.2294166666666666,
+      "by_fold": {
+       "MF1": 0.19674999999999834,
+       "MF2": -0.4645833333333339,
+       "MF3": 0.3992916666666666,
+       "MF4": -6.07883333333333,
+       "MF5": -0.19970833333333396
+      },
+      "folds_positive": 2,
+      "folds": 5,
+      "pairs": 50,
+      "low": -1.9064267061492575,
+      "high": -0.5524066271840756,
+      "p_two_sided": 0.0017041872300822142,
+      "se": 0.31413732122991406,
+      "df": 13.317765771940701
+     }
+    },
+    "MAPPO - IPPO": {
+     "P1": {
+      "mean": -0.010416666666666664,
+      "by_fold": {
+       "MF1": -0.01388888888888889,
+       "MF2": -0.014583333333333327,
+       "MF3": -0.03749999999999999,
+       "MF4": -0.004166666666666668,
+       "MF5": 0.018055555555555554
+      },
+      "folds_positive": 1,
+      "folds": 5,
+      "pairs": 50,
+      "low": -0.025228760371127222,
+      "high": 0.004395427037793892,
+      "p_two_sided": 0.16306635009204024,
+      "se": 0.007333105355603354,
+      "df": 40.765554495265754
+     },
+     "E1": {
+      "mean": -0.04863888888888885,
+      "by_fold": {
+       "MF1": -0.22888888888888878,
+       "MF2": 0.20083333333333328,
+       "MF3": -0.20986111111111122,
+       "MF4": 0.08986111111111121,
+       "MF5": -0.09513888888888875
+      },
+      "folds_positive": 2,
+      "folds": 5,
+      "pairs": 50,
+      "low": -0.19275398945056418,
+      "high": 0.0954762116727865,
+      "p_two_sided": 0.49723676735592254,
+      "se": 0.0708670792285201,
+      "df": 33.396841520835586
+     },
+     "reward_per_bundle": {
+      "mean": -0.6109999999999999,
+      "by_fold": {
+       "MF1": -0.7142083333333339,
+       "MF2": -0.6851249999999995,
+       "MF3": 0.2557499999999992,
+       "MF4": -2.041666666666666,
+       "MF5": 0.13025000000000056
+      },
+      "folds_positive": 2,
+      "folds": 5,
+      "pairs": 50,
+      "low": -1.709686041543157,
+      "high": 0.4876860415431573,
+      "p_two_sided": 0.26540248225547475,
+      "se": 0.5387041224630098,
+      "df": 31.00575114281992
+     },
+     "cost_per_bundle": {
+      "mean": 0.46283333333333354,
+      "by_fold": {
+       "MF1": -0.5232916666666678,
+       "MF2": 1.1663750000000008,
+       "MF3": -0.5411666666666658,
+       "MF4": 2.3104166666666663,
+       "MF5": -0.09816666666666585
+      },
+      "folds_positive": 2,
+      "folds": 5,
+      "pairs": 50,
+      "low": -0.6114002076571393,
+      "high": 1.5370668743238065,
+      "p_two_sided": 0.3827485213128813,
+      "se": 0.5205606796706176,
+      "df": 24.06387537628115
+     }
+    },
+    "MAPPO_TD - IPPO_TD": {
+     "P1": {
+      "mean": 0.042027777777777775,
+      "by_fold": {
+       "MF1": 0.02486111111111112,
+       "MF2": 0.07499999999999998,
+       "MF3": 0.05847222222222222,
+       "MF4": 0.03694444444444445,
+       "MF5": 0.014861111111111108
+      },
+      "folds_positive": 5,
+      "folds": 5,
+      "pairs": 50,
+      "low": 0.025776296471275727,
+      "high": 0.05827925908427982,
+      "p_two_sided": 8.53504300421443e-06,
+      "se": 0.007987811144872254,
+      "df": 32.99159209475723
+     },
+     "E1": {
+      "mean": -0.44594444444444425,
+      "by_fold": {
+       "MF1": -0.059027777777777325,
+       "MF2": -0.5579166666666664,
+       "MF3": -0.44750000000000006,
+       "MF4": -0.47638888888888875,
+       "MF5": -0.6888888888888886
+      },
+      "folds_positive": 0,
+      "folds": 5,
+      "pairs": 50,
+      "low": -0.6307919045654111,
+      "high": -0.2610969843234774,
+      "p_two_sided": 2.8306186441291496e-05,
+      "se": 0.09053432777777078,
+      "df": 30.188120776743215
+     },
+     "reward_per_bundle": {
+      "mean": -2.1766333333333323,
+      "by_fold": {
+       "MF1": 1.3317083333333333,
+       "MF2": -3.7893333333333317,
+       "MF3": -2.359333333333331,
+       "MF4": -2.8163333333333336,
+       "MF5": -3.2498749999999994
+      },
+      "folds_positive": 1,
+      "folds": 5,
+      "pairs": 50,
+      "low": -3.4066204847956283,
+      "high": -0.9466461818710363,
+      "p_two_sided": 0.0009555284801713633,
+      "se": 0.6074924148157257,
+      "df": 37.828565172106025
+     },
+     "cost_per_bundle": {
+      "mean": 0.8563833333333332,
+      "by_fold": {
+       "MF1": -0.6846250000000019,
+       "MF2": 1.5543333333333311,
+       "MF3": 0.31391666666666734,
+       "MF4": 2.2475833333333375,
+       "MF5": 0.8507083333333313
+      },
+      "folds_positive": 4,
+      "folds": 5,
+      "pairs": 50,
+      "low": -0.1639383996351026,
+      "high": 1.8767050663017688,
+      "p_two_sided": 0.09726112517754121,
+      "se": 0.5026046581479077,
+      "df": 35.01917206479641
+     }
+    },
+    "IPPO_CF - IPPO": {
+     "P1": {
+      "mean": 0.02783333333333333,
+      "by_fold": {
+       "MF1": 0.03347222222222223,
+       "MF2": 0.03,
+       "MF3": -0.018749999999999996,
+       "MF4": 0.023333333333333317,
+       "MF5": 0.0711111111111111
+      },
+      "folds_positive": 4,
+      "folds": 5,
+      "pairs": 50,
+      "low": 0.012143096301882636,
+      "high": 0.04352357036478403,
+      "p_two_sided": 0.0009386821291090261,
+      "se": 0.007746022033200029,
+      "df": 37.330888167121884
+     },
+     "E1": {
+      "mean": 1.0639166666666666,
+      "by_fold": {
+       "MF1": 0.41416666666666674,
+       "MF2": 1.5301388888888887,
+       "MF3": 0.9133333333333333,
+       "MF4": 0.8505555555555556,
+       "MF5": 1.6113888888888888
+      },
+      "folds_positive": 5,
+      "folds": 5,
+      "pairs": 50,
+      "low": 0.9231391581734694,
+      "high": 1.2046941751598639,
+      "p_two_sided": 5.814268941425367e-16,
+      "se": 0.06898369434680837,
+      "df": 30.54846085934628
+     },
+     "reward_per_bundle": {
+      "mean": 5.112174999999998,
+      "by_fold": {
+       "MF1": 3.1057083333333315,
+       "MF2": 7.706124999999996,
+       "MF3": 3.5477083333333326,
+       "MF4": 4.749416666666663,
+       "MF5": 6.4519166666666665
+      },
+      "folds_positive": 5,
+      "folds": 5,
+      "pairs": 50,
+      "low": 4.333230460502977,
+      "high": 5.891119539497018,
+      "p_two_sided": 8.68090637910597e-16,
+      "se": 0.38465361216334437,
+      "df": 37.62636515096988
+     },
+     "cost_per_bundle": {
+      "mean": 1.1782416666666684,
+      "by_fold": {
+       "MF1": 0.8063749999999995,
+       "MF2": 0.9576250000000013,
+       "MF3": 2.312708333333334,
+       "MF4": -0.6481666666666606,
+       "MF5": 2.462666666666668
+      },
+      "folds_positive": 4,
+      "folds": 5,
+      "pairs": 50,
+      "low": 0.5168838039607225,
+      "high": 1.8395995293726144,
+      "p_two_sided": 0.0011367798382184537,
+      "se": 0.32143564740766173,
+      "df": 25.495093509413703
+     }
+    },
+    "IPPO_TD - IPPO": {
+     "P1": {
+      "mean": -0.01094444444444444,
+      "by_fold": {
+       "MF1": 0.0,
+       "MF2": -0.017361111111111105,
+       "MF3": -0.08249999999999999,
+       "MF4": 0.010138888888888887,
+       "MF5": 0.034999999999999996
+      },
+      "folds_positive": 2,
+      "folds": 5,
+      "pairs": 50,
+      "low": -0.02765743057288121,
+      "high": 0.00576854168399233,
+      "p_two_sided": 0.1931510909903568,
+      "se": 0.008267880818177895,
+      "df": 39.772670255348814
+     },
+     "E1": {
+      "mean": 1.1695277777777777,
+      "by_fold": {
+       "MF1": 0.6862500000000002,
+       "MF2": 1.6880555555555552,
+       "MF3": 1.027777777777778,
+       "MF4": 0.8690277777777776,
+       "MF5": 1.5765277777777778
+      },
+      "folds_positive": 5,
+      "folds": 5,
+      "pairs": 50,
+      "low": 1.004069698800174,
+      "high": 1.3349858567553814,
+      "p_two_sided": 2.148578617476583e-16,
+      "se": 0.08156244031474305,
+      "df": 35.74006655015551
+     },
+     "reward_per_bundle": {
+      "mean": 3.244816666666665,
+      "by_fold": {
+       "MF1": 2.0052499999999984,
+       "MF2": 6.473333333333331,
+       "MF3": 2.360333333333331,
+       "MF4": 1.9938749999999998,
+       "MF5": 3.3912916666666666
+      },
+      "folds_positive": 5,
+      "folds": 5,
+      "pairs": 50,
+      "low": 2.2682763772334655,
+      "high": 4.221356956099865,
+      "p_two_sided": 8.844639666622753e-08,
+      "se": 0.4806984964836115,
+      "df": 34.34043126598041
+     },
+     "cost_per_bundle": {
+      "mean": 2.2190166666666706,
+      "by_fold": {
+       "MF1": 1.3943333333333352,
+       "MF2": 1.3287500000000043,
+       "MF3": 2.738833333333336,
+       "MF4": 1.6194583333333399,
+       "MF5": 4.013708333333336
+      },
+      "folds_positive": 5,
+      "folds": 5,
+      "pairs": 50,
+      "low": 1.4298167751954218,
+      "high": 3.0082165581379194,
+      "p_two_sided": 2.9440591435869875e-06,
+      "se": 0.38628853527456386,
+      "df": 29.736313879200512
+     }
+    },
+    "MAPPO_TD - MAPPO": {
+     "P1": {
+      "mean": 0.0415,
+      "by_fold": {
+       "MF1": 0.03875000000000001,
+       "MF2": 0.07222222222222222,
+       "MF3": 0.01347222222222223,
+       "MF4": 0.05125,
+       "MF5": 0.03180555555555555
+      },
+      "folds_positive": 5,
+      "folds": 5,
+      "pairs": 50,
+      "low": 0.025876006346303864,
+      "high": 0.05712399365369614,
+      "p_two_sided": 4.0786944611256e-06,
+      "se": 0.007717513441350207,
+      "df": 37.94789623587677
+     },
+     "E1": {
+      "mean": 0.7722222222222225,
+      "by_fold": {
+       "MF1": 0.8561111111111117,
+       "MF2": 0.9293055555555558,
+       "MF3": 0.790138888888889,
+       "MF4": 0.3027777777777777,
+       "MF5": 0.982777777777778
+      },
+      "folds_positive": 5,
+      "folds": 5,
+      "pairs": 50,
+      "low": 0.6150399512266524,
+      "high": 0.9294044932177925,
+      "p_two_sided": 1.0610001703951423e-11,
+      "se": 0.07738234243313494,
+      "df": 34.4617064948006
+     },
+     "reward_per_bundle": {
+      "mean": 1.679183333333333,
+      "by_fold": {
+       "MF1": 4.051166666666665,
+       "MF2": 3.3691249999999995,
+       "MF3": -0.2547499999999996,
+       "MF4": 1.2192083333333326,
+       "MF5": 0.011166666666667168
+      },
+      "folds_positive": 4,
+      "folds": 5,
+      "pairs": 50,
+      "low": 0.06628171985378728,
+      "high": 3.2920849468128788,
+      "p_two_sided": 0.04187345168056082,
+      "se": 0.7868920748448947,
+      "df": 27.610038212303145
+     },
+     "cost_per_bundle": {
+      "mean": 2.61256666666667,
+      "by_fold": {
+       "MF1": 1.2330000000000012,
+       "MF2": 1.7167083333333348,
+       "MF3": 3.5939166666666686,
+       "MF4": 1.556625000000011,
+       "MF5": 4.962583333333333
+      },
+      "folds_positive": 5,
+      "folds": 5,
+      "pairs": 50,
+      "low": 1.2393192228841938,
+      "high": 3.9858141104491462,
+      "p_two_sided": 0.0007669100569657943,
+      "se": 0.6578044274467285,
+      "df": 19.75506699504842
+     }
+    }
+   }
+  },
+  "muted": {
+   "arms": {
+    "IPPO": {
+     "P1": 0.3475555555555555,
+     "E1": 9.847,
+     "joint_protection": 0.045916666666666675,
+     "reward_per_bundle": 17.76575,
+     "cost_per_bundle": 21.041666666666664,
+     "exposed": 0.3695555555555556,
+     "depth": 6.480194444444445,
+     "denial_rate": 0.01458042591569797,
+     "useful_high_share": 0.9573462487692865,
+     "lure_engagements_per_bundle": 2.1375,
+     "handoffs_reserved_per_bundle": 1.7863333333333329,
+     "redirects_engaged_per_bundle": 0.7298333333333333,
+     "lure_chains_per_bundle": 0.6985,
+     "dead_ends_per_bundle": 0.21783333333333332,
+     "dead_end_exposures_per_bundle": 0.08641666666666667
+    },
+    "MAPPO": {
+     "P1": 0.3365555555555555,
+     "E1": 9.765138888888888,
+     "joint_protection": 0.04425,
+     "reward_per_bundle": 16.979841666666665,
+     "cost_per_bundle": 21.62440833333333,
+     "exposed": 0.3630555555555555,
+     "depth": 6.619166666666667,
+     "denial_rate": 0.016027998598403134,
+     "useful_high_share": 0.9452586453437755,
+     "lure_engagements_per_bundle": 2.101333333333333,
+     "handoffs_reserved_per_bundle": 1.7523333333333333,
+     "redirects_engaged_per_bundle": 0.6932500000000001,
+     "lure_chains_per_bundle": 0.6600833333333334,
+     "dead_ends_per_bundle": 0.21658333333333335,
+     "dead_end_exposures_per_bundle": 0.08766666666666667
+    },
+    "MAPPO_CF": {
+     "P1": 0.35944444444444446,
+     "E1": 10.81325,
+     "joint_protection": 0.04716666666666666,
+     "reward_per_bundle": 22.487849999999998,
+     "cost_per_bundle": 21.821316666666668,
+     "exposed": 0.36336111111111113,
+     "depth": 8.97838888888889,
+     "denial_rate": 0.011403645535577012,
+     "useful_high_share": 0.8463473038945006,
+     "lure_engagements_per_bundle": 4.285083333333333,
+     "handoffs_reserved_per_bundle": 3.7957499999999995,
+     "redirects_engaged_per_bundle": 1.4659166666666668,
+     "lure_chains_per_bundle": 1.1483333333333334,
+     "dead_ends_per_bundle": 0.2885833333333333,
+     "dead_end_exposures_per_bundle": 0.11633333333333336
+    },
+    "IPPO_CF": {
+     "P1": 0.324,
+     "E1": 10.552999999999999,
+     "joint_protection": 0.033416666666666664,
+     "reward_per_bundle": 20.241383333333335,
+     "cost_per_bundle": 22.087783333333334,
+     "exposed": 0.4165277777777778,
+     "depth": 8.880027777777778,
+     "denial_rate": 0.04201572173849703,
+     "useful_high_share": 0.7561433397562475,
+     "lure_engagements_per_bundle": 6.394333333333334,
+     "handoffs_reserved_per_bundle": 5.204666666666666,
+     "redirects_engaged_per_bundle": 3.2748333333333335,
+     "lure_chains_per_bundle": 0.7271666666666667,
+     "dead_ends_per_bundle": 0.8109166666666667,
+     "dead_end_exposures_per_bundle": 0.31325
+    },
+    "MAPPO_CF_silent": {
+     "P1": 0.36936111111111114,
+     "E1": 10.823166666666665,
+     "joint_protection": 0.05241666666666667,
+     "reward_per_bundle": 21.44489166666666,
+     "cost_per_bundle": 22.75560833333333,
+     "exposed": 0.36377777777777776,
+     "depth": 8.786083333333334,
+     "denial_rate": 0.003333443714516109,
+     "useful_high_share": 0.8497092720212016,
+     "lure_engagements_per_bundle": 4.08275,
+     "handoffs_reserved_per_bundle": 3.685250000000001,
+     "redirects_engaged_per_bundle": 1.336,
+     "lure_chains_per_bundle": 1.1675833333333334,
+     "dead_ends_per_bundle": 0.18858333333333333,
+     "dead_end_exposures_per_bundle": 0.08083333333333334
+    },
+    "IPPO_TD": {
+     "P1": 0.2997777777777778,
+     "E1": 10.461166666666667,
+     "joint_protection": 0.027166666666666665,
+     "reward_per_bundle": 17.843583333333335,
+     "cost_per_bundle": 23.43208333333334,
+     "exposed": 0.3906666666666666,
+     "depth": 8.42025,
+     "denial_rate": 0.07692535434214386,
+     "useful_high_share": 0.7849531915930749,
+     "lure_engagements_per_bundle": 4.4351666666666665,
+     "handoffs_reserved_per_bundle": 3.46825,
+     "redirects_engaged_per_bundle": 1.912083333333333,
+     "lure_chains_per_bundle": 0.6974166666666667,
+     "dead_ends_per_bundle": 0.7249166666666667,
+     "dead_end_exposures_per_bundle": 0.2786666666666666
+    },
+    "MAPPO_TD": {
+     "P1": 0.35302777777777783,
+     "E1": 10.46488888888889,
+     "joint_protection": 0.04525,
+     "reward_per_bundle": 17.775249999999996,
+     "cost_per_bundle": 24.294333333333334,
+     "exposed": 0.36594444444444446,
+     "depth": 7.738916666666666,
+     "denial_rate": 0.01679890725283769,
+     "useful_high_share": 0.8780126699416891,
+     "lure_engagements_per_bundle": 3.206583333333333,
+     "handoffs_reserved_per_bundle": 2.7155,
+     "redirects_engaged_per_bundle": 1.0195,
+     "lure_chains_per_bundle": 0.9014166666666666,
+     "dead_ends_per_bundle": 0.31833333333333325,
+     "dead_end_exposures_per_bundle": 0.12408333333333332
+    },
+    "IPPO_long": {
+     "P1": 0.3272222222222222,
+     "E1": 9.844388888888888,
+     "joint_protection": 0.040749999999999995,
+     "reward_per_bundle": 17.14585833333333,
+     "cost_per_bundle": 21.423891666666666,
+     "exposed": 0.3980833333333333,
+     "depth": 7.51825,
+     "denial_rate": 0.019123847138783595,
+     "useful_high_share": 0.9077674823968735,
+     "lure_engagements_per_bundle": 2.654583333333333,
+     "handoffs_reserved_per_bundle": 1.8619999999999997,
+     "redirects_engaged_per_bundle": 0.7959166666666666,
+     "lure_chains_per_bundle": 0.6644166666666667,
+     "dead_ends_per_bundle": 0.68075,
+     "dead_end_exposures_per_bundle": 0.2763333333333333
+    }
+   },
+   "contrasts": {
+    "MAPPO_CF - IPPO": {
+     "P1": {
+      "mean": 0.011888888888888895,
+      "by_fold": {
+       "MF1": 0.04722222222222223,
+       "MF2": 0.0026388888888888907,
+       "MF3": -0.019027777777777786,
+       "MF4": -0.020277777777777766,
+       "MF5": 0.048888888888888905
+      },
+      "folds_positive": 3,
+      "folds": 5,
+      "pairs": 50,
+      "low": -0.0033391337002734375,
+      "high": 0.027116911478051228,
+      "p_two_sided": 0.12243280020587377,
+      "se": 0.007532451512539044,
+      "df": 39.634844885002614
+     },
+     "E1": {
+      "mean": 0.9662499999999999,
+      "by_fold": {
+       "MF1": 0.7044444444444442,
+       "MF2": 1.4688888888888887,
+       "MF3": 1.1266666666666667,
+       "MF4": 0.29430555555555526,
+       "MF5": 1.2369444444444444
+      },
+      "folds_positive": 5,
+      "folds": 5,
+      "pairs": 50,
+      "low": 0.7987365990949474,
+      "high": 1.1337634009050523,
+      "p_two_sided": 1.0480884875430399e-13,
+      "se": 0.0825382383221399,
+      "df": 35.2835979903745
+     },
+     "reward_per_bundle": {
+      "mean": 4.722099999999999,
+      "by_fold": {
+       "MF1": 3.902749999999999,
+       "MF2": 9.216041666666664,
+       "MF3": 4.988249999999998,
+       "MF4": -0.4116666666666662,
+       "MF5": 5.915125
+      },
+      "folds_positive": 4,
+      "folds": 5,
+      "pairs": 50,
+      "low": 3.721390839935852,
+      "high": 5.722809160064147,
+      "p_two_sided": 1.70330050028953e-11,
+      "se": 0.4937013403589483,
+      "df": 36.593501371531886
+     },
+     "cost_per_bundle": {
+      "mean": 0.7796500000000006,
+      "by_fold": {
+       "MF1": 1.087250000000002,
+       "MF2": -0.9552083333333321,
+       "MF3": 1.5063333333333346,
+       "MF4": 1.7375000000000007,
+       "MF5": 0.5223749999999981
+      },
+      "folds_positive": 4,
+      "folds": 5,
+      "pairs": 50,
+      "low": -0.21011794806895023,
+      "high": 1.7694179480689516,
+      "p_two_sided": 0.11487990038942468,
+      "se": 0.46924072902369796,
+      "df": 17.055068942463787
+     }
+    },
+    "MAPPO_CF - IPPO_CF": {
+     "P1": {
+      "mean": 0.035444444444444445,
+      "by_fold": {
+       "MF1": 0.06083333333333333,
+       "MF2": 0.019027777777777782,
+       "MF3": 0.0041666666666666605,
+       "MF4": 0.03805555555555555,
+       "MF5": 0.05513888888888889
+      },
+      "folds_positive": 5,
+      "folds": 5,
+      "pairs": 50,
+      "low": 0.022194294290148853,
+      "high": 0.04869459459874004,
+      "p_two_sided": 6.9193921897167336e-06,
+      "se": 0.006477525247602925,
+      "df": 28.893395063157357
+     },
+     "E1": {
+      "mean": 0.26025,
+      "by_fold": {
+       "MF1": 0.5176388888888888,
+       "MF2": 0.03472222222222214,
+       "MF3": 0.18430555555555567,
+       "MF4": 0.4273611111111112,
+       "MF5": 0.13722222222222236
+      },
+      "folds_positive": 5,
+      "folds": 5,
+      "pairs": 50,
+      "low": 0.10325997615068591,
+      "high": 0.417240023849314,
+      "p_two_sided": 0.0025151321091631557,
+      "se": 0.07516551181670132,
+      "df": 19.615019828555464
+     },
+     "reward_per_bundle": {
+      "mean": 2.246466666666666,
+      "by_fold": {
+       "MF1": 2.9253749999999994,
+       "MF2": 3.1689166666666657,
+       "MF3": 2.9451249999999995,
+       "MF4": -0.1593333333333332,
+       "MF5": 2.3522499999999993
+      },
+      "folds_positive": 4,
+      "folds": 5,
+      "pairs": 50,
+      "low": 1.4543606556037534,
+      "high": 3.038572677729579,
+      "p_two_sided": 7.766521389807791e-06,
+      "se": 0.3805891199918526,
+      "df": 20.730236001131356
+     },
+     "cost_per_bundle": {
+      "mean": -0.26646666666666663,
+      "by_fold": {
+       "MF1": 0.2400416666666665,
+       "MF2": -2.58975,
+       "MF3": -1.8280416666666675,
+       "MF4": 3.416416666666668,
+       "MF5": -0.5709999999999997
+      },
+      "folds_positive": 2,
+      "folds": 5,
+      "pairs": 50,
+      "low": -1.2516494550081578,
+      "high": 0.7187161216748246,
+      "p_two_sided": 0.5665134442664901,
+      "se": 0.4520580740681964,
+      "df": 11.974480641057008
+     }
+    },
+    "MAPPO_CF - MAPPO": {
+     "P1": {
+      "mean": 0.022888888888888893,
+      "by_fold": {
+       "MF1": 0.04597222222222221,
+       "MF2": 0.015694444444444438,
+       "MF3": 0.017499999999999998,
+       "MF4": -0.009166666666666662,
+       "MF5": 0.04444444444444446
+      },
+      "folds_positive": 4,
+      "folds": 5,
+      "pairs": 50,
+      "low": 0.0050273201179372555,
+      "high": 0.04075045765984053,
+      "p_two_sided": 0.01351037838095589,
+      "se": 0.008798722862182157,
+      "df": 35.04326316647174
+     },
+     "E1": {
+      "mean": 1.0481111111111112,
+      "by_fold": {
+       "MF1": 0.7777777777777779,
+       "MF2": 1.415138888888889,
+       "MF3": 1.4581944444444446,
+       "MF4": 0.3198611111111111,
+       "MF5": 1.2695833333333337
+      },
+      "folds_positive": 5,
+      "folds": 5,
+      "pairs": 50,
+      "low": 0.8856881765780387,
+      "high": 1.2105340456441838,
+      "p_two_sided": 7.10504102756411e-14,
+      "se": 0.07946077489068246,
+      "df": 29.385672942163193
+     },
+     "reward_per_bundle": {
+      "mean": 5.508008333333332,
+      "by_fold": {
+       "MF1": 4.322833333333333,
+       "MF2": 10.45358333333333,
+       "MF3": 5.279208333333332,
+       "MF4": 2.067541666666666,
+       "MF5": 5.416874999999999
+      },
+      "folds_positive": 5,
+      "folds": 5,
+      "pairs": 50,
+      "low": 4.106941528576899,
+      "high": 6.909075138089765,
+      "p_two_sided": 2.6914394055969097e-08,
+      "se": 0.6783311101007791,
+      "df": 23.661638748551724
+     },
+     "cost_per_bundle": {
+      "mean": 0.19690833333333405,
+      "by_fold": {
+       "MF1": 0.9142500000000009,
+       "MF2": -2.251499999999999,
+       "MF3": 1.9957916666666673,
+       "MF4": -0.5425416666666643,
+       "MF5": 0.8685416666666654
+      },
+      "folds_positive": 3,
+      "folds": 5,
+      "pairs": 50,
+      "low": -1.172306723501077,
+      "high": 1.5661233901677452,
+      "p_two_sided": 0.7620833252942179,
+      "se": 0.6376809325849468,
+      "df": 13.835678762690437
+     }
+    },
+    "MAPPO_CF - MAPPO_TD": {
+     "P1": {
+      "mean": 0.006416666666666668,
+      "by_fold": {
+       "MF1": 0.033749999999999995,
+       "MF2": -0.03069444444444445,
+       "MF3": 0.015833333333333345,
+       "MF4": -0.016666666666666663,
+       "MF5": 0.02986111111111111
+      },
+      "folds_positive": 3,
+      "folds": 5,
+      "pairs": 50,
+      "low": -0.00587348396596408,
+      "high": 0.018706817299297414,
+      "p_two_sided": 0.29422966010891,
+      "se": 0.0060051061377507375,
+      "df": 28.55445266396847
+     },
+     "E1": {
+      "mean": 0.348361111111111,
+      "by_fold": {
+       "MF1": 0.06597222222222214,
+       "MF2": 0.38888888888888873,
+       "MF3": 0.5959722222222223,
+       "MF4": 0.22555555555555512,
+       "MF5": 0.46541666666666687
+      },
+      "folds_positive": 5,
+      "folds": 5,
+      "pairs": 50,
+      "low": 0.19499170052350065,
+      "high": 0.5017305216987213,
+      "p_two_sided": 7.574569243726261e-05,
+      "se": 0.07475059526030244,
+      "df": 27.02312789605641
+     },
+     "reward_per_bundle": {
+      "mean": 4.712599999999999,
+      "by_fold": {
+       "MF1": 1.5568749999999993,
+       "MF2": 6.948833333333331,
+       "MF3": 5.379124999999998,
+       "MF4": 3.438750000000001,
+       "MF5": 6.239416666666665
+      },
+      "folds_positive": 5,
+      "folds": 5,
+      "pairs": 50,
+      "low": 3.721875636759588,
+      "high": 5.7033243632404105,
+      "p_two_sided": 8.351068567431605e-12,
+      "se": 0.48963638557317235,
+      "df": 38.584271322941674
+     },
+     "cost_per_bundle": {
+      "mean": -2.4730166666666684,
+      "by_fold": {
+       "MF1": -1.0193750000000013,
+       "MF2": -3.7329999999999997,
+       "MF3": -1.6487083333333323,
+       "MF4": -2.275416666666673,
+       "MF5": -3.688583333333335
+      },
+      "folds_positive": 0,
+      "folds": 5,
+      "pairs": 50,
+      "low": -3.5646833378132436,
+      "high": -1.3813499955200932,
+      "p_two_sided": 5.828854306338134e-05,
+      "se": 0.5365313292228651,
+      "df": 32.93212541649557
+     }
+    },
+    "MAPPO_CF - IPPO_TD": {
+     "P1": {
+      "mean": 0.059666666666666666,
+      "by_fold": {
+       "MF1": 0.07541666666666666,
+       "MF2": 0.035277777777777776,
+       "MF3": 0.09458333333333334,
+       "MF4": 0.03902777777777778,
+       "MF5": 0.054027777777777786
+      },
+      "folds_positive": 5,
+      "folds": 5,
+      "pairs": 50,
+      "low": 0.04501358137096792,
+      "high": 0.07431975196236541,
+      "p_two_sided": 2.0808640164969876e-10,
+      "se": 0.007270093011822386,
+      "df": 43.87537305163645
+     },
+     "E1": {
+      "mean": 0.3520833333333333,
+      "by_fold": {
+       "MF1": 0.23472222222222233,
+       "MF2": 0.21763888888888872,
+       "MF3": 0.15194444444444483,
+       "MF4": 0.815972222222222,
+       "MF5": 0.3401388888888889
+      },
+      "folds_positive": 5,
+      "folds": 5,
+      "pairs": 50,
+      "low": 0.17998719251644302,
+      "high": 0.5241794741502236,
+      "p_two_sided": 0.00023810620866386573,
+      "se": 0.08420112921558531,
+      "df": 29.451109852249854
+     },
+     "reward_per_bundle": {
+      "mean": 4.644266666666667,
+      "by_fold": {
+       "MF1": 3.7556249999999998,
+       "MF2": 4.573625000000001,
+       "MF3": 2.985833333333332,
+       "MF4": 6.6185833333333335,
+       "MF5": 5.2876666666666665
+      },
+      "folds_positive": 5,
+      "folds": 5,
+      "pairs": 50,
+      "low": 3.7075518810835826,
+      "high": 5.580981452249751,
+      "p_two_sided": 5.316241028359134e-12,
+      "se": 0.46188214982187165,
+      "df": 36.02839248169241
+     },
+     "cost_per_bundle": {
+      "mean": -1.6107666666666696,
+      "by_fold": {
+       "MF1": -0.8243750000000031,
+       "MF2": -2.541125000000002,
+       "MF3": -1.3570833333333348,
+       "MF4": -0.9402500000000046,
+       "MF5": -2.391000000000004
+      },
+      "folds_positive": 0,
+      "folds": 5,
+      "pairs": 50,
+      "low": -2.3869295095609977,
+      "high": -0.8346038237723415,
+      "p_two_sided": 0.00023264180796000184,
+      "se": 0.37762554463367104,
+      "df": 26.03969171839018
+     }
+    },
+    "MAPPO_CF - IPPO_long": {
+     "P1": {
+      "mean": 0.03222222222222222,
+      "by_fold": {
+       "MF1": 0.08208333333333331,
+       "MF2": 0.01652777777777777,
+       "MF3": 0.017083333333333346,
+       "MF4": 0.022638888888888892,
+       "MF5": 0.022777777777777793
+      },
+      "folds_positive": 5,
+      "folds": 5,
+      "pairs": 50,
+      "low": 0.01321433875021474,
+      "high": 0.0512301056942297,
+      "p_two_sided": 0.0018016925517554494,
+      "se": 0.009230343739094343,
+      "df": 25.0615039660564
+     },
+     "E1": {
+      "mean": 0.968861111111111,
+      "by_fold": {
+       "MF1": 0.9447222222222227,
+       "MF2": 0.9908333333333331,
+       "MF3": 1.4468055555555557,
+       "MF4": 0.660694444444444,
+       "MF5": 0.8012499999999999
+      },
+      "folds_positive": 5,
+      "folds": 5,
+      "pairs": 50,
+      "low": 0.7435982554747294,
+      "high": 1.1941239667474925,
+      "p_two_sided": 9.586713434604012e-10,
+      "se": 0.11023187269518522,
+      "df": 29.563894352190548
+     },
+     "reward_per_bundle": {
+      "mean": 5.341991666666667,
+      "by_fold": {
+       "MF1": 5.224416666666666,
+       "MF2": 6.205083333333333,
+       "MF3": 7.347416666666668,
+       "MF4": 4.221041666666667,
+       "MF5": 3.7119999999999997
+      },
+      "folds_positive": 5,
+      "folds": 5,
+      "pairs": 50,
+      "low": 3.85093846138593,
+      "high": 6.833044871947404,
+      "p_two_sided": 8.880700234473431e-08,
+      "se": 0.7247354888749938,
+      "df": 25.52925702177485
+     },
+     "cost_per_bundle": {
+      "mean": 0.39742500000000025,
+      "by_fold": {
+       "MF1": 1.1185000000000014,
+       "MF2": -0.47091666666666754,
+       "MF3": 1.193833333333334,
+       "MF4": -0.3114583333333325,
+       "MF5": 0.45716666666666583
+      },
+      "folds_positive": 3,
+      "folds": 5,
+      "pairs": 50,
+      "low": -1.1253724239919252,
+      "high": 1.9202224239919254,
+      "p_two_sided": 0.5864269626297184,
+      "se": 0.7149557342822175,
+      "df": 15.124824064805065
+     }
+    },
+    "MAPPO_CF - MAPPO_CF_silent": {
+     "P1": {
+      "mean": -0.009916666666666667,
+      "by_fold": {
+       "MF1": 0.012361111111111111,
+       "MF2": -0.006805555555555553,
+       "MF3": -0.009444444444444458,
+       "MF4": -0.03777777777777778,
+       "MF5": -0.007916666666666655
+      },
+      "folds_positive": 1,
+      "folds": 5,
+      "pairs": 50,
+      "low": -0.020476768173311767,
+      "high": 0.0006434348399784323,
+      "p_two_sided": 0.06447410834048298,
+      "se": 0.005120721975738584,
+      "df": 24.372851224852816
+     },
+     "E1": {
+      "mean": -0.009916666666666619,
+      "by_fold": {
+       "MF1": 0.024305555555555712,
+       "MF2": 0.20166666666666674,
+       "MF3": -0.032638888888889016,
+       "MF4": -0.13277777777777774,
+       "MF5": -0.11013888888888879
+      },
+      "folds_positive": 2,
+      "folds": 5,
+      "pairs": 50,
+      "low": -0.13998966350072123,
+      "high": 0.12015633016738798,
+      "p_two_sided": 0.8768756041029975,
+      "se": 0.06340516759521876,
+      "df": 27.105374225561572
+     },
+     "reward_per_bundle": {
+      "mean": 1.042958333333333,
+      "by_fold": {
+       "MF1": -0.3877916666666664,
+       "MF2": 1.346166666666667,
+       "MF3": -0.17499999999999982,
+       "MF4": 5.424499999999997,
+       "MF5": -0.9930833333333329
+      },
+      "folds_positive": 2,
+      "folds": 5,
+      "pairs": 50,
+      "low": 0.13344473950599822,
+      "high": 1.9524719271606679,
+      "p_two_sided": 0.02651916171782628,
+      "se": 0.43843783676280357,
+      "df": 21.896533614649606
+     },
+     "cost_per_bundle": {
+      "mean": -0.9342916666666671,
+      "by_fold": {
+       "MF1": 0.6940416666666671,
+       "MF2": 0.00300000000000189,
+       "MF3": 0.40041666666666664,
+       "MF4": -6.214916666666672,
+       "MF5": 0.44600000000000045
+      },
+      "folds_positive": 4,
+      "folds": 5,
+      "pairs": 50,
+      "low": -1.8793553924029816,
+      "high": 0.010772059069647288,
+      "p_two_sided": 0.05224416129942602,
+      "se": 0.4302729805431594,
+      "df": 11.19025280197056
+     }
+    },
+    "MAPPO - IPPO": {
+     "P1": {
+      "mean": -0.010999999999999998,
+      "by_fold": {
+       "MF1": 0.0012500000000000067,
+       "MF2": -0.013055555555555548,
+       "MF3": -0.036527777777777784,
+       "MF4": -0.011111111111111105,
+       "MF5": 0.004444444444444443
+      },
+      "folds_positive": 2,
+      "folds": 5,
+      "pairs": 50,
+      "low": -0.028322634678220764,
+      "high": 0.00632263467822077,
+      "p_two_sided": 0.20657577687516396,
+      "se": 0.008564339326140603,
+      "df": 39.026544646977314
+     },
+     "E1": {
+      "mean": -0.08186111111111138,
+      "by_fold": {
+       "MF1": -0.07333333333333361,
+       "MF2": 0.053749999999999784,
+       "MF3": -0.3315277777777778,
+       "MF4": -0.02555555555555582,
+       "MF5": -0.03263888888888946
+      },
+      "folds_positive": 1,
+      "folds": 5,
+      "pairs": 50,
+      "low": -0.21880641471998427,
+      "high": 0.0550841924977615,
+      "p_two_sided": 0.23330429989102416,
+      "se": 0.06752975706937726,
+      "df": 36.08645100915417
+     },
+     "reward_per_bundle": {
+      "mean": -0.7859083333333328,
+      "by_fold": {
+       "MF1": -0.42008333333333264,
+       "MF2": -1.2375416666666654,
+       "MF3": -0.29095833333333376,
+       "MF4": -2.479208333333333,
+       "MF5": 0.4982500000000007
+      },
+      "folds_positive": 1,
+      "folds": 5,
+      "pairs": 50,
+      "low": -2.2042626254967326,
+      "high": 0.632445958830067,
+      "p_two_sided": 0.26440731659344435,
+      "se": 0.6881396117352911,
+      "df": 24.621941948850747
+     },
+     "cost_per_bundle": {
+      "mean": 0.5827416666666667,
+      "by_fold": {
+       "MF1": 0.1730000000000011,
+       "MF2": 1.2962916666666673,
+       "MF3": -0.48945833333333244,
+       "MF4": 2.2800416666666647,
+       "MF5": -0.3461666666666673
+      },
+      "folds_positive": 3,
+      "folds": 5,
+      "pairs": 50,
+      "low": -0.5935732681122601,
+      "high": 1.7590566014455935,
+      "p_two_sided": 0.31229961668142453,
+      "se": 0.5609959320111194,
+      "df": 18.503304346139206
+     }
+    },
+    "MAPPO_TD - IPPO_TD": {
+     "P1": {
+      "mean": 0.05325,
+      "by_fold": {
+       "MF1": 0.04166666666666666,
+       "MF2": 0.06597222222222224,
+       "MF3": 0.07874999999999999,
+       "MF4": 0.05569444444444445,
+       "MF5": 0.02416666666666668
+      },
+      "folds_positive": 5,
+      "folds": 5,
+      "pairs": 50,
+      "low": 0.040394872286197585,
+      "high": 0.06610512771380242,
+      "p_two_sided": 1.1805341078091409e-10,
+      "se": 0.006380691198029337,
+      "df": 44.52862330510933
+     },
+     "E1": {
+      "mean": 0.003722222222222282,
+      "by_fold": {
+       "MF1": 0.16875000000000018,
+       "MF2": -0.17125000000000004,
+       "MF3": -0.4440277777777776,
+       "MF4": 0.5904166666666668,
+       "MF5": -0.125277777777778
+      },
+      "folds_positive": 2,
+      "folds": 5,
+      "pairs": 50,
+      "low": -0.16067713750313672,
+      "high": 0.1681215819475813,
+      "p_two_sided": 0.9637608965867652,
+      "se": 0.08143123029581287,
+      "df": 41.451197153377656
+     },
+     "reward_per_bundle": {
+      "mean": -0.06833333333333287,
+      "by_fold": {
+       "MF1": 2.1987500000000004,
+       "MF2": -2.3752083333333323,
+       "MF3": -2.3932916666666664,
+       "MF4": 3.1798333333333333,
+       "MF5": -0.9517499999999994
+      },
+      "folds_positive": 2,
+      "folds": 5,
+      "pairs": 50,
+      "low": -1.4002296970150556,
+      "high": 1.2635630303483898,
+      "p_two_sided": 0.917749727374046,
+      "se": 0.6571659342031968,
+      "df": 36.712796652586555
+     },
+     "cost_per_bundle": {
+      "mean": 0.8622499999999986,
+      "by_fold": {
+       "MF1": 0.19499999999999815,
+       "MF2": 1.1918749999999978,
+       "MF3": 0.29162499999999786,
+       "MF4": 1.3351666666666684,
+       "MF5": 1.2975833333333309
+      },
+      "folds_positive": 5,
+      "folds": 5,
+      "pairs": 50,
+      "low": -0.23979435111798786,
+      "high": 1.9642943511179851,
+      "p_two_sided": 0.12120604917966024,
+      "se": 0.5429030943558077,
+      "df": 35.09579058703419
+     }
+    },
+    "IPPO_CF - IPPO": {
+     "P1": {
+      "mean": -0.02355555555555555,
+      "by_fold": {
+       "MF1": -0.013611111111111107,
+       "MF2": -0.01638888888888889,
+       "MF3": -0.023194444444444445,
+       "MF4": -0.05833333333333331,
+       "MF5": -0.006249999999999992
+      },
+      "folds_positive": 0,
+      "folds": 5,
+      "pairs": 50,
+      "low": -0.03997312987790205,
+      "high": -0.007137981233209047,
+      "p_two_sided": 0.006037588139632487,
+      "se": 0.008123373531413177,
+      "df": 40.02943095395893
+     },
+     "E1": {
+      "mean": 0.7059999999999998,
+      "by_fold": {
+       "MF1": 0.18680555555555553,
+       "MF2": 1.4341666666666666,
+       "MF3": 0.9423611111111111,
+       "MF4": -0.13305555555555593,
+       "MF5": 1.099722222222222
+      },
+      "folds_positive": 4,
+      "folds": 5,
+      "pairs": 50,
+      "low": 0.5547277296501449,
+      "high": 0.8572722703498548,
+      "p_two_sided": 9.96429646043375e-11,
+      "se": 0.07418088710945481,
+      "df": 31.104742287037297
+     },
+     "reward_per_bundle": {
+      "mean": 2.475633333333333,
+      "by_fold": {
+       "MF1": 0.9773750000000001,
+       "MF2": 6.0471249999999985,
+       "MF3": 2.043124999999999,
+       "MF4": -0.25233333333333297,
+       "MF5": 3.5628749999999996
+      },
+      "folds_positive": 4,
+      "folds": 5,
+      "pairs": 50,
+      "low": 1.394251504513499,
+      "high": 3.557015162153167,
+      "p_two_sided": 5.513957882505815e-05,
+      "se": 0.5302635759113306,
+      "df": 31.06937290933185
+     },
+     "cost_per_bundle": {
+      "mean": 1.0461166666666675,
+      "by_fold": {
+       "MF1": 0.8472083333333356,
+       "MF2": 1.634541666666668,
+       "MF3": 3.3343750000000023,
+       "MF4": -1.678916666666667,
+       "MF5": 1.0933749999999978
+      },
+      "folds_positive": 4,
+      "folds": 5,
+      "pairs": 50,
+      "low": 0.26702115009336413,
+      "high": 1.8252121832399708,
+      "p_two_sided": 0.010339850324957068,
+      "se": 0.3800712123413417,
+      "df": 27.56418995251493
+     }
+    },
+    "IPPO_TD - IPPO": {
+     "P1": {
+      "mean": -0.04777777777777778,
+      "by_fold": {
+       "MF1": -0.02819444444444443,
+       "MF2": -0.032638888888888884,
+       "MF3": -0.11361111111111113,
+       "MF4": -0.05930555555555554,
+       "MF5": -0.00513888888888889
+      },
+      "folds_positive": 0,
+      "folds": 5,
+      "pairs": 50,
+      "low": -0.06620493288534204,
+      "high": -0.02935062267021351,
+      "p_two_sided": 5.492961319919012e-06,
+      "se": 0.00911745112144776,
+      "df": 39.99310073440234
+     },
+     "E1": {
+      "mean": 0.6141666666666665,
+      "by_fold": {
+       "MF1": 0.46972222222222193,
+       "MF2": 1.25125,
+       "MF3": 0.974722222222222,
+       "MF4": -0.5216666666666667,
+       "MF5": 0.8968055555555555
+      },
+      "folds_positive": 4,
+      "folds": 5,
+      "pairs": 50,
+      "low": 0.4493248786945571,
+      "high": 0.7790084546387759,
+      "p_two_sided": 4.31799739423052e-09,
+      "se": 0.08145742805744534,
+      "df": 38.427001762331074
+     },
+     "reward_per_bundle": {
+      "mean": 0.07783333333333282,
+      "by_fold": {
+       "MF1": 0.1471249999999996,
+       "MF2": 4.642416666666665,
+       "MF3": 2.002416666666666,
+       "MF4": -7.0302500000000006,
+       "MF5": 0.6274583333333338
+      },
+      "folds_positive": 4,
+      "folds": 5,
+      "pairs": 50,
+      "low": -1.1183995357689382,
+      "high": 1.2740662024356038,
+      "p_two_sided": 0.8959105763540697,
+      "se": 0.5909682264782007,
+      "df": 38.116199635404215
+     },
+     "cost_per_bundle": {
+      "mean": 2.3904166666666704,
+      "by_fold": {
+       "MF1": 1.911625000000005,
+       "MF2": 1.5859166666666695,
+       "MF3": 2.8634166666666694,
+       "MF4": 2.6777500000000054,
+       "MF5": 2.913375000000002
+      },
+      "folds_positive": 5,
+      "folds": 5,
+      "pairs": 50,
+      "low": 1.4924261893190127,
+      "high": 3.288407144014328,
+      "p_two_sided": 8.086729668083298e-06,
+      "se": 0.43835458047716236,
+      "df": 27.957276036305117
+     }
+    },
+    "MAPPO_TD - MAPPO": {
+     "P1": {
+      "mean": 0.016472222222222225,
+      "by_fold": {
+       "MF1": 0.012222222222222221,
+       "MF2": 0.04638888888888889,
+       "MF3": 0.0016666666666666553,
+       "MF4": 0.0075000000000000015,
+       "MF5": 0.014583333333333347
+      },
+      "folds_positive": 5,
+      "folds": 5,
+      "pairs": 50,
+      "low": 0.0011019430022707576,
+      "high": 0.031842501442173696,
+      "p_two_sided": 0.03631331329659111,
+      "se": 0.007611567301819217,
+      "df": 41.14038184308565
+     },
+     "E1": {
+      "mean": 0.6997500000000002,
+      "by_fold": {
+       "MF1": 0.7118055555555557,
+       "MF2": 1.02625,
+       "MF3": 0.8622222222222222,
+       "MF4": 0.094305555555556,
+       "MF5": 0.8041666666666669
+      },
+      "folds_positive": 5,
+      "folds": 5,
+      "pairs": 50,
+      "low": 0.5415895773090726,
+      "high": 0.8579104226909278,
+      "p_two_sided": 5.206430434560616e-11,
+      "se": 0.07820351897874184,
+      "df": 39.16360680090647
+     },
+     "reward_per_bundle": {
+      "mean": 0.7954083333333328,
+      "by_fold": {
+       "MF1": 2.7659583333333324,
+       "MF2": 3.5047499999999987,
+       "MF3": -0.09991666666666657,
+       "MF4": -1.3712083333333345,
+       "MF5": -0.8225416666666664
+      },
+      "folds_positive": 2,
+      "folds": 5,
+      "pairs": 50,
+      "low": -0.8169338271337325,
+      "high": 2.407750493800398,
+      "p_two_sided": 0.3224212067184211,
+      "se": 0.7913408452276535,
+      "df": 31.782063376650378
+     },
+     "cost_per_bundle": {
+      "mean": 2.669925000000002,
+      "by_fold": {
+       "MF1": 1.9336250000000021,
+       "MF2": 1.4815,
+       "MF3": 3.6444999999999994,
+       "MF4": 1.7328750000000084,
+       "MF5": 4.557124999999999
+      },
+      "folds_positive": 5,
+      "folds": 5,
+      "pairs": 50,
+      "low": 1.0351901167469724,
+      "high": 4.304659883253032,
+      "p_two_sided": 0.0028720632859927588,
+      "se": 0.7813401043299002,
+      "df": 19.108585228021717
+     }
+    }
+   }
+  }
+ }
+}
