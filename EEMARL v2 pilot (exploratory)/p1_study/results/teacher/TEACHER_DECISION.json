@@ -1,0 +1,271 @@
+{
+ "rule": {
+  "min_mean_dP1": 0.02,
+  "min_pairs_positive": 4,
+  "min_e1_ratio": 0.99
+ },
+ "pairs": [
+  [
+   "MF1",
+   100
+  ],
+  [
+   "MF1",
+   101
+  ],
+  [
+   "MF1",
+   102
+  ],
+  [
+   "MF4",
+   100
+  ],
+  [
+   "MF4",
+   101
+  ],
+  [
+   "MF4",
+   102
+  ]
+ ],
+ "learners": {
+  "MAPPO_CF": {
+   "base": "MAPPO_CF",
+   "teacher": "MAPPO_CF_T",
+   "dP1": [
+    -0.006944444444444475,
+    -0.012500000000000011,
+    -0.01944444444444443,
+    -0.030555555555555503,
+    0.009722222222222188,
+    -0.02083333333333337
+   ],
+   "mean_dP1": -0.013425925925925933,
+   "pairs_positive": 1,
+   "pairs": 6,
+   "mean_P1_base": 0.39537037037037037,
+   "mean_P1_teacher": 0.3819444444444444,
+   "mean_E1_base": 11.09513888888889,
+   "mean_E1_teacher": 10.724074074074075,
+   "E1_ratio": 0.9665560910475475,
+   "qualifies": false
+  },
+  "IPPO": {
+   "base": "IPPO",
+   "teacher": "IPPO_T",
+   "dP1": [
+    0.016666666666666663,
+    0.019444444444444486,
+    0.005555555555555536,
+    -0.001388888888888884,
+    -0.012500000000000011,
+    0.041666666666666685
+   ],
+   "mean_dP1": 0.011574074074074079,
+   "pairs_positive": 4,
+   "pairs": 6,
+   "mean_P1_base": 0.3747685185185185,
+   "mean_P1_teacher": 0.38634259259259257,
+   "mean_E1_base": 10.324305555555556,
+   "mean_E1_teacher": 9.657407407407407,
+   "E1_ratio": 0.9354050357615299,
+   "qualifies": false
+  }
+ },
+ "mappo_cf_minus_ippo": {
+  "without_teacher": {
+   "mean_P1": 0.020601851851851854,
+   "P1_pairs_positive": 4,
+   "mean_E1": 0.7708333333333336,
+   "E1_pairs_positive": 6,
+   "pairs": 6
+  },
+  "with_teacher": {
+   "mean_P1": -0.004398148148148161,
+   "P1_pairs_positive": 3,
+   "mean_E1": 1.0666666666666667,
+   "E1_pairs_positive": 5,
+   "pairs": 6
+  },
+  "note": "information only: development seeds, no claim"
+ },
+ "teacher_helps_eemarl": false,
+ "main_run_recommended": false,
+ "goal_answers": {
+  "MAPPO_CF": {
+   "DMZ": {
+    "executed_best": 0.8101207023860993,
+    "score_executed": 0.8160869486193555,
+    "score_best": 0.8999999999999996,
+    "engaged": 0.8027666018881994,
+    "ticks": 2944
+   },
+   "LAN": {
+    "executed_best": 1.0,
+    "score_executed": 0.8999999999999985,
+    "score_best": 0.8999999999999985,
+    "engaged": 0.8909629302285937,
+    "ticks": 2498
+   },
+   "User": {
+    "executed_best": 1.0,
+    "score_executed": 0.9000000000000014,
+    "score_best": 0.9000000000000014,
+    "engaged": 0.8995964039661626,
+    "ticks": 3230
+   }
+  },
+  "MAPPO_CF_T": {
+   "DMZ": {
+    "executed_best": 0.817559647178962,
+    "score_executed": 0.8063905733566736,
+    "score_best": 0.8999999999999994,
+    "engaged": 0.7915015639199153,
+    "ticks": 2874
+   },
+   "LAN": {
+    "executed_best": 1.0,
+    "score_executed": 0.8999999999999989,
+    "score_best": 0.8999999999999989,
+    "engaged": 0.8908045219335418,
+    "ticks": 2428
+   },
+   "User": {
+    "executed_best": 0.9979387119162907,
+    "score_executed": 0.8988334717362868,
+    "score_best": 0.9000000000000014,
+    "engaged": 0.900032960480107,
+    "ticks": 3245
+   }
+  },
+  "IPPO": {
+   "DMZ": {
+    "executed_best": 0.789827339012716,
+    "score_executed": 0.7948466547323307,
+    "score_best": 0.8999999999999994,
+    "engaged": 0.7816138823363951,
+    "ticks": 2993
+   },
+   "LAN": {
+    "executed_best": 0.9965981446730793,
+    "score_executed": 0.8978825864644838,
+    "score_best": 0.8999999999999985,
+    "engaged": 0.885833288844566,
+    "ticks": 2486
+   },
+   "User": {
+    "executed_best": 0.9951778179626282,
+    "score_executed": 0.8959011452682355,
+    "score_best": 0.9000000000000016,
+    "engaged": 0.9010562287395434,
+    "ticks": 3291
+   }
+  },
+  "IPPO_T": {
+   "DMZ": {
+    "executed_best": 0.8314540304917178,
+    "score_executed": 0.8200994228719837,
+    "score_best": 0.8999999999999995,
+    "engaged": 0.8104004521387772,
+    "ticks": 2969
+   },
+   "LAN": {
+    "executed_best": 1.0,
+    "score_executed": 0.8999999999999985,
+    "score_best": 0.8999999999999985,
+    "engaged": 0.8998846504191951,
+    "ticks": 2530
+   },
+   "User": {
+    "executed_best": 1.0,
+    "score_executed": 0.9000000000000014,
+    "score_best": 0.9000000000000014,
+    "engaged": 0.8996286760135223,
+    "ticks": 3104
+   }
+  }
+ },
+ "pilot1_repeat": {
+  "identical": 6,
+  "of": 6,
+  "cells": [
+   {
+    "cell": "MF1/s100",
+    "step5": {
+     "E1": 11.156944444444445,
+     "P1": 0.4666666666666667
+    },
+    "teacher_pilot": {
+     "E1": 11.156944444444445,
+     "P1": 0.4666666666666667
+    },
+    "identical": true
+   },
+   {
+    "cell": "MF1/s101",
+    "step5": {
+     "E1": 10.706944444444444,
+     "P1": 0.4166666666666667
+    },
+    "teacher_pilot": {
+     "E1": 10.706944444444444,
+     "P1": 0.4166666666666667
+    },
+    "identical": true
+   },
+   {
+    "cell": "MF1/s102",
+    "step5": {
+     "E1": 10.943055555555556,
+     "P1": 0.3625
+    },
+    "teacher_pilot": {
+     "E1": 10.943055555555556,
+     "P1": 0.3625
+    },
+    "identical": true
+   },
+   {
+    "cell": "MF4/s100",
+    "step5": {
+     "E1": 11.718055555555555,
+     "P1": 0.42916666666666664
+    },
+    "teacher_pilot": {
+     "E1": 11.718055555555555,
+     "P1": 0.42916666666666664
+    },
+    "identical": true
+   },
+   {
+    "cell": "MF4/s101",
+    "step5": {
+     "E1": 11.270833333333334,
+     "P1": 0.37222222222222223
+    },
+    "teacher_pilot": {
+     "E1": 11.270833333333334,
+     "P1": 0.37222222222222223
+    },
+    "identical": true
+   },
+   {
+    "cell": "MF4/s102",
+    "step5": {
+     "E1": 10.775,
+     "P1": 0.325
+    },
+    "teacher_pilot": {
+     "E1": 10.775,
+     "P1": 0.325
+    },
+    "identical": true
+   }
+  ]
+ },
+ "code": "b5b2a474f7498ff0eefe38272e87776bb6cdbdd5ac376330f7262d9e566ddb24",
+ "protocol_sha256": "a8fe3f4cfe8344de677c41775e1b563caaa8bccbdec2fab797dfe2363e07ffd6",
+ "written": "2026-12-22T22:33:48"
+}
