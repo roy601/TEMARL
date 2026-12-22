@@ -162,3 +162,10 @@ Run `selftest`, `preflight --device cuda`, `smoke --device cuda`, and
 encoders used by the single-stream independent comparison. Completed cells
 are verified and reused. Interrupted cells restart. The report, paired
 episode rows and selected actor weights are under `independent_results/`.
+
+Run `run_concurrent_fog.py smoke --device cuda` then `run --device cuda`
+to replay those saved actors at 0%, 20%, 50%, and 90% local sighting dropout.
+Masks are fixed by bundle and shared by both learners. Dropout hides the current
+sighting and prevents it entering local history. Prior visible history and
+own response feedback remain. No policies are trained or reselected.
+Results go under `fog_results/`.
