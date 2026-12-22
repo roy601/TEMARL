@@ -10,11 +10,17 @@ No command reads a fold's evaluation (held-out) runs: steps 1, 2 and 5 use train
                                          pilot encoders decide; the 50 multi-front encoders: information only)
   pilot          --device cuda --workers 12   step 5: the pilot cells (G variants only if the gate keeps step 2)
   pilot-summary                          step 5: the pre-written selection rule -> results/pilot/PILOT_DECISION.*
-  verify                                 every pilot cell complete and valid
+  teacher-smoke  --device cuda           pilot 2: tiny teacher cells, interrupt/resume and the rule, temporary folder
+  teacher        --device cuda --workers 4    pilot 2: the 24 goal-answer teacher cells (MAPPO_CF, MAPPO_CF_T,
+                                         IPPO, IPPO_T x MF1/MF4 x seeds 100-102) on the step 5 pilot encoders
+  teacher-summary                        pilot 2: the pre-written rule -> results/teacher/TEACHER_DECISION.*
+  verify                                 every pilot cell (and every teacher cell, once started) complete and valid
 
 Two computers: the pilot (Run-Pilot.ps1: pilot-encoders, probes --part pilot, pilot, pilot-summary) belongs to ONE
 computer (results/pilot/PILOT_HOST.json refuses another); step 1 and the multi-front probes (Run-Step1.ps1) need
-the multi-front actors and encoders, which exist only on PC 1. The two parts write different folders.
+the multi-front actors and encoders, which exist only on PC 1. The two parts write different folders. The teacher
+pilot (Run-Teacher.ps1) needs the pilot encoders, so it runs on the pilot computer; results/teacher/TEACHER_HOST.json
+refuses a second one.
 """
 from __future__ import annotations
 
@@ -41,6 +47,8 @@ import mf_evaluate as EV  # noqa: E402
 import mf_folds as MF  # noqa: E402
 import p1_cell as CL  # noqa: E402
 import p1_diagnose as DG  # noqa: E402
+import p1_teacher as TT  # noqa: E402
+import p1_teacher_cell as TC  # noqa: E402
 import p1_train as PT  # noqa: E402
 import pool as PL  # noqa: E402
 from eemarl import device as DEV  # noqa: E402
@@ -61,7 +69,7 @@ def heartbeat(root, name):
 
 
 def _job(j):
-    """One unit of work in a worker process. j: dict with 'kind' in encoder | probe | diagnose | train."""
+    """One unit of work in a worker process. j: dict with 'kind' in encoder | probe | diagnose | train | teacher."""
     kind = j["kind"]
     DEV.configure(j.get("device", "cpu"), threads())
     name = j["name"]
@@ -90,6 +98,17 @@ def _job(j):
             p1 = {a: round(v["P1"], 3) for a, v in r["results"].items() if a in ("MAPPO_CF", "IPPO", DG.RULE)}
             return "done", f"done {name}: P1 {p1} ({time.time() - t0:.0f}s)"
         arm, fold, seed, root, design = j["arm"], j["fold"], j["seed"], j["root"], j["design"]
+        if kind == "teacher":
+            with PL.single_writer(TC.cell_dir(arm, fold, seed, root) / "resume" / "writer.lock"):
+                st = TC.cell_status(arm, fold, seed, root, design, require_actor=True, stack=locked_stack(root))
+                if st == "complete":
+                    return "skip", f"skip (complete) {name}"
+                r = TC.run_cell(arm, fold, seed, j["device"], root, design, heartbeat=hb)
+                dmz = r["goal_answers"]["DMZ"]
+                best = "-" if dmz["executed_best"] is None else f"{dmz['executed_best']:.2f}"
+                return "done", (f"done {name}: P1 {EV.value(r['score'], 'P1'):.3f}, E1 {EV.value(r['score'], 'E1'):.2f}, "
+                                f"DMZ goal answers best {best}, best update {r['best_update']} ({r['wall_seconds']:.0f}s)"
+                                + ("" if st == "missing" else f" [re-run, was {st}]"))
         with PL.single_writer(CL.cell_dir(arm, fold, seed, root) / "resume" / "writer.lock"):
             st = CL.cell_status(arm, fold, seed, root, design, require_actor=True, stack=locked_stack(root))
             if st == "complete":
@@ -320,6 +339,121 @@ def cmd_pilot_summary(a):
     return 0
 
 
+# ── pilot 2: the goal-answer teacher ─────────────────────────────────────────────────────────────────────
+def teacher_host_guard(start=False):
+    """The teacher cells must come from one computer: refuse to mix two. Only `teacher` may name the computer."""
+    p, me = TC.ROOT / "TEACHER_HOST.json", platform.node()
+    if p.exists():
+        host = paths.read_json(p)["host"]
+        if host != me:
+            raise SystemExit(f"the teacher pilot was started on {host}: run its steps there (this computer is {me})")
+    elif start:
+        paths.write_json(p, {"host": me, "written": time.strftime("%Y-%m-%dT%H:%M:%S")})
+    else:
+        raise SystemExit("the teacher pilot has not started on this computer: run `python p1.py teacher` first")
+
+
+def teacher_started():
+    return (TC.ROOT / "TEACHER_HOST.json").exists() or (TC.ROOT / "cells").exists()
+
+
+def teacher_cells(folds=None, seeds=None):
+    return TC.plan(TT.PILOT_ARMS, folds or P.PILOT_FOLDS, seeds or P.DEV_SEEDS)
+
+
+def cmd_teacher(a):
+    d = TC.design_of()
+    missing = [f"{f}/s{s}" for f in P.PILOT_FOLDS for s in P.DEV_SEEDS if CL.encoder_record(f, s, d) is None]
+    if missing:                                      # checked before the computer is named in TEACHER_HOST.json
+        raise SystemExit(f"pilot encoders {', '.join(missing)} are not on this computer: the teacher pilot runs on the "
+                         "pilot computer (Run-Teacher.ps1 trains or finds them with pilot-encoders first)")
+    teacher_host_guard(start=True)
+    root = TC.ROOT
+    with PL.single_writer(root / "run.lock"):
+        DEV.configure(a.device, threads())
+        DEV.preflight(a.device)
+        lock_stack(a.device, root)
+        jobs = [{"kind": "teacher", "name": f"teacher {TC.name_of(*c)}", "arm": c[0], "fold": c[1], "seed": c[2],
+                 "device": a.device, "design": d} for c in teacher_cells()]
+        bad = run_jobs(a, jobs, "teacher", root)
+    TT.teacher_identity()
+    return bad
+
+
+def teacher_scores(root=None, design=None, folds=None, seeds=None, stack=None, encoder_here=True):
+    root = root or TC.ROOT
+    out, bad = {}, []
+    for c in teacher_cells(folds, seeds):
+        st = TC.cell_status(*c, root, design, stack=stack, encoder_here=encoder_here)
+        if st != "complete":
+            bad.append(f"{TC.name_of(*c)}: {st}")
+            continue
+        r = paths.read_json(TC.cell_dir(*c, root) / "result.json")
+        out[c] = {"E1": EV.value(r["score"], "E1"), "P1": EV.value(r["score"], "P1"),
+                  "select_E1": EV.value(r["selected"], "E1"), "select_P1": EV.value(r["selected"], "P1"),
+                  "best_update": r["best_update"], "goal": r["goal_answers"]}
+    return out, bad
+
+
+def teacher_markdown(dec, scores):
+    L = dec["learners"]
+    lines = ["# Teacher pilot decision (development data: select runs of MF1 and MF4, seeds 100-102)", "",
+             f"Rule (TEACHER_PROTOCOL.json, written before the pilot): per learner, mean dP1 >= +{dec['rule']['min_mean_dP1']}, "
+             f"dP1 > 0 in >= {dec['rule']['min_pairs_positive']} of {len(dec['pairs'])} pairs, mean E1 with the teacher >= "
+             f"{dec['rule']['min_e1_ratio']} x without. 240 fresh select bundles per cell.", "",
+             "| learner | P1 without | P1 with | mean dP1 | pairs dP1 > 0 | E1 without | E1 with | E1 ratio | helps |",
+             "|---|---|---|---|---|---|---|---|---|"]
+    for base, r in L.items():
+        ratio = "-" if r["E1_ratio"] is None else f"{r['E1_ratio']:.3f}"
+        lines.append(f"| {base}{' (EEMARL)' if base == TC.PRIMARY else ''} | {r['mean_P1_base']:.3f} | {r['mean_P1_teacher']:.3f} | "
+                     f"{r['mean_dP1']:+.3f} | {r['pairs_positive']}/{r['pairs']} | {r['mean_E1_base']:.2f} | "
+                     f"{r['mean_E1_teacher']:.2f} | {ratio} | {'yes' if r['qualifies'] else 'no'} |")
+    lines += ["", ("**The teacher helps EEMARL (MAPPO_CF): a main run (held-out second look) is recommended. It needs the "
+                   "freeze and a separate instruction.**") if dec["teacher_helps_eemarl"] else
+              "**The teacher does not help EEMARL (MAPPO_CF) by the rule: no main run is recommended.**", ""]
+    g = dec["mappo_cf_minus_ippo"]
+    lines += ["MAPPO_CF - IPPO (information only, development seeds, no claim):", "",
+              "| | mean P1 gap | P1 pairs > 0 | mean E1 gap | E1 pairs > 0 |", "|---|---|---|---|---|"]
+    for k in ("without_teacher", "with_teacher"):
+        x = g[k]
+        lines.append(f"| {k.replace('_', ' ')} | {x['mean_P1']:+.3f} | {x['P1_pairs_positive']}/{x['pairs']} | "
+                     f"{x['mean_E1']:+.2f} | {x['E1_pairs_positive']}/{x['pairs']} |")
+    f3 = lambda v: "-" if v is None else f"{v:.3f}"
+    lines += ["", "Goal answers on the score bundles (mean over cells; did the teacher move them?):", "",
+              "| arm | zone | goal ticks | executed = best | score executed | best score | engaged |", "|---|---|---|---|---|---|---|"]
+    for arm, zs in dec["goal_answers"].items():
+        for z, v in zs.items():
+            lines.append(f"| {arm} | {z} | {v['ticks']} | {f3(v['executed_best'])} | {f3(v['score_executed'])} | "
+                         f"{f3(v['score_best'])} | {f3(v['engaged'])} |")
+    rep = dec["pilot1_repeat"]
+    lines += ["", f"Repeat check: {rep['identical']} of {rep['of']} MAPPO_CF cells identical to step 5's (same training).", "",
+              "Per cell (score bundles; select = the 120 checkpoint bundles):", "",
+              "| cell | P1 | E1 | select P1 | select E1 | best update | DMZ executed = best |", "|---|---|---|---|---|---|---|"]
+    for c, s in sorted(scores.items()):
+        lines.append(f"| {TC.name_of(*c)} | {s['P1']:.3f} | {s['E1']:.2f} | {s['select_P1']:.3f} | {s['select_E1']:.2f} | "
+                     f"{s['best_update']} | {f3(s['goal']['DMZ']['executed_best'])} |")
+    return "\n".join(lines) + "\n"
+
+
+def cmd_teacher_summary(a):
+    teacher_host_guard()
+    scores, bad = teacher_scores(stack=locked_stack(TC.ROOT))
+    if bad:
+        print("TEACHER SUMMARY REFUSED: every teacher cell must be complete first")
+        for b in bad[:30]:
+            print("  ", b)
+        return 1
+    dec = TC.decide_teacher(scores, [(f, s) for f in P.PILOT_FOLDS for s in P.DEV_SEEDS])
+    dec.update({"goal_answers": TC.goal_answer_means(scores, TT.PILOT_ARMS), "pilot1_repeat": TC.repeat_check(scores, CL.ROOT),
+                "code": TT.teacher_identity(), "protocol_sha256": TC.protocol_sha(),
+                "written": time.strftime("%Y-%m-%dT%H:%M:%S")})
+    paths.write_json(TC.ROOT / "TEACHER_DECISION.json", dec)
+    md = teacher_markdown(dec, scores)
+    (TC.ROOT / "TEACHER_DECISION.md").write_text(md, encoding="utf-8")
+    print(md)
+    return 0
+
+
 def cmd_verify(a):
     cfg, _ = P.cells.config()
     arms, _ = pilot_arms(cfg, a.results_only)
@@ -327,6 +461,12 @@ def cmd_verify(a):
     if not a.results_only and locked_stack(CL.ROOT) is None:
         bad.append("RUN_STACK.json missing")
     print(f"pilot cells: {len(pilot_cells(arms)) - len(bad)} complete of {len(pilot_cells(arms))}")
+    if teacher_started():
+        _, tb = teacher_scores(stack=None if a.results_only else locked_stack(TC.ROOT), encoder_here=not a.results_only)
+        if not a.results_only and locked_stack(TC.ROOT) is None:
+            tb.append("teacher RUN_STACK.json missing")
+        print(f"teacher cells: {len(teacher_cells()) - len(tb)} complete of {len(teacher_cells())}")
+        bad += [f"teacher {x}" for x in tb]
     print("VERIFY " + ("PASS" if not bad else "FAIL"))
     for b in bad[:40]:
         print("  FAIL:", b)
@@ -389,26 +529,70 @@ def cmd_smoke(a):
     return 1 if fails else 0
 
 
-def _test(name):
-    """One check in its own worker: (name, error text or None, seconds)."""
+def cmd_teacher_smoke(a):
+    """Tiny teacher cells (the four arms, two seeds) through the production code on this device, an interrupt and
+    resume, the rule; temporary folder."""
+    DEV.configure(a.device, threads())
+    out, fails = SMOKE / f"teacher_{a.device}", []
+    shutil.rmtree(out, ignore_errors=True)
+    enc, fold, seeds = str(SMOKE / "enc" / a.device), "MF1", (0, 1)
+    print("smoke encoders ready", [X.ensure(fold, s, a.device, enc, max_updates=64)[1] for s in seeds])
+    d = TC.design_of({"budget": 384, "hp": TC.TINY_HP, "select_bundles": 4, "score_bundles": 8, "enc_home": enc})
+    ticks = 0
+    for c in teacher_cells((fold,), seeds):
+        TC.run_cell(*c, a.device, out / "cells", d)
+        st = TC.cell_status(*c, out / "cells", d, require_actor=True, stack=MC.run_stack(a.device))
+        n = sum(x["teacher_ticks"] for x in MC.read_gz(TC.cell_dir(*c, out / "cells") / "diagnostics.json.gz"))
+        ticks += n
+        print(f"  {TC.name_of(*c)}: {st}, goal ticks in training {n}")
+        fails += [] if st == "complete" else [f"{c}: {st}"]
+    fails += [] if ticks > 0 else ["no goal tick in any smoke training run"]
+    c = ("MAPPO_CF_T", fold, 0)
+    try:
+        TC.run_cell(*c, a.device, out / "cut", d, stop_after_update=2)
+        fails.append("MAPPO_CF_T did not stop")
+    except PT.Interrupted:
+        pass
+    TC.run_cell(*c, a.device, out / "cut", d)
+    same = _same(*(paths.read_json(TC.cell_dir(*c, q) / "result.json") for q in (out / "cells", out / "cut")))
+    print(f"  resume MAPPO_CF_T: identical {same}")
+    fails += [] if same else ["resumed MAPPO_CF_T differs"]
+    scores, bad = teacher_scores(out / "cells", d, (fold,), seeds)
+    fails += bad
+    if not bad:
+        dec = TC.decide_teacher(scores, [(fold, s) for s in seeds])
+        print(f"  teacher rule ran: helps EEMARL {dec['teacher_helps_eemarl']} (tiny cells: meaningless)")
+    print("TEACHER SMOKE " + ("PASS" if not fails else "FAIL"))
+    for f in fails:
+        print("  FAIL:", f)
+    return 1 if fails else 0
+
+
+TEST_MODULES = ("test_p1", "test_teacher")
+
+
+def _test(spec):
+    """One check in its own worker: (module:name, error text or None, seconds)."""
     import contextlib
+    import importlib
     import io
     import torch
     torch.set_num_threads(1)
     t = time.time()
     try:
         with contextlib.redirect_stdout(io.StringIO()):
-            import test_p1 as TP
-            getattr(TP, name)()
-        return name, None, time.time() - t
+            mod, name = spec.split(":")
+            getattr(importlib.import_module(mod), name)()
+        return spec, None, time.time() - t
     except BaseException:
-        return name, traceback.format_exc(), time.time() - t
+        return spec, traceback.format_exc(), time.time() - t
 
 
 def cmd_selftest(a):
+    import importlib
     from concurrent.futures import ProcessPoolExecutor
     import test_p1 as TP
-    names = [n for n in dir(TP) if n.startswith("test_")]
+    names = [f"{m}:{n}" for m in TEST_MODULES for n in dir(importlib.import_module(m)) if n.startswith("test_")]
     TP.TM.smoke_encoder()                             # once, before the workers need it
     t, bad = time.time(), 0
     with ProcessPoolExecutor(max(1, min(a.workers if a.workers > 1 else 4, os.cpu_count() or 1))) as ex:
@@ -422,7 +606,9 @@ def cmd_selftest(a):
 
 
 COMMANDS = {"selftest": cmd_selftest, "smoke": cmd_smoke, "diagnose": cmd_diagnose, "pilot-encoders": cmd_pilot_encoders,
-            "probes": cmd_probes, "pilot": cmd_pilot, "pilot-summary": cmd_pilot_summary, "verify": cmd_verify}
+            "probes": cmd_probes, "pilot": cmd_pilot, "pilot-summary": cmd_pilot_summary,
+            "teacher-smoke": cmd_teacher_smoke, "teacher": cmd_teacher, "teacher-summary": cmd_teacher_summary,
+            "verify": cmd_verify}
 
 
 def main(argv=None):

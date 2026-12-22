@@ -1,0 +1,50 @@
+{
+ "title": "P1 study, pilot 2: goal-answer teacher (EEMARL v2, exploratory)",
+ "status": "PRE-WRITTEN on 2026-12-22, before any teacher cell. Development data only (training and select runs of MF1 and MF4); no held-out run is read. The rule below decides the pilot and must not change after the first cell. A main run needs the study owner's freeze and a separate instruction.",
+ "why": {
+  "finding": "On development data the honeypots lose P1 mostly at the goal commands of DMZ attacks: the learned actors choose a response with a lower engagement score than the best one. Measured channels where a central critic or teammates could help are about zero (both high slots held by other zones at a DMZ goal command: 0.00 of cases; lure partners already provided by both learners). The information is per honeypot, so the teacher is given to IPPO and MAPPO_CF identically.",
+  "privileged_oracle_dev_seed100_select": {
+   "what": "the actor plus an override: the best response at every goal command that counts (non-redirected only)",
+   "MF1_IPPO": {"P1": [0.478, 0.522], "E1": [10.64, 11.16]},
+   "MF1_MAPPO_CF": {"P1": [0.500, 0.558], "E1": [11.69, 12.29]},
+   "MF4_IPPO": {"P1": [0.383, 0.478], "E1": [10.46, 10.91]},
+   "MF4_MAPPO_CF": {"P1": [0.375, 0.494], "E1": [11.15, 11.84]},
+   "note": "one seed and a privileged oracle: the size of the possible gain, not a forecast"
+  },
+  "history_probe_dev_seed100_select": "a ridge probe from the history row h to the response scores picks score 0.900 at DMZ goal commands in MF4 (actors 0.763-0.787) and 0.822 in MF1 (actors 0.815; the first goal command 0.700). n = 14-16 goal commands: small."
+ },
+ "teacher": {
+  "weight": 1.0,
+  "rule": "goal ticks of eligible attacks that are not exposed (p1_model.goal_next rule); target: argmax of the simulator score, ties lowest index; one per zone, first in stream order; weight x sum / N",
+  "scale": "per goal-tick sample: weight x -log pi(best), divided by the minibatch size like the PPO surrogate's mean. Weight 1: at a goal tick the best response gets the push of a one-standard-deviation advantage. Chosen before the pilot; not tuned.",
+  "where": "PPO updates only. The actor's inputs do not change: it never sees the goal flag or the command it answers.",
+  "given_to": "MAPPO_CF and IPPO, identically. Weight 0 equals the base arm exactly (test_teacher.py).",
+  "difference_from_the_oracle": "the teacher also covers the rare goal command redirected into its target zone, which the simulator counts and the oracle skipped"
+ },
+ "pilot": {
+  "arms": ["MAPPO_CF", "MAPPO_CF_T", "IPPO", "IPPO_T"],
+  "folds": ["MF1", "MF4"],
+  "seeds": [100, 101, 102],
+  "cells": 24,
+  "budget_ticks": 696320,
+  "select_bundles": 120,
+  "score_bundles": 240,
+  "score_uniforms": "cell seed + 5000 (fresh select bundles, as step 5)",
+  "checkpoint_rule": "checks with select E1 >= 95% of the best; highest select P1; earliest wins ties",
+  "encoders": "the 6 pilot encoders of step 5 (MF1, MF4 x seeds 100-102)",
+  "goal_answers": "the scoring pass also counts, per honeypot zone, the goal ticks and how often the proposed and executed response is the best one (information: did the teacher move the answers)"
+ },
+ "decision": {
+  "learners": [["MAPPO_CF", "MAPPO_CF_T"], ["IPPO", "IPPO_T"]],
+  "primary": "MAPPO_CF",
+  "rule": {"min_mean_dP1": 0.02, "min_pairs_positive": 4, "min_e1_ratio": 0.99},
+  "text": "Per learner, over the 6 pairs (fold, seed): dP1 = P1(with teacher) - P1(without). The teacher helps the learner if mean dP1 >= +0.02, dP1 > 0 in at least 4 of 6 pairs, and mean E1 with the teacher >= 0.99 x mean E1 without (E1 kept). It helps EEMARL if it helps MAPPO_CF; only then is a main run recommended. IPPO is judged by the same rule and reported.",
+  "secondary": "MAPPO_CF - IPPO on P1 and E1, without and with the teacher: information only, development seeds, no claim. A MAPPO > IPPO claim would still need >= +0.03 on declared data."
+ },
+ "if_recommended": "Step 6 with X = T: MAPPO_CF, MAPPO_CF_T, IPPO, IPPO_T x 5 folds x seeds 10-19 on the held-out runs. Those runs were already opened by the multi-front study (new seeds and uniforms, the SAME recorded attacks): a second look, reported as such. Designed only; needs the freeze and a separate instruction.",
+ "limits": [
+  "Development seeds and two folds: the pilot chooses, it shows nothing about held-out attacks.",
+  "The motivating numbers come from one seed and a privileged oracle.",
+  "In MF1 the first goal command is hard to predict from the history, so the gain there may be small."
+ ]
+}

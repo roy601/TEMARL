@@ -83,8 +83,14 @@ Another computer can check the pushed pilot results with `python p1.py verify --
 | `p1_train.py` | the multi-front trainer line by line with the three options and this study's checkpoint rule |
 | `p1_cell.py` | one pilot cell, its status check, and the step 5 decision rule |
 | `p1_diagnose.py` | step 1: loss decomposition per tick |
+| `p1_teacher.py` | pilot 2: goal-tick targets, `TeachVec`, the update with the goal-answer term, the trainer (p1_train's, step by step) |
+| `p1_teacher_cell.py` | pilot 2: one cell, the scoring pass that also counts goal answers, its status check, the pre-written rule |
 | `p1.py` | command line (orchestration only) |
-| `test_p1.py` | 15 checks; `python p1.py selftest` |
+| `test_p1.py`, `test_teacher.py` | 15 + 10 checks; `python p1.py selftest` runs both |
+| `headroom/` | the development analyses behind pilot 2 (privileged rules; not part of any identity): [headroom/README.md](headroom/README.md) |
+
+Pilot 2 adds files and changes none of steps 1-5: `p1_common.code_identity` (the identity of every step 5 cell) is
+unchanged, and the pilot 2 identity is that one plus its own two files.
 
 With every option off, `p1_train.train` gives exactly the multi-front training (same rollouts, updates, critic,
 curve and diagnostics; checked). An untrained GoalActor is exactly the multi-front actor, and every variant starts
@@ -101,6 +107,46 @@ every command of 40 bundles (checked).
   (time only 0.737 / 0.741), first-goal AUC 0.993 / 0.959 (time only 0.59 / 0.58): both pass clearly. Even the
   barely trained smoke encoders pass (first-goal AUC about 0.8). So the gate mainly guards against a broken probe:
   the history does say "a goal command comes next". Whether the actor can use it is the pilot's question.
+
+## Pilot 2: the goal-answer teacher (rule written 2026-12-22, before any teacher cell)
+
+**Why.** Step 5 (PC 2, 2026-12-22): no variant qualifies (best: P, mean dP1 +0.007), so step 6 is not recommended
+for any of them. The headroom analyses ([headroom/](headroom/README.md); development data, privileged rules) place
+the remaining loss at the goal commands of DMZ attacks: the DMZ honeypot chooses a response with a lower
+engagement score than the best one (0.76-0.82 against 0.90). An oracle that answers every goal command with the
+best response raised P1 for both learners (dev seed 100, MF1 / MF4: IPPO +0.044 / +0.095, MAPPO_CF +0.058 / +0.119),
+and E1 with it. Only the DMZ honeypot sees a DMZ attack, so no teammate and no central critic adds this
+information: the teacher is given to IPPO and MAPPO_CF in the same way. It is not a MAPPO-only method.
+
+**What.** Training only. At every tick where an eligible attack that is not exposed executes a goal command that
+counts (the `goal_next` rule), the honeypot of that zone gets a cross-entropy term toward the best-scoring response
+for that command, weight 1 per such sample over the minibatch size (the push of a one-standard-deviation
+advantage). The actor's inputs do not change. Weight 0 is the base arm exactly (checked).
+
+**Pilot.** MAPPO_CF, MAPPO_CF_T, IPPO, IPPO_T x MF1, MF4 x seeds 100-102 = 24 cells with the step 5 design
+(budget, checkpoint rule, 240 fresh select bundles) and the step 5 pilot encoders. The scoring pass also counts,
+per honeypot zone, how often the executed response at a goal tick is the best one.
+
+**Rule** ([TEACHER_PROTOCOL.json](TEACHER_PROTOCOL.json)): per learner, mean dP1 >= +0.02, dP1 > 0 in at least 4 of
+the 6 pairs, and mean E1 with the teacher >= 0.99 x without. If it helps MAPPO_CF (EEMARL), a main run is
+recommended: step 6 with X = T, a held-out second look, which needs the freeze and a separate instruction.
+MAPPO_CF - IPPO with and without the teacher is information only.
+
+**Run** on the pilot computer (it has the pilot encoders; `results/teacher/TEACHER_HOST.json` refuses another).
+On PC 2, about 30-35 minutes (step 5 cells took a median of 227 s there):
+
+```powershell
+cd C:\Users\CMR\TEMARL; git pull --no-rebase --no-edit; if ($LASTEXITCODE -eq 0) { powershell -NoProfile -ExecutionPolicy Bypass -File ".\EEMARL v2 pilot (exploratory)\p1_study\Run-Teacher.ps1" }
+```
+
+It runs `selftest`, `teacher-smoke --device cuda`, `pilot-encoders` (finds the 6 encoders), `teacher`,
+`teacher-summary` and `verify`. Outputs: `results/teacher/cells/<arm>/<fold>/s<seed>/` (result.json, diagnostics,
+score rows, goal rows), `TEACHER_DECISION.json/.md`, `RUN_STACK.json`, `TEACHER_HOST.json`.
+
+**Checks on the CPU PC (2026-12-22):** `selftest` 25/25 PASS, `teacher-smoke --device cpu` PASS. A strength check
+(not the pilot: MF4, dev seed 100, the multi-front development encoder, 1/8 of the budget, 60 bundles) showed that
+weight 1 moves the answers. Share of DMZ goal ticks answered with the best response: MAPPO_CF 0.37, MAPPO_CF_T
+0.79; IPPO 0.12, IPPO_T 0.86. Whether P1 rises at the full budget is the pilot's question.
 
 ## Limits
 

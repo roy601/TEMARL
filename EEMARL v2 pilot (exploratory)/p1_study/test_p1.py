@@ -420,8 +420,10 @@ def test_identity_changes_with_arm_probe_and_code():
     one = lambda p: PT.run_identity(a, "MF1", 0, 96, TINY, CFG, 4, sha, p)
     assert one("p1") == one("p1") != one("p2")
     assert GP.sha(fake_probe(0)) != GP.sha(fake_probe(1)) and GP.sha(None) is None
-    files = {f.name for f in P.HERE.glob("*.py")} - {"p1.py", "test_p1.py"}
-    assert files == set(P.NUMERICAL_FILES), "a file that decides numbers is not part of the identity"
+    import p1_teacher as TT                          # pilot 2: its own files, added to this identity (not changing it)
+    files = {f.name for f in P.HERE.glob("*.py")} - {"p1.py", "test_p1.py", "test_teacher.py"}
+    assert files == set(P.NUMERICAL_FILES) | set(TT.TEACHER_FILES), "a file that decides numbers is not part of an identity"
+    assert not set(P.NUMERICAL_FILES) & set(TT.TEACHER_FILES)
     P.code_identity()
     orig = P._disk_identity
     P._disk_identity = lambda: "changed"
