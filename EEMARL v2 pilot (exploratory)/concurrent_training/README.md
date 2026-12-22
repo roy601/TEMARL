@@ -138,3 +138,34 @@ Checkpoint selection and final pilot evaluation reuse the same source validation
 - On this PC the history arms use a small **SMOKE encoder** (128-update cap, git-ignored folder), because
   the adopted encoder checkpoints exist only on PC 1.
 - CUDA has not been run here. `preflight --device cuda` and `smoke --device cuda` on PC 1 are the CUDA checks.
+## Simultaneous MAPPO versus fully independent IPPO
+
+`run_independent_pilot.py` trains 20 fresh cells across S2/S3 and five
+paired seeds. Both recorded streams start at tick zero with K=1. Each actor
+uses only its own executed action, engagement, grant and denial feedback,
+zone ID, and locally observed command labels and history. Each stream has a
+separate history window per agent. The encoder is frozen and uses its
+validation-calibrated reliability prior. Shared occupancy, peer observations,
+and borrowed histories are excluded from both actors.
+
+MAPPO uses a shared actor and a central critic. Independent IPPO uses four
+separate local actors, critics, optimizers and value normalizers. Both use the
+original concurrent team reward, the same cost curriculum, and a ceiling of
+1,024,000 processed commands per cell. A two-command tick is atomic, so a run
+can finish one command short of the ceiling. Checkpoint selection uses E1
+first, then P1, on the same selection bundles. Reporting uses different
+draws on the same validation traces. This comparison varies parameter
+sharing and critic inputs.
+
+Run `selftest`, `preflight --device cuda`, `smoke --device cuda`, and
+`run --device cuda --workers 3`. Preflight loads the existing frozen S2/S3
+encoders used by the single-stream independent comparison. Completed cells
+are verified and reused. Interrupted cells restart. The report, paired
+episode rows and selected actor weights are under `independent_results/`.
+
+Run `run_concurrent_fog.py smoke --device cuda` then `run --device cuda`
+to replay those saved actors at 0%, 20%, 50%, and 90% local sighting dropout.
+Masks are fixed by bundle and shared by both learners. Dropout hides the current
+sighting and prevents it entering local history. Prior visible history and
+own response feedback remain. No policies are trained or reselected.
+Results go under `fog_results/`.
