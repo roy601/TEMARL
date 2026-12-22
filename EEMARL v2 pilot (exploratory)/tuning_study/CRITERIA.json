@@ -1,0 +1,203 @@
+{
+ "status": "FROZEN by the study owner (2026-12-23), before any tuning-study code or cell. PROTOCOL.md section 12 holds the owner's decisions. The first stage-A run locks a copy of this file and PROTOCOL.md; every later run and the decision use that copy.",
+ "question": "With equal hyperparameter tuning and identical strict local actor inputs (own zone only, own-window history), does centralised training with counterfactual credit (MAPPO_CF_silent) give more engagement, more depth, more protection or cheaper engagement than strict independent learners (strict_IPPO)?",
+ "arms": {
+  "strict_IPPO": {
+   "critic": "local (strict input)",
+   "credit": "gae",
+   "listens": false
+  },
+  "MAPPO_CF_silent": {
+   "critic": "central (multifront's 633-dim input, training only)",
+   "credit": "cf",
+   "listens": false
+  },
+  "IPPO_CF_strict": {
+   "critic": "local (strict input)",
+   "credit": "cf",
+   "listens": false
+  }
+ },
+ "tuning": {
+  "folds": [
+   "MF1",
+   "MF4"
+  ],
+  "configs": "configs.json",
+  "configs_sha256": "89e38f60eaca6e5abc84ba4ea6b1dbc2ef85d9fc12029213ac2ebe6730cdec0f",
+  "score": {
+   "split": "select",
+   "bundles": 240,
+   "uniform_seed": "cell seed + 5000",
+   "checkpoint": "multifront's rule (10 checks on 120 select bundles; E1, then P1, earliest wins ties)"
+  },
+  "stage_A": {
+   "configs": "all 12",
+   "seeds": [
+    300,
+    301
+   ],
+   "cells": 144
+  },
+  "stage_B": {
+   "configs": "the 3 best of stage A, plus C00 (the 4th best if C00 is among the 3)",
+   "seeds": [
+    302,
+    303,
+    304
+   ],
+   "cells": 72
+  },
+  "ranking": [
+   "guard first: mean P1 at least C00's mean P1 - 0.02 on the same folds and seeds (C00 always passes)",
+   "higher mean E1",
+   "lower config number"
+  ],
+  "tuned_config": "per arm: the first of its four stage-B configs in the ranking, over all 10 cells of each",
+  "independence": "each arm's ranking uses only its own cells"
+ },
+ "confirmation": {
+  "needs": "the freeze and a separate instruction",
+  "folds": [
+   "MF1",
+   "MF2",
+   "MF3",
+   "MF4",
+   "MF5"
+  ],
+  "cells": [
+   {
+    "arms": "all 3",
+    "configs": [
+     "tuned",
+     "C00"
+    ],
+    "folds": "all 5",
+    "seeds": "10-19",
+    "cells": 300
+   }
+  ],
+  "total_cells": 300,
+  "encoders": 50,
+  "duplicate_rule": "if an arm's tuned config is C00, its cells run once",
+  "evaluation": {
+   "split": "eval",
+   "primary": 480,
+   "one_high_slot": 240,
+   "no_dead_end_risk": 240,
+   "staggered_starts": 240,
+   "muted": "skipped (equals primary for silent arms)"
+  },
+  "references": [
+   "ordinary for every honeypot",
+   "uniformly random responses",
+   "best fixed response: one class for every honeypot, chosen per (fold, seed) on 240 fresh select bundles by E1 then P1; all six classes reported"
+  ]
+ },
+ "primary": {
+  "contrast": [
+   "MAPPO_CF_silent",
+   "strict_IPPO"
+  ],
+  "configs": "tuned",
+  "setting": "primary",
+  "decisive_folds": [
+   "MF1",
+   "MF3",
+   "MF4"
+  ],
+  "seeds": "10-19 on every fold (MF2 and MF5 reported, not deciding)",
+  "min_folds_right_sign": 3,
+  "endpoints": [
+   {
+    "metric": "E1",
+    "claim": "engagement (E1)",
+    "better": "higher",
+    "min_difference": 0.5,
+    "relative": false,
+    "guard": {
+     "metric": "P1",
+     "max_loss": 0.02,
+     "relative": false
+    }
+   },
+   {
+    "metric": "depth",
+    "claim": "interaction depth",
+    "better": "higher",
+    "min_difference": 0.5,
+    "relative": false,
+    "guard": {
+     "metric": "P1",
+     "max_loss": 0.02,
+     "relative": false
+    }
+   },
+   {
+    "metric": "P1",
+    "claim": "protection (P1)",
+    "better": "higher",
+    "min_difference": 0.03,
+    "relative": false,
+    "guard": {
+     "metric": "E1",
+     "max_loss": 0.05,
+     "relative": true
+    }
+   },
+   {
+    "metric": "cost_per_engaged",
+    "claim": "cheaper engagement (cost per engaged command)",
+    "better": "lower",
+    "min_difference": 0.05,
+    "relative": true,
+    "definition": "a cell's total executed cost divided by its total engaged commands",
+    "guard": {
+     "metric": "E1",
+     "max_loss": 0.05,
+     "relative": true
+    }
+   }
+  ],
+  "rule": "Each endpoint is decided on its own. It PASSES only if all four hold: the mean difference (average of the three decisive fold means) reaches its minimum in the better direction (a relative minimum is a share of strict_IPPO's mean); its two-sided p from analysis.paired, Holm-adjusted over the four endpoints, is below 0.05 with the better sign; all three decisive fold means have the better sign; its guard holds (guards use the same mean of decisive fold means; a relative guard is a share of strict_IPPO's mean)."
+ },
+ "seen_in_tuning": {
+  "folds": [
+   "MF2",
+   "MF5"
+  ],
+  "why": "Tuning scores the select runs of MF1 and MF4, which are the evaluation runs of MF2 and MF5 (the same two folds as multifront's development check and the P1 study). The training runs of MF1 and MF4 include other folds' evaluation runs; those only train policies and are never scored."
+ },
+ "attribution": [
+  {
+   "about": "central critic",
+   "contrast": [
+    "MAPPO_CF_silent",
+    "IPPO_CF_strict"
+   ]
+  },
+  {
+   "about": "counterfactual credit",
+   "contrast": [
+    "IPPO_CF_strict",
+    "strict_IPPO"
+   ]
+  }
+ ],
+ "attribution_rule": "Decided only for an endpoint that passed, on the same metric, configs, setting, folds and seeds. A contrast PASSES if its two-sided p, Holm-adjusted over the two contrasts of that endpoint, is below 0.05 with the better sign, all three decisive fold means have the better sign, and the endpoint's guard holds. No minimum.",
+ "conclusions": {
+  "passes_with_critic": "With equal tuning and identical strict local inputs, MAPPO with counterfactual credit gives better {claim} than strict IPPO, and the central critic is needed for it (CAM-LDS multifront world; second look at opened runs). The method is named 'MAPPO with counterfactual credit', never plain MAPPO.",
+  "passes_critic_not_shown": "Centralised training with counterfactual credit gives better {claim} than strict IPPO, but the gain is not shown to need the central critic (CAM-LDS multifront world; second look at opened runs). As in multifront, it is a result about the credit rule, not about MAPPO over IPPO.",
+  "endpoint_fails": "Better {claim} than strict IPPO is not shown.",
+  "nothing_passes": "After equal tuning, MAPPO_CF_silent and strict IPPO are not shown to differ."
+ },
+ "descriptive": [
+  "tuning effect (tuned - C00) per arm, all folds",
+  "the same contrasts with C00",
+  "the three sensitivity settings",
+  "the references",
+  "all five folds"
+ ],
+ "scope": "Exploratory. A second look at the multifront evaluation runs opened on 2026-12-22: new seeds give new draws, not new attacks. No unseen attack family. The overlap of the attacks, the response effects and the dead-end risk are simulated. The depth and cost endpoints were added after the opened multifront secondary analysis. Reported next to multifront's opened result and EEMARL v.1's sealed test (MAPPO worse than IPPO, both Holm p = 0.0405).",
+ "stop_rule": "No grid, config, seed, fold, arm, input definition, endpoint, minimum, ranking rule, decision rule or setting may change after the first stage-A cell. No re-tuning after confirmation results are seen. An engineering bug gets a documented fix, and the whole stage that used the faulty code runs again."
+}
