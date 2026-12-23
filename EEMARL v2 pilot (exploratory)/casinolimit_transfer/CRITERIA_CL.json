@@ -1,0 +1,45 @@
+{
+ "status": "FROZEN 2026-12-24 by the study owner (`python cltransfer.py freeze --approved-on 2026-12-24`; FREEZE.json pins this file, PROTOCOL_CL.md and the code). Nothing here changes after this.",
+ "question": "Does the CAM-LDS tuning-study result carry over to a second dataset? With the configurations tuned on CAM-LDS (no tuning on CasinoLimit) and identical strict local inputs, does MAPPO with counterfactual credit (MAPPO_CF_silent) beat strict IPPO on CasinoLimit, and which part of the method (central critic or counterfactual credit) gives the difference?",
+ "dataset": "CasinoLimit (Kilian et al., RAID 2025; Zenodo 17256954, CC BY 4.0): 114 human attackers of one CTF challenge, 66 ATT&CK techniques, 4 machines (start, bastion, meet, intranet) = the 4 fixed honeypots. No attacker goal and no target zone are recorded.",
+ "label": "first EEMARL v2 run on CasinoLimit; the same attackers and folds were analysed before (CL 1.0 prediction, test opened 2026-11-13; CL-D1.0 single-attack deception, test opened 2026-12-01). Disclose as a follow-up on previously analysed folds.",
+ "arms_and_configs": {"strict_IPPO": "C00", "MAPPO_CF_silent": "C10", "IPPO_CF_strict": "C10"},
+ "configs_source": "EEMARL v2 pilot (exploratory)/tuning_study/results/tuning/TUNED.json (CAM-LDS stages A+B, commit 00fef3fb0); checked at every command",
+ "folds": ["CL1", "CL2", "CL3", "CL4", "CL5"],
+ "folds_rule": "CL 1.0's split (casinolimit_encoder/cl_split.py): CLk evaluates CL 1.0 test fold Fk, selects on F(k+1), trains on the other three. Usable runs: at least 5 commands.",
+ "seeds": "10-19",
+ "cells": 150,
+ "encoders": 50,
+ "encoder_rule": "multifront's recipe (v.1 registry, protocol 1.2: Transformer allpos, update cap 9152, patience 16, checkpoint on the select runs), trained on the fold's training runs + every unusable run; seeds 10-19",
+ "evaluation": {"primary": 480, "one_high_slot": 240, "no_dead_end_risk": 240, "staggered_starts": 240},
+ "references": ["ordinary for every honeypot", "uniformly random responses", "each fixed response class", "best fixed response chosen per (fold, seed) on 240 fresh select bundles by E1 (P1 does not exist)"],
+ "primary": {
+  "contrast": ["MAPPO_CF_silent", "strict_IPPO"],
+  "setting": "primary",
+  "decisive_folds": ["CL1", "CL2", "CL3", "CL4", "CL5"],
+  "decisive_folds_reason": "no CasinoLimit fold was used to develop or tune EEMARL v2 (CAM-LDS used 3 of 5 because a development check had read MF2 and MF5)",
+  "min_folds_right_sign": 4,
+  "min_folds_right_sign_reason": "multifront's rule for five folds (4 of 5)",
+  "endpoints": [
+   {"metric": "E1", "claim": "engagement (E1)", "better": "higher", "min_difference": 0.5, "relative": false, "guard": null},
+   {"metric": "depth", "claim": "interaction depth", "better": "higher", "min_difference": 0.5, "relative": false, "guard": null},
+   {"metric": "cost_per_engaged", "claim": "cheaper engagement (cost per engaged command)", "better": "lower", "min_difference": 0.05, "relative": true, "definition": "a cell's total executed cost divided by its total engaged commands", "guard": {"metric": "E1", "max_loss": 0.05, "relative": true}}
+  ],
+  "dropped_from_the_cam_lds_rule": "the P1 endpoint and the P1 guards of E1 and depth: P1 (share of attacks that never reach their goal) cannot be computed without a recorded goal. Minimums and the cost guard are the CAM-LDS values.",
+  "rule": "Each endpoint is decided on its own. It PASSES only if all four hold: the mean difference (average of the five fold means of paired seed differences, multifront analysis.paired) reaches its minimum in the better direction (a relative minimum is a share of strict_IPPO's mean); its two-sided p, Holm-adjusted over the three endpoints, is below 0.05 with the better sign; at least 4 of the 5 fold means have the better sign; its guard holds (no guard for E1 and depth)."
+ },
+ "attribution": [
+  {"about": "central critic", "contrast": ["MAPPO_CF_silent", "IPPO_CF_strict"]},
+  {"about": "counterfactual credit", "contrast": ["IPPO_CF_strict", "strict_IPPO"]}
+ ],
+ "attribution_rule": "Only for an endpoint that passed: both contrasts, Holm over the two; PASS if Holm p < 0.05 with the better sign, at least 4 of 5 fold means with the better sign and the endpoint's guard holds.",
+ "conclusions": {
+  "passes_with_critic": "On CasinoLimit too, with the CAM-LDS-tuned configurations and identical strict local inputs, MAPPO with counterfactual credit gives better {claim} than strict IPPO, and the central critic is needed for it (CasinoLimit, three attackers at once; follow-up on previously analysed folds). The method is named 'MAPPO with counterfactual credit', never plain MAPPO.",
+  "passes_critic_not_shown": "On CasinoLimit too, centralised training with counterfactual credit gives better {claim} than strict IPPO, but the gain is not shown to need the central critic (CasinoLimit, three attackers at once; follow-up on previously analysed folds). It is a result about the credit rule, not about MAPPO over IPPO.",
+  "endpoint_fails": "On CasinoLimit, better {claim} than strict IPPO is not shown.",
+  "nothing_passes": "On CasinoLimit, MAPPO_CF_silent and strict IPPO are not shown to differ."
+ },
+ "descriptive": "every setting, every fold, the references, the attribution contrasts on every endpoint; never used to decide",
+ "scope": "New attackers of ONE CTF challenge on ONE network, replayed against 4 fixed honeypots; engagement, exposure and costs are simulated with the CAM-LDS values. Overlap of three attackers is synthetic (they played in separate instances). No claim about unseen attack types, other networks, live attackers, or protection (P1).",
+ "stop_rule": "One opening. No re-run with other settings, folds, seeds or configurations after the opening."
+}
