@@ -52,3 +52,20 @@ Everything else is descriptive.
 .\Run-Confirm.ps1 -Open      # only on the study owner's decision: opens the held-out runs once
 python confirm.py verify --results-only   # any computer, from the pushed results
 ```
+
+## Unseen-scenario check (added 2026-12-23, after the confirmation was read; descriptive only)
+
+`UNSEEN_PROTOCOL.md`, `cf_unseen.py` and `unseen.py`. The 250 confirmation actors, and the references, are played
+on bundles in which S4 (run 4) or S5 (run 5) replaces one held-out run.
+
+- These two scenarios are never in a policy's training, selection or evaluation bundles.
+- The encoders were trained on their commands.
+- There is one run each, the results are descriptive only, and they cannot change the confirmation decision.
+
+The run refuses until the study owner freezes the protocol:
+
+```
+python "EEMARL v2 pilot (exploratory)/tuning_study/confirmation/unseen.py" freeze --approved-on YYYY-MM-DD
+python "EEMARL v2 pilot (exploratory)/tuning_study/confirmation/unseen.py" run --device cuda --workers 12
+python "EEMARL v2 pilot (exploratory)/tuning_study/confirmation/unseen.py" verify
+```
