@@ -11,6 +11,6 @@ if ($Open) {
 foreach ($stage in @('check', 'train', 'summary')) {
     Write-Host "`n>>> CL MISSION LEARNING: $stage" -ForegroundColor Cyan
     if ($stage -eq 'train') { python -u ml_run.py train --workers $Workers } else { python -u ml_run.py $stage }
-    if ($LASTEXITCODE -ne 0) { throw "stopped at $stage: keep the results folder and send the output" }
+    if ($LASTEXITCODE -ne 0) { throw "stopped at ${stage}: keep the results folder and send the output" }
 }
 Write-Host "`nTRAINING COMPLETE (development summary only). Push results/; open held-out attackers only on the study owner's word (-Open)." -ForegroundColor Green
