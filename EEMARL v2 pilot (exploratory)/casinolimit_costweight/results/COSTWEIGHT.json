@@ -1,0 +1,2358 @@
+{
+ "study": "casinolimit transfer 0.1 (2026-12-24)",
+ "label": "EXPLORATORY: training cost weight changed after the CasinoLimit transfer test was opened; same held-out runs as the transfer run (second look); not a confirmation",
+ "tuned": {
+  "strict_IPPO": "C00",
+  "MAPPO_CF_silent": "C10",
+  "IPPO_CF_strict": "C10"
+ },
+ "folds": [
+  "CL1",
+  "CL2",
+  "CL3",
+  "CL4",
+  "CL5"
+ ],
+ "seeds": [
+  10,
+  11,
+  12,
+  13,
+  14,
+  15,
+  16,
+  17,
+  18,
+  19
+ ],
+ "decisive_folds": [
+  "CL1",
+  "CL2",
+  "CL3",
+  "CL4",
+  "CL5"
+ ],
+ "cells": 150,
+ "references": 50,
+ "criteria": {
+  "status": "FROZEN 2026-12-24 by the study owner (`python cltransfer.py freeze --approved-on 2026-12-24`; FREEZE.json pins this file, PROTOCOL_CL.md and the code). Nothing here changes after this.",
+  "question": "Does the CAM-LDS tuning-study result carry over to a second dataset? With the configurations tuned on CAM-LDS (no tuning on CasinoLimit) and identical strict local inputs, does MAPPO with counterfactual credit (MAPPO_CF_silent) beat strict IPPO on CasinoLimit, and which part of the method (central critic or counterfactual credit) gives the difference?",
+  "dataset": "CasinoLimit (Kilian et al., RAID 2025; Zenodo 17256954, CC BY 4.0): 114 human attackers of one CTF challenge, 66 ATT&CK techniques, 4 machines (start, bastion, meet, intranet) = the 4 fixed honeypots. No attacker goal and no target zone are recorded.",
+  "label": "first EEMARL v2 run on CasinoLimit; the same attackers and folds were analysed before (CL 1.0 prediction, test opened 2026-11-13; CL-D1.0 single-attack deception, test opened 2026-12-01). Disclose as a follow-up on previously analysed folds.",
+  "arms_and_configs": {
+   "strict_IPPO": "C00",
+   "MAPPO_CF_silent": "C10",
+   "IPPO_CF_strict": "C10"
+  },
+  "configs_source": "EEMARL v2 pilot (exploratory)/tuning_study/results/tuning/TUNED.json (CAM-LDS stages A+B, commit 00fef3fb0); checked at every command",
+  "folds": [
+   "CL1",
+   "CL2",
+   "CL3",
+   "CL4",
+   "CL5"
+  ],
+  "folds_rule": "CL 1.0's split (casinolimit_encoder/cl_split.py): CLk evaluates CL 1.0 test fold Fk, selects on F(k+1), trains on the other three. Usable runs: at least 5 commands.",
+  "seeds": "10-19",
+  "cells": 150,
+  "encoders": 50,
+  "encoder_rule": "multifront's recipe (v.1 registry, protocol 1.2: Transformer allpos, update cap 9152, patience 16, checkpoint on the select runs), trained on the fold's training runs + every unusable run; seeds 10-19",
+  "evaluation": {
+   "primary": 480,
+   "one_high_slot": 240,
+   "no_dead_end_risk": 240,
+   "staggered_starts": 240
+  },
+  "references": [
+   "ordinary for every honeypot",
+   "uniformly random responses",
+   "each fixed response class",
+   "best fixed response chosen per (fold, seed) on 240 fresh select bundles by E1 (P1 does not exist)"
+  ],
+  "primary": {
+   "contrast": [
+    "MAPPO_CF_silent",
+    "strict_IPPO"
+   ],
+   "setting": "primary",
+   "decisive_folds": [
+    "CL1",
+    "CL2",
+    "CL3",
+    "CL4",
+    "CL5"
+   ],
+   "decisive_folds_reason": "no CasinoLimit fold was used to develop or tune EEMARL v2 (CAM-LDS used 3 of 5 because a development check had read MF2 and MF5)",
+   "min_folds_right_sign": 4,
+   "min_folds_right_sign_reason": "multifront's rule for five folds (4 of 5)",
+   "endpoints": [
+    {
+     "metric": "E1",
+     "claim": "engagement (E1)",
+     "better": "higher",
+     "min_difference": 0.5,
+     "relative": false,
+     "guard": null
+    },
+    {
+     "metric": "depth",
+     "claim": "interaction depth",
+     "better": "higher",
+     "min_difference": 0.5,
+     "relative": false,
+     "guard": null
+    },
+    {
+     "metric": "cost_per_engaged",
+     "claim": "cheaper engagement (cost per engaged command)",
+     "better": "lower",
+     "min_difference": 0.05,
+     "relative": true,
+     "definition": "a cell's total executed cost divided by its total engaged commands",
+     "guard": {
+      "metric": "E1",
+      "max_loss": 0.05,
+      "relative": true
+     }
+    }
+   ],
+   "dropped_from_the_cam_lds_rule": "the P1 endpoint and the P1 guards of E1 and depth: P1 (share of attacks that never reach their goal) cannot be computed without a recorded goal. Minimums and the cost guard are the CAM-LDS values.",
+   "rule": "Each endpoint is decided on its own. It PASSES only if all four hold: the mean difference (average of the five fold means of paired seed differences, multifront analysis.paired) reaches its minimum in the better direction (a relative minimum is a share of strict_IPPO's mean); its two-sided p, Holm-adjusted over the three endpoints, is below 0.05 with the better sign; at least 4 of the 5 fold means have the better sign; its guard holds (no guard for E1 and depth)."
+  },
+  "attribution": [
+   {
+    "about": "central critic",
+    "contrast": [
+     "MAPPO_CF_silent",
+     "IPPO_CF_strict"
+    ]
+   },
+   {
+    "about": "counterfactual credit",
+    "contrast": [
+     "IPPO_CF_strict",
+     "strict_IPPO"
+    ]
+   }
+  ],
+  "attribution_rule": "Only for an endpoint that passed: both contrasts, Holm over the two; PASS if Holm p < 0.05 with the better sign, at least 4 of 5 fold means with the better sign and the endpoint's guard holds.",
+  "conclusions": {
+   "passes_with_critic": "On CasinoLimit too, with the CAM-LDS-tuned configurations and identical strict local inputs, MAPPO with counterfactual credit gives better {claim} than strict IPPO, and the central critic is needed for it (CasinoLimit, three attackers at once; follow-up on previously analysed folds). The method is named 'MAPPO with counterfactual credit', never plain MAPPO.",
+   "passes_critic_not_shown": "On CasinoLimit too, centralised training with counterfactual credit gives better {claim} than strict IPPO, but the gain is not shown to need the central critic (CasinoLimit, three attackers at once; follow-up on previously analysed folds). It is a result about the credit rule, not about MAPPO over IPPO.",
+   "endpoint_fails": "On CasinoLimit, better {claim} than strict IPPO is not shown.",
+   "nothing_passes": "On CasinoLimit, MAPPO_CF_silent and strict IPPO are not shown to differ."
+  },
+  "descriptive": "every setting, every fold, the references, the attribution contrasts on every endpoint; never used to decide",
+  "scope": "New attackers of ONE CTF challenge on ONE network, replayed against 4 fixed honeypots; engagement, exposure and costs are simulated with the CAM-LDS values. Overlap of three attackers is synthetic (they played in separate instances). No claim about unseen attack types, other networks, live attackers, or protection (P1).",
+  "stop_rule": "One opening. No re-run with other settings, folds, seeds or configurations after the opening."
+ },
+ "analysis_code": "5e4c67eca66c8835852b5cc78ffa3564aa379e6bd40e0d1885c9b304c1967dff",
+ "decision": {
+  "contrast": [
+   [
+    "MAPPO_CF_silent",
+    "C10"
+   ],
+   [
+    "strict_IPPO",
+    "C00"
+   ]
+  ],
+  "folds": [
+   "CL1",
+   "CL2",
+   "CL3",
+   "CL4",
+   "CL5"
+  ],
+  "min_folds_right_sign": 4,
+  "endpoints": [
+   {
+    "mean": 0.13223611111111147,
+    "by_fold": {
+     "CL1": 0.10604166666666685,
+     "CL2": 0.07965277777777793,
+     "CL3": -0.0002777777777772883,
+     "CL4": 0.19868055555555628,
+     "CL5": 0.27708333333333357
+    },
+    "folds_positive": 4,
+    "folds": 5,
+    "pairs": 50,
+    "low": 0.06429039853993458,
+    "high": 0.20018182368228837,
+    "p_two_sided": 0.0003854822991059347,
+    "se": 0.03336359062701062,
+    "df": 32.165337818822884,
+    "metric": "E1",
+    "better": "higher",
+    "minimum": 0.5,
+    "relative_minimum": false,
+    "strict_IPPO_level": 21.02834722222222,
+    "p_holm": 0.0007709645982118694,
+    "guard_metric": null,
+    "guard_loss": null,
+    "guard_relative": null,
+    "guard_max_loss": null,
+    "folds_right_sign": 4,
+    "checks": {
+     "difference_reaches_minimum": false,
+     "holm_p_below_0.05_right_sign": true,
+     "enough_folds_right_sign": true,
+     "guard_holds": true
+    },
+    "pass": false,
+    "attribution": [
+     {
+      "mean": 1.2205694444444446,
+      "by_fold": {
+       "CL1": 1.3435416666666664,
+       "CL2": 1.3831944444444442,
+       "CL3": 0.5516666666666665,
+       "CL4": 1.1639583333333339,
+       "CL5": 1.6604861111111116
+      },
+      "folds_positive": 5,
+      "folds": 5,
+      "pairs": 50,
+      "low": 1.0389152477605217,
+      "high": 1.4022236411283675,
+      "p_two_sided": 6.640950473620704e-17,
+      "se": 0.09000111679595926,
+      "df": 41.80897034155603,
+      "about": "central critic",
+      "contrast": [
+       [
+        "MAPPO_CF_silent",
+        "C10"
+       ],
+       [
+        "IPPO_CF_strict",
+        "C10"
+       ]
+      ],
+      "p_holm": 1.3281900947241408e-16,
+      "guard_loss": null,
+      "decision": "not decided (this endpoint failed)"
+     },
+     {
+      "mean": -1.088333333333333,
+      "by_fold": {
+       "CL1": -1.2374999999999996,
+       "CL2": -1.3035416666666664,
+       "CL3": -0.5519444444444439,
+       "CL4": -0.9652777777777775,
+       "CL5": -1.383402777777778
+      },
+      "folds_positive": 0,
+      "folds": 5,
+      "pairs": 50,
+      "low": -1.2890572053115155,
+      "high": -0.8876094613551503,
+      "p_two_sided": 1.261149952188729e-13,
+      "se": 0.09932160299416536,
+      "df": 40.080611778462135,
+      "about": "counterfactual credit",
+      "contrast": [
+       [
+        "IPPO_CF_strict",
+        "C10"
+       ],
+       [
+        "strict_IPPO",
+        "C00"
+       ]
+      ],
+      "p_holm": 1.261149952188729e-13,
+      "guard_loss": null,
+      "decision": "not decided (this endpoint failed)"
+     }
+    ]
+   },
+   {
+    "mean": 0.051236111111111204,
+    "by_fold": {
+     "CL1": 0.053263888888889,
+     "CL2": 0.05298611111111136,
+     "CL3": 0.013472222222222285,
+     "CL4": 0.10618055555555558,
+     "CL5": 0.030277777777777803
+    },
+    "folds_positive": 5,
+    "folds": 5,
+    "pairs": 50,
+    "low": 0.03815528283891813,
+    "high": 0.06431693938330428,
+    "p_two_sided": 4.215396493915605e-09,
+    "se": 0.006421312985638819,
+    "df": 31.935151479243906,
+    "metric": "depth",
+    "better": "higher",
+    "minimum": 0.5,
+    "relative_minimum": false,
+    "strict_IPPO_level": 7.765680555555555,
+    "p_holm": 1.2646189481746816e-08,
+    "guard_metric": null,
+    "guard_loss": null,
+    "guard_relative": null,
+    "guard_max_loss": null,
+    "folds_right_sign": 5,
+    "checks": {
+     "difference_reaches_minimum": false,
+     "holm_p_below_0.05_right_sign": true,
+     "enough_folds_right_sign": true,
+     "guard_holds": true
+    },
+    "pass": false,
+    "attribution": [
+     {
+      "mean": 0.19194444444444456,
+      "by_fold": {
+       "CL1": 0.23402777777777795,
+       "CL2": 0.26555555555555593,
+       "CL3": 0.07416666666666671,
+       "CL4": 0.18958333333333338,
+       "CL5": 0.19638888888888878
+      },
+      "folds_positive": 5,
+      "folds": 5,
+      "pairs": 50,
+      "low": 0.16313107215352252,
+      "high": 0.2207578167353666,
+      "p_two_sided": 3.6141002379614297e-16,
+      "se": 0.014239672093024902,
+      "df": 38.543250260861534,
+      "about": "central critic",
+      "contrast": [
+       [
+        "MAPPO_CF_silent",
+        "C10"
+       ],
+       [
+        "IPPO_CF_strict",
+        "C10"
+       ]
+      ],
+      "p_holm": 7.228200475922859e-16,
+      "guard_loss": null,
+      "decision": "not decided (this endpoint failed)"
+     },
+     {
+      "mean": -0.14070833333333335,
+      "by_fold": {
+       "CL1": -0.18076388888888895,
+       "CL2": -0.2125694444444446,
+       "CL3": -0.060694444444444426,
+       "CL4": -0.0834027777777778,
+       "CL5": -0.16611111111111096
+      },
+      "folds_positive": 0,
+      "folds": 5,
+      "pairs": 50,
+      "low": -0.17219464916347674,
+      "high": -0.10922201750318997,
+      "p_two_sided": 9.348686193158232e-11,
+      "se": 0.015515186125677097,
+      "df": 35.351343919395696,
+      "about": "counterfactual credit",
+      "contrast": [
+       [
+        "IPPO_CF_strict",
+        "C10"
+       ],
+       [
+        "strict_IPPO",
+        "C00"
+       ]
+      ],
+      "p_holm": 9.348686193158232e-11,
+      "guard_loss": null,
+      "decision": "not decided (this endpoint failed)"
+     }
+    ]
+   },
+   {
+    "mean": -0.0482312431244845,
+    "by_fold": {
+     "CL1": -0.7005562697072156,
+     "CL2": 0.5824237828028874,
+     "CL3": 0.20104525009418187,
+     "CL4": -0.054309988226671914,
+     "CL5": -0.26975899058560426
+    },
+    "folds_positive": 2,
+    "folds": 5,
+    "pairs": 50,
+    "low": -0.26504234733841975,
+    "high": 0.16857986108945078,
+    "p_two_sided": 0.6539156210652323,
+    "se": 0.10661533551525042,
+    "df": 33.40322060329483,
+    "metric": "cost_per_engaged",
+    "better": "lower",
+    "minimum": 0.054092490881674886,
+    "relative_minimum": true,
+    "strict_IPPO_level": 1.0818498176334976,
+    "p_holm": 0.6539156210652323,
+    "guard_metric": "E1",
+    "guard_loss": -0.006288469070520764,
+    "guard_relative": true,
+    "guard_max_loss": 0.05,
+    "folds_right_sign": 3,
+    "checks": {
+     "difference_reaches_minimum": false,
+     "holm_p_below_0.05_right_sign": false,
+     "enough_folds_right_sign": false,
+     "guard_holds": true
+    },
+    "pass": false,
+    "attribution": [
+     {
+      "mean": 0.3626610184698081,
+      "by_fold": {
+       "CL1": 0.1555337592838702,
+       "CL2": 0.8023940300671635,
+       "CL3": 0.5851577899494899,
+       "CL4": 0.3733372885561656,
+       "CL5": -0.1031177755076488
+      },
+      "folds_positive": 4,
+      "folds": 5,
+      "pairs": 50,
+      "low": 0.14625019922917634,
+      "high": 0.5790718377104398,
+      "p_two_sided": 0.0017449871575207,
+      "se": 0.10631020437514013,
+      "df": 32.52102134752439,
+      "about": "central critic",
+      "contrast": [
+       [
+        "MAPPO_CF_silent",
+        "C10"
+       ],
+       [
+        "IPPO_CF_strict",
+        "C10"
+       ]
+      ],
+      "p_holm": 0.0017449871575207,
+      "guard_loss": -0.06121206591157778,
+      "decision": "not decided (this endpoint failed)"
+     },
+     {
+      "mean": -0.4108922615942926,
+      "by_fold": {
+       "CL1": -0.8560900289910858,
+       "CL2": -0.21997024726427608,
+       "CL3": -0.384112539855308,
+       "CL4": -0.42764727678283754,
+       "CL5": -0.16664121507795543
+      },
+      "folds_positive": 0,
+      "folds": 5,
+      "pairs": 50,
+      "low": -0.5790202045291781,
+      "high": -0.24276431865940712,
+      "p_two_sided": 2.7466466039546307e-05,
+      "se": 0.08206381261120131,
+      "df": 27.89745015112182,
+      "about": "counterfactual credit",
+      "contrast": [
+       [
+        "IPPO_CF_strict",
+        "C10"
+       ],
+       [
+        "strict_IPPO",
+        "C00"
+       ]
+      ],
+      "p_holm": 5.4932932079092614e-05,
+      "guard_loss": 0.05175553370087045,
+      "decision": "not decided (this endpoint failed)"
+     }
+    ]
+   }
+  ],
+  "conclusion": "On CasinoLimit, MAPPO_CF_silent and strict IPPO are not shown to differ."
+ },
+ "descriptive": {
+  "primary": {
+   "arms": {
+    "strict_IPPO C00": {
+     "E1": 21.02834722222222,
+     "depth": 7.765680555555555,
+     "cost_per_engaged": 1.0818498176334976,
+     "exposed": 0.6307083333333333,
+     "cost_per_bundle": 67.84324166666671,
+     "denial_rate": null,
+     "same_zone_tick_share": 0.20194777260694985,
+     "multi_stream_tick_share": 0.40313060988595517
+    },
+    "MAPPO_CF_silent C10": {
+     "E1": 21.160583333333335,
+     "depth": 7.816916666666667,
+     "cost_per_engaged": 1.0336185745090132,
+     "exposed": 0.6287222222222223,
+     "cost_per_bundle": 65.41635833333328,
+     "denial_rate": 0.001741489270616712,
+     "same_zone_tick_share": 0.20194942412785047,
+     "multi_stream_tick_share": 0.40313060988595517
+    },
+    "IPPO_CF_strict C10": {
+     "E1": 19.940013888888892,
+     "depth": 7.624972222222222,
+     "cost_per_engaged": 0.670957556039205,
+     "exposed": 0.6543750000000002,
+     "cost_per_bundle": 39.89509166666666,
+     "denial_rate": 0.0,
+     "same_zone_tick_share": 0.20191884367588459,
+     "multi_stream_tick_share": 0.40313060988595517
+    }
+   },
+   "by_fold": {
+    "strict_IPPO C00": {
+     "CL1": {
+      "E1": 19.94770833333333,
+      "depth": 7.324027777777777,
+      "cost_per_engaged": 1.5768612615728235,
+      "exposed": 0.622013888888889
+     },
+     "CL2": {
+      "E1": 20.170069444444444,
+      "depth": 7.9075694444444435,
+      "cost_per_engaged": 0.9259708641378339,
+      "exposed": 0.6373611111111112
+     },
+     "CL3": {
+      "E1": 22.540694444444444,
+      "depth": 7.855833333333334,
+      "cost_per_engaged": 0.9574743809686395,
+      "exposed": 0.615625
+     },
+     "CL4": {
+      "E1": 21.236874999999998,
+      "depth": 7.730138888888888,
+      "cost_per_engaged": 1.06034381701351,
+      "exposed": 0.6367361111111111
+     },
+     "CL5": {
+      "E1": 21.24638888888889,
+      "depth": 8.010833333333334,
+      "cost_per_engaged": 0.8885987644746814,
+      "exposed": 0.6418055555555555
+     }
+    },
+    "MAPPO_CF_silent C10": {
+     "CL1": {
+      "E1": 20.05375,
+      "depth": 7.377291666666667,
+      "cost_per_engaged": 0.8763049918656076,
+      "exposed": 0.6168055555555556
+     },
+     "CL2": {
+      "E1": 20.24972222222222,
+      "depth": 7.960555555555556,
+      "cost_per_engaged": 1.5083946469407212,
+      "exposed": 0.6375694444444445
+     },
+     "CL3": {
+      "E1": 22.540416666666665,
+      "depth": 7.869305555555554,
+      "cost_per_engaged": 1.1585196310628212,
+      "exposed": 0.6140972222222223
+     },
+     "CL4": {
+      "E1": 21.435555555555556,
+      "depth": 7.8363194444444435,
+      "cost_per_engaged": 1.0060338287868382,
+      "exposed": 0.6341666666666667
+     },
+     "CL5": {
+      "E1": 21.523472222222217,
+      "depth": 8.041111111111112,
+      "cost_per_engaged": 0.6188397738890773,
+      "exposed": 0.6409722222222223
+     }
+    },
+    "IPPO_CF_strict C10": {
+     "CL1": {
+      "E1": 18.710208333333334,
+      "depth": 7.143263888888889,
+      "cost_per_engaged": 0.7207712325817375,
+      "exposed": 0.6457638888888889
+     },
+     "CL2": {
+      "E1": 18.866527777777776,
+      "depth": 7.6949999999999985,
+      "cost_per_engaged": 0.7060006168735578,
+      "exposed": 0.6619444444444446
+     },
+     "CL3": {
+      "E1": 21.98875,
+      "depth": 7.795138888888888,
+      "cost_per_engaged": 0.5733618411133314,
+      "exposed": 0.6188194444444445
+     },
+     "CL4": {
+      "E1": 20.271597222222223,
+      "depth": 7.646736111111112,
+      "cost_per_engaged": 0.6326965402306726,
+      "exposed": 0.675
+     },
+     "CL5": {
+      "E1": 19.862986111111113,
+      "depth": 7.844722222222222,
+      "cost_per_engaged": 0.721957549396726,
+      "exposed": 0.6703472222222222
+     }
+    }
+   },
+   "contrasts": {
+    "MAPPO_CF_silent - strict_IPPO": {
+     "E1": {
+      "mean": 0.13223611111111147,
+      "by_fold": {
+       "CL1": 0.10604166666666685,
+       "CL2": 0.07965277777777793,
+       "CL3": -0.0002777777777772883,
+       "CL4": 0.19868055555555628,
+       "CL5": 0.27708333333333357
+      },
+      "folds_positive": 4,
+      "folds": 5,
+      "pairs": 50,
+      "low": 0.06429039853993458,
+      "high": 0.20018182368228837,
+      "p_two_sided": 0.0003854822991059347,
+      "se": 0.03336359062701062,
+      "df": 32.165337818822884
+     },
+     "depth": {
+      "mean": 0.051236111111111204,
+      "by_fold": {
+       "CL1": 0.053263888888889,
+       "CL2": 0.05298611111111136,
+       "CL3": 0.013472222222222285,
+       "CL4": 0.10618055555555558,
+       "CL5": 0.030277777777777803
+      },
+      "folds_positive": 5,
+      "folds": 5,
+      "pairs": 50,
+      "low": 0.03815528283891813,
+      "high": 0.06431693938330428,
+      "p_two_sided": 4.215396493915605e-09,
+      "se": 0.006421312985638819,
+      "df": 31.935151479243906
+     },
+     "cost_per_engaged": {
+      "mean": -0.0482312431244845,
+      "by_fold": {
+       "CL1": -0.7005562697072156,
+       "CL2": 0.5824237828028874,
+       "CL3": 0.20104525009418187,
+       "CL4": -0.054309988226671914,
+       "CL5": -0.26975899058560426
+      },
+      "folds_positive": 2,
+      "folds": 5,
+      "pairs": 50,
+      "low": -0.26504234733841975,
+      "high": 0.16857986108945078,
+      "p_two_sided": 0.6539156210652323,
+      "se": 0.10661533551525042,
+      "df": 33.40322060329483
+     },
+     "exposed": {
+      "mean": -0.001986111111111106,
+      "by_fold": {
+       "CL1": -0.005208333333333326,
+       "CL2": 0.0002083333333333437,
+       "CL3": -0.0015277777777777835,
+       "CL4": -0.0025694444444444462,
+       "CL5": -0.0008333333333333193
+      },
+      "folds_positive": 1,
+      "folds": 5,
+      "pairs": 50,
+      "low": -0.0034578657130649075,
+      "high": -0.0005143565091573047,
+      "p_two_sided": 0.009385593321427984,
+      "se": 0.0007290601039122885,
+      "df": 41.56931572285932
+     }
+    },
+    "MAPPO_CF_silent - IPPO_CF_strict": {
+     "E1": {
+      "mean": 1.2205694444444446,
+      "by_fold": {
+       "CL1": 1.3435416666666664,
+       "CL2": 1.3831944444444442,
+       "CL3": 0.5516666666666665,
+       "CL4": 1.1639583333333339,
+       "CL5": 1.6604861111111116
+      },
+      "folds_positive": 5,
+      "folds": 5,
+      "pairs": 50,
+      "low": 1.0389152477605217,
+      "high": 1.4022236411283675,
+      "p_two_sided": 6.640950473620704e-17,
+      "se": 0.09000111679595926,
+      "df": 41.80897034155603
+     },
+     "depth": {
+      "mean": 0.19194444444444456,
+      "by_fold": {
+       "CL1": 0.23402777777777795,
+       "CL2": 0.26555555555555593,
+       "CL3": 0.07416666666666671,
+       "CL4": 0.18958333333333338,
+       "CL5": 0.19638888888888878
+      },
+      "folds_positive": 5,
+      "folds": 5,
+      "pairs": 50,
+      "low": 0.16313107215352252,
+      "high": 0.2207578167353666,
+      "p_two_sided": 3.6141002379614297e-16,
+      "se": 0.014239672093024902,
+      "df": 38.543250260861534
+     },
+     "cost_per_engaged": {
+      "mean": 0.3626610184698081,
+      "by_fold": {
+       "CL1": 0.1555337592838702,
+       "CL2": 0.8023940300671635,
+       "CL3": 0.5851577899494899,
+       "CL4": 0.3733372885561656,
+       "CL5": -0.1031177755076488
+      },
+      "folds_positive": 4,
+      "folds": 5,
+      "pairs": 50,
+      "low": 0.14625019922917634,
+      "high": 0.5790718377104398,
+      "p_two_sided": 0.0017449871575207,
+      "se": 0.10631020437514013,
+      "df": 32.52102134752439
+     },
+     "exposed": {
+      "mean": -0.025652777777777774,
+      "by_fold": {
+       "CL1": -0.02895833333333333,
+       "CL2": -0.024375,
+       "CL3": -0.004722222222222216,
+       "CL4": -0.040833333333333346,
+       "CL5": -0.029374999999999995
+      },
+      "folds_positive": 0,
+      "folds": 5,
+      "pairs": 50,
+      "low": -0.030706025824768522,
+      "high": -0.020599529730787026,
+      "p_two_sided": 2.884249482577191e-11,
+      "se": 0.0024704312766660333,
+      "df": 28.914536304558897
+     }
+    },
+    "IPPO_CF_strict - strict_IPPO": {
+     "E1": {
+      "mean": -1.088333333333333,
+      "by_fold": {
+       "CL1": -1.2374999999999996,
+       "CL2": -1.3035416666666664,
+       "CL3": -0.5519444444444439,
+       "CL4": -0.9652777777777775,
+       "CL5": -1.383402777777778
+      },
+      "folds_positive": 0,
+      "folds": 5,
+      "pairs": 50,
+      "low": -1.2890572053115155,
+      "high": -0.8876094613551503,
+      "p_two_sided": 1.261149952188729e-13,
+      "se": 0.09932160299416536,
+      "df": 40.080611778462135
+     },
+     "depth": {
+      "mean": -0.14070833333333335,
+      "by_fold": {
+       "CL1": -0.18076388888888895,
+       "CL2": -0.2125694444444446,
+       "CL3": -0.060694444444444426,
+       "CL4": -0.0834027777777778,
+       "CL5": -0.16611111111111096
+      },
+      "folds_positive": 0,
+      "folds": 5,
+      "pairs": 50,
+      "low": -0.17219464916347674,
+      "high": -0.10922201750318997,
+      "p_two_sided": 9.348686193158232e-11,
+      "se": 0.015515186125677097,
+      "df": 35.351343919395696
+     },
+     "cost_per_engaged": {
+      "mean": -0.4108922615942926,
+      "by_fold": {
+       "CL1": -0.8560900289910858,
+       "CL2": -0.21997024726427608,
+       "CL3": -0.384112539855308,
+       "CL4": -0.42764727678283754,
+       "CL5": -0.16664121507795543
+      },
+      "folds_positive": 0,
+      "folds": 5,
+      "pairs": 50,
+      "low": -0.5790202045291781,
+      "high": -0.24276431865940712,
+      "p_two_sided": 2.7466466039546307e-05,
+      "se": 0.08206381261120131,
+      "df": 27.89745015112182
+     },
+     "exposed": {
+      "mean": 0.023666666666666673,
+      "by_fold": {
+       "CL1": 0.023750000000000004,
+       "CL2": 0.024583333333333346,
+       "CL3": 0.003194444444444433,
+       "CL4": 0.038263888888888896,
+       "CL5": 0.028541666666666677
+      },
+      "folds_positive": 5,
+      "folds": 5,
+      "pairs": 50,
+      "low": 0.018509615436787495,
+      "high": 0.02882371789654585,
+      "p_two_sided": 1.2188378479560895e-10,
+      "se": 0.0025311079000402354,
+      "df": 31.787328912553626
+     }
+    }
+   },
+   "references": {
+    "fixed_null_response": {
+     "E1": 2.2619583333333333,
+     "depth": 2.1471527777777775,
+     "cost_per_engaged": 0.0,
+     "exposed": 0.4292222222222223,
+     "cost_per_bundle": 0.0,
+     "denial_rate": null,
+     "same_zone_tick_share": 0.20195094799546714,
+     "multi_stream_tick_share": 0.40313060988595517
+    },
+    "fixed_decoy_network_resource": {
+     "E1": 21.212944444444442,
+     "depth": 7.7773472222222235,
+     "cost_per_engaged": 1.0069532713312546,
+     "exposed": 0.630736111111111,
+     "cost_per_bundle": 63.8245000000001,
+     "denial_rate": null,
+     "same_zone_tick_share": 0.20195094799546714,
+     "multi_stream_tick_share": 0.40313060988595517
+    },
+    "fixed_decoy_environment": {
+     "E1": 4.016069444444445,
+     "depth": 3.418013888888889,
+     "cost_per_engaged": 13.252538297342639,
+     "exposed": 0.5318194444444444,
+     "cost_per_bundle": 159.56125000000003,
+     "denial_rate": 0.5,
+     "same_zone_tick_share": 0.20195094799546714,
+     "multi_stream_tick_share": 0.40313060988595517
+    },
+    "fixed_decoy_credential": {
+     "E1": 2.112361111111111,
+     "depth": 1.9819166666666668,
+     "cost_per_engaged": 10.07861922753445,
+     "exposed": 0.9734583333333333,
+     "cost_per_bundle": 63.8245000000001,
+     "denial_rate": null,
+     "same_zone_tick_share": 0.20195094799546714,
+     "multi_stream_tick_share": 0.40313060988595517
+    },
+    "fixed_decoy_file": {
+     "E1": 2.07325,
+     "depth": 1.9104722222222221,
+     "cost_per_engaged": 10.265385261284854,
+     "exposed": 0.9644999999999999,
+     "cost_per_bundle": 63.8245000000001,
+     "denial_rate": null,
+     "same_zone_tick_share": 0.20195094799546714,
+     "multi_stream_tick_share": 0.40313060988595517
+    },
+    "fixed_decoy_persona": {
+     "E1": 4.046388888888889,
+     "depth": 3.309166666666667,
+     "cost_per_engaged": 13.188699184928563,
+     "exposed": 0.5255972222222223,
+     "cost_per_bundle": 159.56125000000003,
+     "denial_rate": 0.5,
+     "same_zone_tick_share": 0.20195094799546714,
+     "multi_stream_tick_share": 0.40313060988595517
+    },
+    "random": {
+     "E1": 5.940708333333333,
+     "depth": 4.285972222222222,
+     "cost_per_engaged": 7.22060284723028,
+     "exposed": 0.7689999999999999,
+     "cost_per_bundle": 128.48093749999992,
+     "denial_rate": 0.09258330618152104,
+     "same_zone_tick_share": 0.19676280591645554,
+     "multi_stream_tick_share": 0.40313060988595517
+    },
+    "best_fixed": {
+     "E1": 21.212944444444442,
+     "depth": 7.7773472222222235,
+     "cost_per_engaged": 1.0069532713312546,
+     "exposed": 0.630736111111111,
+     "cost_per_bundle": 63.8245000000001,
+     "denial_rate": null,
+     "same_zone_tick_share": 0.20195094799546714,
+     "multi_stream_tick_share": 0.40313060988595517
+    }
+   }
+  },
+  "one_high_slot": {
+   "arms": {
+    "strict_IPPO C00": {
+     "E1": 21.066055555555558,
+     "depth": 7.776055555555557,
+     "cost_per_engaged": 1.014802670557882,
+     "exposed": 0.6294166666666667,
+     "cost_per_bundle": 63.842091666666704,
+     "denial_rate": null,
+     "same_zone_tick_share": 0.20509239128906506,
+     "multi_stream_tick_share": 0.4094968936986545
+    },
+    "MAPPO_CF_silent C10": {
+     "E1": 21.18436111111111,
+     "depth": 7.821916666666667,
+     "cost_per_engaged": 0.9093409383313974,
+     "exposed": 0.6269444444444444,
+     "cost_per_bundle": 57.53872499999996,
+     "denial_rate": 0.056623541943054134,
+     "same_zone_tick_share": 0.2050954873785053,
+     "multi_stream_tick_share": 0.4094968936986545
+    },
+    "IPPO_CF_strict C10": {
+     "E1": 19.987000000000002,
+     "depth": 7.637027777777777,
+     "cost_per_engaged": 0.6507112398987681,
+     "exposed": 0.6531666666666667,
+     "cost_per_bundle": 38.74434166666665,
+     "denial_rate": 0.0069945034292106245,
+     "same_zone_tick_share": 0.20505014125818563,
+     "multi_stream_tick_share": 0.4094968936986545
+    }
+   },
+   "by_fold": {
+    "strict_IPPO C00": {
+     "CL1": {
+      "E1": 19.94680555555555,
+      "depth": 7.341111111111111,
+      "cost_per_engaged": 1.3686956421159133,
+      "exposed": 0.6172222222222222
+     },
+     "CL2": {
+      "E1": 20.152638888888887,
+      "depth": 7.921805555555556,
+      "cost_per_engaged": 0.9329258412157406,
+      "exposed": 0.6384722222222222
+     },
+     "CL3": {
+      "E1": 22.54388888888889,
+      "depth": 7.840416666666667,
+      "cost_per_engaged": 0.9004101706428205,
+      "exposed": 0.6154166666666667
+     },
+     "CL4": {
+      "E1": 21.41111111111111,
+      "depth": 7.789027777777777,
+      "cost_per_engaged": 1.0350742245501319,
+      "exposed": 0.6327777777777778
+     },
+     "CL5": {
+      "E1": 21.27583333333333,
+      "depth": 7.987916666666668,
+      "cost_per_engaged": 0.8369074742648046,
+      "exposed": 0.6431944444444444
+     }
+    },
+    "MAPPO_CF_silent C10": {
+     "CL1": {
+      "E1": 20.032222222222224,
+      "depth": 7.39875,
+      "cost_per_engaged": 0.8622410530582206,
+      "exposed": 0.6116666666666666
+     },
+     "CL2": {
+      "E1": 20.224444444444448,
+      "depth": 7.959722222222221,
+      "cost_per_engaged": 1.1959938309634786,
+      "exposed": 0.6368055555555555
+     },
+     "CL3": {
+      "E1": 22.506388888888885,
+      "depth": 7.844722222222222,
+      "cost_per_engaged": 0.9146703080785541,
+      "exposed": 0.6144444444444443
+     },
+     "CL4": {
+      "E1": 21.582222222222224,
+      "depth": 7.884305555555555,
+      "cost_per_engaged": 0.9654845123850702,
+      "exposed": 0.6301388888888888
+     },
+     "CL5": {
+      "E1": 21.576527777777777,
+      "depth": 8.022083333333333,
+      "cost_per_engaged": 0.6083149871716639,
+      "exposed": 0.6416666666666667
+     }
+    },
+    "IPPO_CF_strict C10": {
+     "CL1": {
+      "E1": 18.777638888888887,
+      "depth": 7.18,
+      "cost_per_engaged": 0.7040759511605319,
+      "exposed": 0.6404166666666666
+     },
+     "CL2": {
+      "E1": 18.837638888888893,
+      "depth": 7.696944444444445,
+      "cost_per_engaged": 0.7108176720018562,
+      "exposed": 0.6626388888888888
+     },
+     "CL3": {
+      "E1": 21.964444444444446,
+      "depth": 7.778472222222222,
+      "cost_per_engaged": 0.5600929674551445,
+      "exposed": 0.619861111111111
+     },
+     "CL4": {
+      "E1": 20.461666666666666,
+      "depth": 7.70625,
+      "cost_per_engaged": 0.6286761541881221,
+      "exposed": 0.6702777777777778
+     },
+     "CL5": {
+      "E1": 19.893611111111113,
+      "depth": 7.823472222222222,
+      "cost_per_engaged": 0.6498934546881865,
+      "exposed": 0.6726388888888888
+     }
+    }
+   },
+   "contrasts": {
+    "MAPPO_CF_silent - strict_IPPO": {
+     "E1": {
+      "mean": 0.11830555555555548,
+      "by_fold": {
+       "CL1": 0.08541666666666678,
+       "CL2": 0.07180555555555515,
+       "CL3": -0.03750000000000035,
+       "CL4": 0.17111111111111085,
+       "CL5": 0.300694444444445
+      },
+      "folds_positive": 4,
+      "folds": 5,
+      "pairs": 50,
+      "low": 0.050793007482289085,
+      "high": 0.1858181036288219,
+      "p_two_sided": 0.0011995675037108195,
+      "se": 0.033053022778784,
+      "df": 29.902087217912875
+     },
+     "depth": {
+      "mean": 0.04586111111111121,
+      "by_fold": {
+       "CL1": 0.05763888888888884,
+       "CL2": 0.03791666666666682,
+       "CL3": 0.004305555555555607,
+       "CL4": 0.09527777777777802,
+       "CL5": 0.03416666666666677
+      },
+      "folds_positive": 5,
+      "folds": 5,
+      "pairs": 50,
+      "low": 0.03377771141439911,
+      "high": 0.057944510807823306,
+      "p_two_sided": 2.24367703716134e-08,
+      "se": 0.005889231005669108,
+      "df": 27.01453462865458
+     },
+     "cost_per_engaged": {
+      "mean": -0.10546173222648472,
+      "by_fold": {
+       "CL1": -0.5064545890576927,
+       "CL2": 0.26306798974773776,
+       "CL3": 0.014260137435733521,
+       "CL4": -0.06958971216506166,
+       "CL5": -0.22859248709314053
+      },
+      "folds_positive": 2,
+      "folds": 5,
+      "pairs": 50,
+      "low": -0.25082534733868816,
+      "high": 0.03990188288571872,
+      "p_two_sided": 0.1506301688767958,
+      "se": 0.07204271943064645,
+      "df": 42.2400926278483
+     },
+     "exposed": {
+      "mean": -0.002472222222222227,
+      "by_fold": {
+       "CL1": -0.005555555555555569,
+       "CL2": -0.0016666666666666718,
+       "CL3": -0.0009722222222222299,
+       "CL4": -0.0026388888888888794,
+       "CL5": -0.0015277777777777835
+      },
+      "folds_positive": 0,
+      "folds": 5,
+      "pairs": 50,
+      "low": -0.003937212953026671,
+      "high": -0.0010072314914177833,
+      "p_two_sided": 0.0014830494216661802,
+      "se": 0.000725242970496885,
+      "df": 40.695550585371485
+     }
+    },
+    "MAPPO_CF_silent - IPPO_CF_strict": {
+     "E1": {
+      "mean": 1.1973611111111109,
+      "by_fold": {
+       "CL1": 1.2545833333333327,
+       "CL2": 1.3868055555555554,
+       "CL3": 0.5419444444444441,
+       "CL4": 1.1205555555555553,
+       "CL5": 1.6829166666666668
+      },
+      "folds_positive": 5,
+      "folds": 5,
+      "pairs": 50,
+      "low": 0.9950862311893207,
+      "high": 1.399635991032901,
+      "p_two_sided": 3.289413697682442e-15,
+      "se": 0.10028612999996742,
+      "df": 42.79061001756286
+     },
+     "depth": {
+      "mean": 0.18488888888888894,
+      "by_fold": {
+       "CL1": 0.21875,
+       "CL2": 0.26277777777777783,
+       "CL3": 0.06624999999999996,
+       "CL4": 0.17805555555555558,
+       "CL5": 0.19861111111111135
+      },
+      "folds_positive": 5,
+      "folds": 5,
+      "pairs": 50,
+      "low": 0.1528876556843331,
+      "high": 0.21689012209344477,
+      "p_two_sided": 3.983365069676865e-14,
+      "se": 0.015804874792777184,
+      "df": 37.78653033043392
+     },
+     "cost_per_engaged": {
+      "mean": 0.25862969843262923,
+      "by_fold": {
+       "CL1": 0.15816510189768876,
+       "CL2": 0.48517615896162225,
+       "CL3": 0.3545773406234095,
+       "CL4": 0.3368083581969482,
+       "CL5": -0.041578467516522555
+      },
+      "folds_positive": 4,
+      "folds": 5,
+      "pairs": 50,
+      "low": 0.11984708448339576,
+      "high": 0.3974123123818627,
+      "p_two_sided": 0.0005106689183217466,
+      "se": 0.06881855820823626,
+      "df": 43.03469369465657
+     },
+     "exposed": {
+      "mean": -0.026222222222222223,
+      "by_fold": {
+       "CL1": -0.028750000000000008,
+       "CL2": -0.02583333333333334,
+       "CL3": -0.0054166666666666695,
+       "CL4": -0.04013888888888889,
+       "CL5": -0.030972222222222234
+      },
+      "folds_positive": 0,
+      "folds": 5,
+      "pairs": 50,
+      "low": -0.03163145702422115,
+      "high": -0.0208129874202233,
+      "p_two_sided": 3.436012379418979e-11,
+      "se": 0.0026544214738372235,
+      "df": 31.6486351883757
+     }
+    },
+    "IPPO_CF_strict - strict_IPPO": {
+     "E1": {
+      "mean": -1.0790555555555552,
+      "by_fold": {
+       "CL1": -1.169166666666666,
+       "CL2": -1.3150000000000002,
+       "CL3": -0.5794444444444444,
+       "CL4": -0.9494444444444443,
+       "CL5": -1.382222222222222
+      },
+      "folds_positive": 0,
+      "folds": 5,
+      "pairs": 50,
+      "low": -1.3036389201760994,
+      "high": -0.854472190935011,
+      "p_two_sided": 3.4243903979389437e-12,
+      "se": 0.11121530916713443,
+      "df": 41.123656977770814
+     },
+     "depth": {
+      "mean": -0.13902777777777775,
+      "by_fold": {
+       "CL1": -0.16111111111111115,
+       "CL2": -0.224861111111111,
+       "CL3": -0.06194444444444436,
+       "CL4": -0.08277777777777758,
+       "CL5": -0.16444444444444456
+      },
+      "folds_positive": 0,
+      "folds": 5,
+      "pairs": 50,
+      "low": -0.17294011873835163,
+      "high": -0.10511543681720385,
+      "p_two_sided": 9.854791260342346e-10,
+      "se": 0.016688671173638658,
+      "df": 34.08511906085052
+     },
+     "cost_per_engaged": {
+      "mean": -0.36409143065911403,
+      "by_fold": {
+       "CL1": -0.6646196909553815,
+       "CL2": -0.22210816921388452,
+       "CL3": -0.34031720318767594,
+       "CL4": -0.4063980703620099,
+       "CL5": -0.18701401957661806
+      },
+      "folds_positive": 0,
+      "folds": 5,
+      "pairs": 50,
+      "low": -0.487840428147191,
+      "high": -0.24034243317103707,
+      "p_two_sided": 1.221145120930853e-06,
+      "se": 0.060678156822152295,
+      "df": 31.03043393516176
+     },
+     "exposed": {
+      "mean": 0.02375,
+      "by_fold": {
+       "CL1": 0.02319444444444444,
+       "CL2": 0.02416666666666667,
+       "CL3": 0.00444444444444444,
+       "CL4": 0.03750000000000001,
+       "CL5": 0.02944444444444445
+      },
+      "folds_positive": 5,
+      "folds": 5,
+      "pairs": 50,
+      "low": 0.018367089212980504,
+      "high": 0.029132910787019496,
+      "p_two_sided": 1.8037932241823385e-10,
+      "se": 0.0026484880641722925,
+      "df": 33.90842643355265
+     }
+    }
+   },
+   "references": {
+    "fixed_null_response": {
+     "E1": 2.254277777777778,
+     "depth": 2.14375,
+     "cost_per_engaged": 0.0,
+     "exposed": 0.4295277777777778,
+     "cost_per_bundle": 0.0,
+     "denial_rate": null,
+     "same_zone_tick_share": 0.20509598015926717,
+     "multi_stream_tick_share": 0.4094968936986545
+    },
+    "fixed_decoy_network_resource": {
+     "E1": 21.247055555555555,
+     "depth": 7.790722222222222,
+     "cost_per_engaged": 0.9981080189680801,
+     "exposed": 0.6295277777777778,
+     "cost_per_bundle": 63.32300000000009,
+     "denial_rate": null,
+     "same_zone_tick_share": 0.20509598015926717,
+     "multi_stream_tick_share": 0.4094968936986545
+    },
+    "fixed_decoy_environment": {
+     "E1": 3.198833333333334,
+     "depth": 2.927972222222222,
+     "cost_per_engaged": 8.2560961599161,
+     "exposed": 0.48583333333333334,
+     "cost_per_bundle": 79.15374999999999,
+     "denial_rate": 0.75,
+     "same_zone_tick_share": 0.20509598015926717,
+     "multi_stream_tick_share": 0.4094968936986545
+    },
+    "fixed_decoy_credential": {
+     "E1": 2.1141111111111113,
+     "depth": 1.982027777777778,
+     "cost_per_engaged": 9.995163412470271,
+     "exposed": 0.9736666666666667,
+     "cost_per_bundle": 63.32300000000009,
+     "denial_rate": null,
+     "same_zone_tick_share": 0.20509598015926717,
+     "multi_stream_tick_share": 0.4094968936986545
+    },
+    "fixed_decoy_file": {
+     "E1": 2.073611111111111,
+     "depth": 1.911166666666667,
+     "cost_per_engaged": 10.184368010517103,
+     "exposed": 0.9646388888888888,
+     "cost_per_bundle": 63.32300000000009,
+     "denial_rate": null,
+     "same_zone_tick_share": 0.20509598015926717,
+     "multi_stream_tick_share": 0.4094968936986545
+    },
+    "fixed_decoy_persona": {
+     "E1": 3.2096388888888883,
+     "depth": 2.8631388888888885,
+     "cost_per_engaged": 8.250860278119925,
+     "exposed": 0.48261111111111105,
+     "cost_per_bundle": 79.15374999999999,
+     "denial_rate": 0.75,
+     "same_zone_tick_share": 0.20509598015926717,
+     "multi_stream_tick_share": 0.4094968936986545
+    },
+    "random": {
+     "E1": 5.777222222222223,
+     "depth": 4.17975,
+     "cost_per_engaged": 5.502019148587372,
+     "exposed": 0.7671666666666667,
+     "cost_per_bundle": 95.20369166666663,
+     "denial_rate": 0.3976971664374672,
+     "same_zone_tick_share": 0.20036851620400647,
+     "multi_stream_tick_share": 0.4094968936986545
+    },
+    "best_fixed": {
+     "E1": 21.247055555555555,
+     "depth": 7.790722222222222,
+     "cost_per_engaged": 0.9981080189680801,
+     "exposed": 0.6295277777777778,
+     "cost_per_bundle": 63.32300000000009,
+     "denial_rate": null,
+     "same_zone_tick_share": 0.20509598015926717,
+     "multi_stream_tick_share": 0.4094968936986545
+    }
+   }
+  },
+  "no_dead_end_risk": {
+   "arms": {
+    "strict_IPPO C00": {
+     "E1": 21.088944444444444,
+     "depth": 7.7834166666666675,
+     "cost_per_engaged": 1.0696546847342328,
+     "exposed": 0.6280555555555555,
+     "cost_per_bundle": 67.28467500000004,
+     "denial_rate": null,
+     "same_zone_tick_share": 0.20509239128906506,
+     "multi_stream_tick_share": 0.4094968936986545
+    },
+    "MAPPO_CF_silent C10": {
+     "E1": 21.196194444444444,
+     "depth": 7.830361111111111,
+     "cost_per_engaged": 1.0250692433863677,
+     "exposed": 0.6271111111111111,
+     "cost_per_bundle": 64.90182499999995,
+     "denial_rate": 0.001752096827369246,
+     "same_zone_tick_share": 0.2050954873785053,
+     "multi_stream_tick_share": 0.4094968936986545
+    },
+    "IPPO_CF_strict C10": {
+     "E1": 21.009027777777778,
+     "depth": 7.823444444444445,
+     "cost_per_engaged": 0.6328554703381273,
+     "exposed": 0.6257777777777778,
+     "cost_per_bundle": 39.54460833333333,
+     "denial_rate": 0.0,
+     "same_zone_tick_share": 0.2050629318260564,
+     "multi_stream_tick_share": 0.4094968936986545
+    }
+   },
+   "by_fold": {
+    "strict_IPPO C00": {
+     "CL1": {
+      "E1": 19.97833333333333,
+      "depth": 7.351666666666667,
+      "cost_per_engaged": 1.5493472657728526,
+      "exposed": 0.615
+     },
+     "CL2": {
+      "E1": 20.16208333333333,
+      "depth": 7.925694444444446,
+      "cost_per_engaged": 0.9325383333076006,
+      "exposed": 0.6377777777777778
+     },
+     "CL3": {
+      "E1": 22.557916666666664,
+      "depth": 7.842499999999999,
+      "cost_per_engaged": 0.9367682027890325,
+      "exposed": 0.6138888888888889
+     },
+     "CL4": {
+      "E1": 21.453194444444446,
+      "depth": 7.802361111111111,
+      "cost_per_engaged": 1.0555055528215753,
+      "exposed": 0.6308333333333332
+     },
+     "CL5": {
+      "E1": 21.293194444444442,
+      "depth": 7.994861111111112,
+      "cost_per_engaged": 0.8741140689801028,
+      "exposed": 0.6427777777777777
+     }
+    },
+    "MAPPO_CF_silent C10": {
+     "CL1": {
+      "E1": 20.03236111111111,
+      "depth": 7.398888888888888,
+      "cost_per_engaged": 0.8622432156711225,
+      "exposed": 0.6116666666666666
+     },
+     "CL2": {
+      "E1": 20.267083333333336,
+      "depth": 7.985138888888889,
+      "cost_per_engaged": 1.5169085480941482,
+      "exposed": 0.6375
+     },
+     "CL3": {
+      "E1": 22.510972222222225,
+      "depth": 7.8506944444444455,
+      "cost_per_engaged": 1.1295489566972354,
+      "exposed": 0.6145833333333334
+     },
+     "CL4": {
+      "E1": 21.59402777777778,
+      "depth": 7.8950000000000005,
+      "cost_per_engaged": 1.008330509297668,
+      "exposed": 0.6301388888888888
+     },
+     "CL5": {
+      "E1": 21.576527777777777,
+      "depth": 8.022083333333333,
+      "cost_per_engaged": 0.6083149871716639,
+      "exposed": 0.6416666666666667
+     }
+    },
+    "IPPO_CF_strict C10": {
+     "CL1": {
+      "E1": 19.854722222222225,
+      "depth": 7.399444444444444,
+      "cost_per_engaged": 0.6679284612616202,
+      "exposed": 0.6108333333333332
+     },
+     "CL2": {
+      "E1": 20.17513888888889,
+      "depth": 7.964583333333333,
+      "cost_per_engaged": 0.6637138322376732,
+      "exposed": 0.6348611111111111
+     },
+     "CL3": {
+      "E1": 22.455277777777773,
+      "depth": 7.851666666666667,
+      "cost_per_engaged": 0.5483050081461919,
+      "exposed": 0.6154166666666667
+     },
+     "CL4": {
+      "E1": 21.51861111111111,
+      "depth": 7.907083333333333,
+      "cost_per_engaged": 0.599110484290202,
+      "exposed": 0.6275
+     },
+     "CL5": {
+      "E1": 21.041388888888893,
+      "depth": 7.9944444444444445,
+      "cost_per_engaged": 0.685219565754949,
+      "exposed": 0.6402777777777777
+     }
+    }
+   },
+   "contrasts": {
+    "MAPPO_CF_silent - strict_IPPO": {
+     "E1": {
+      "mean": 0.10724999999999987,
+      "by_fold": {
+       "CL1": 0.05402777777777814,
+       "CL2": 0.10499999999999936,
+       "CL3": -0.0469444444444445,
+       "CL4": 0.14083333333333278,
+       "CL5": 0.28333333333333355
+      },
+      "folds_positive": 4,
+      "folds": 5,
+      "pairs": 50,
+      "low": 0.04017011314987341,
+      "high": 0.17432988685012635,
+      "p_two_sided": 0.0028429531993693765,
+      "se": 0.03271113359877448,
+      "df": 27.329252637174715
+     },
+     "depth": {
+      "mean": 0.04694444444444455,
+      "by_fold": {
+       "CL1": 0.047222222222222235,
+       "CL2": 0.05944444444444441,
+       "CL3": 0.00819444444444457,
+       "CL4": 0.09263888888888916,
+       "CL5": 0.02722222222222239
+      },
+      "folds_positive": 5,
+      "folds": 5,
+      "pairs": 50,
+      "low": 0.03398545874170297,
+      "high": 0.05990343014718613,
+      "p_two_sided": 2.6546231657408796e-08,
+      "se": 0.006352081304569601,
+      "df": 30.775557025472448
+     },
+     "cost_per_engaged": {
+      "mean": -0.044585441347865226,
+      "by_fold": {
+       "CL1": -0.6871040501017303,
+       "CL2": 0.5843702147865474,
+       "CL3": 0.19278075390820296,
+       "CL4": -0.04717504352390749,
+       "CL5": -0.26579908180843875
+      },
+      "folds_positive": 2,
+      "folds": 5,
+      "pairs": 50,
+      "low": -0.25996208319558556,
+      "high": 0.17079120049985513,
+      "p_two_sided": 0.6762793920267869,
+      "se": 0.10582342865355816,
+      "df": 32.69131106076504
+     },
+     "exposed": {
+      "mean": -0.0009444444444444498,
+      "by_fold": {
+       "CL1": -0.0033333333333333435,
+       "CL2": -0.0002777777777777879,
+       "CL3": 0.0006944444444444309,
+       "CL4": -0.0006944444444444309,
+       "CL5": -0.0011111111111111183
+      },
+      "folds_positive": 1,
+      "folds": 5,
+      "pairs": 50,
+      "low": -0.00199581262507221,
+      "high": 0.00010692373618331058,
+      "p_two_sided": 0.07700891703820131,
+      "se": 0.0005209927739494533,
+      "df": 42.05103626629032
+     }
+    },
+    "MAPPO_CF_silent - IPPO_CF_strict": {
+     "E1": {
+      "mean": 0.18716666666666662,
+      "by_fold": {
+       "CL1": 0.17763888888888815,
+       "CL2": 0.09194444444444408,
+       "CL3": 0.05569444444444471,
+       "CL4": 0.07541666666666665,
+       "CL5": 0.5351388888888895
+      },
+      "folds_positive": 5,
+      "folds": 5,
+      "pairs": 50,
+      "low": 0.07836651107555555,
+      "high": 0.2959668222577777,
+      "p_two_sided": 0.0019767219278922967,
+      "se": 0.05180415795950168,
+      "df": 18.08426981309784
+     },
+     "depth": {
+      "mean": 0.006916666666666736,
+      "by_fold": {
+       "CL1": -0.0005555555555554648,
+       "CL2": 0.020555555555555483,
+       "CL3": -0.0009722222222222854,
+       "CL4": -0.01208333333333309,
+       "CL5": 0.027638888888889036
+      },
+      "folds_positive": 2,
+      "folds": 5,
+      "pairs": 50,
+      "low": -0.006332711948017098,
+      "high": 0.02016604528135057,
+      "p_two_sided": 0.2962474533857661,
+      "se": 0.0065204582025704,
+      "df": 34.12493724623433
+     },
+     "cost_per_engaged": {
+      "mean": 0.3922137730482404,
+      "by_fold": {
+       "CL1": 0.19431475440950235,
+       "CL2": 0.8531947158564751,
+       "CL3": 0.5812439485510437,
+       "CL4": 0.4092200250074659,
+       "CL5": -0.076904578583285
+      },
+      "folds_positive": 4,
+      "folds": 5,
+      "pairs": 50,
+      "low": 0.17695721654426264,
+      "high": 0.6074703295522181,
+      "p_two_sided": 0.0007746419462166897,
+      "se": 0.10573544240985518,
+      "df": 32.45942682947848
+     },
+     "exposed": {
+      "mean": 0.0013333333333333242,
+      "by_fold": {
+       "CL1": 0.0008333333333333304,
+       "CL2": 0.0026388888888888794,
+       "CL3": -0.0008333333333333526,
+       "CL4": 0.0026388888888888794,
+       "CL5": 0.001388888888888884
+      },
+      "folds_positive": 4,
+      "folds": 5,
+      "pairs": 50,
+      "low": -0.0002977189520002386,
+      "high": 0.0029643856186668868,
+      "p_two_sided": 0.10603832306523338,
+      "se": 0.0008043306992771877,
+      "df": 36.1314109085648
+     }
+    },
+    "IPPO_CF_strict - strict_IPPO": {
+     "E1": {
+      "mean": -0.07991666666666675,
+      "by_fold": {
+       "CL1": -0.12361111111111,
+       "CL2": 0.013055555555555287,
+       "CL3": -0.10263888888888921,
+       "CL4": 0.06541666666666615,
+       "CL5": -0.25180555555555595
+      },
+      "folds_positive": 2,
+      "folds": 5,
+      "pairs": 50,
+      "low": -0.20992921873804848,
+      "high": 0.05009588540471499,
+      "p_two_sided": 0.21291643421298848,
+      "se": 0.06188778549784409,
+      "df": 18.017130179375965
+     },
+     "depth": {
+      "mean": 0.040027777777777815,
+      "by_fold": {
+       "CL1": 0.0477777777777777,
+       "CL2": 0.03888888888888893,
+       "CL3": 0.009166666666666856,
+       "CL4": 0.10472222222222224,
+       "CL5": -0.000416666666666643
+      },
+      "folds_positive": 4,
+      "folds": 5,
+      "pairs": 50,
+      "low": 0.025184931937052076,
+      "high": 0.054870623618503554,
+      "p_two_sided": 6.699555706087925e-06,
+      "se": 0.007244818639506557,
+      "df": 27.895391685685976
+     },
+     "cost_per_engaged": {
+      "mean": -0.4367992143961056,
+      "by_fold": {
+       "CL1": -0.8814188045112326,
+       "CL2": -0.2688245010699276,
+       "CL3": -0.38846319464284085,
+       "CL4": -0.4563950685313733,
+       "CL5": -0.18889450322515372
+      },
+      "folds_positive": 0,
+      "folds": 5,
+      "pairs": 50,
+      "low": -0.6037269220431829,
+      "high": -0.26987150674902827,
+      "p_two_sided": 1.0256270907046904e-05,
+      "se": 0.08150870526757656,
+      "df": 28.132072160514934
+     },
+     "exposed": {
+      "mean": -0.0022777777777777744,
+      "by_fold": {
+       "CL1": -0.004166666666666674,
+       "CL2": -0.0029166666666666672,
+       "CL3": 0.0015277777777777835,
+       "CL4": -0.0033333333333333106,
+       "CL5": -0.0025000000000000022
+      },
+      "folds_positive": 1,
+      "folds": 5,
+      "pairs": 50,
+      "low": -0.004060709247728021,
+      "high": -0.0004948463078275271,
+      "p_two_sided": 0.013726584625090568,
+      "se": 0.0008792884328524696,
+      "df": 36.20358223679232
+     }
+    }
+   },
+   "references": {
+    "fixed_null_response": {
+     "E1": 2.254277777777778,
+     "depth": 2.14375,
+     "cost_per_engaged": 0.0,
+     "exposed": 0.4295277777777778,
+     "cost_per_bundle": 0.0,
+     "denial_rate": null,
+     "same_zone_tick_share": 0.20509598015926717,
+     "multi_stream_tick_share": 0.4094968936986545
+    },
+    "fixed_decoy_network_resource": {
+     "E1": 21.247055555555555,
+     "depth": 7.790722222222222,
+     "cost_per_engaged": 0.9981080189680801,
+     "exposed": 0.6295277777777778,
+     "cost_per_bundle": 63.32300000000009,
+     "denial_rate": null,
+     "same_zone_tick_share": 0.20509598015926717,
+     "multi_stream_tick_share": 0.4094968936986545
+    },
+    "fixed_decoy_environment": {
+     "E1": 4.0071111111111115,
+     "depth": 3.417638888888889,
+     "cost_per_engaged": 13.188733308315596,
+     "exposed": 0.5309999999999999,
+     "cost_per_bundle": 158.30749999999998,
+     "denial_rate": 0.5,
+     "same_zone_tick_share": 0.20509598015926717,
+     "multi_stream_tick_share": 0.4094968936986545
+    },
+    "fixed_decoy_credential": {
+     "E1": 8.091055555555554,
+     "depth": 4.868666666666667,
+     "cost_per_engaged": 2.615108408728864,
+     "exposed": 0.7644166666666667,
+     "cost_per_bundle": 63.32300000000009,
+     "denial_rate": null,
+     "same_zone_tick_share": 0.20509598015926717,
+     "multi_stream_tick_share": 0.4094968936986545
+    },
+    "fixed_decoy_file": {
+     "E1": 7.466722222222221,
+     "depth": 4.5825555555555555,
+     "cost_per_engaged": 2.8340480596328987,
+     "exposed": 0.7661944444444445,
+     "cost_per_bundle": 63.32300000000009,
+     "denial_rate": null,
+     "same_zone_tick_share": 0.20509598015926717,
+     "multi_stream_tick_share": 0.4094968936986545
+    },
+    "fixed_decoy_persona": {
+     "E1": 4.0296666666666665,
+     "depth": 3.2988888888888885,
+     "cost_per_engaged": 13.147960657306324,
+     "exposed": 0.5256111111111113,
+     "cost_per_bundle": 158.30749999999998,
+     "denial_rate": 0.5,
+     "same_zone_tick_share": 0.20509598015926717,
+     "multi_stream_tick_share": 0.4094968936986545
+    },
+    "random": {
+     "E1": 8.535888888888888,
+     "depth": 5.406166666666667,
+     "cost_per_engaged": 4.985098241492501,
+     "exposed": 0.6616666666666667,
+     "cost_per_bundle": 127.38935833333328,
+     "denial_rate": 0.09315862172052722,
+     "same_zone_tick_share": 0.1989283608243145,
+     "multi_stream_tick_share": 0.4094968936986545
+    },
+    "best_fixed": {
+     "E1": 21.247055555555555,
+     "depth": 7.790722222222222,
+     "cost_per_engaged": 0.9981080189680801,
+     "exposed": 0.6295277777777778,
+     "cost_per_bundle": 63.32300000000009,
+     "denial_rate": null,
+     "same_zone_tick_share": 0.20509598015926717,
+     "multi_stream_tick_share": 0.4094968936986545
+    }
+   }
+  },
+  "staggered_starts": {
+   "arms": {
+    "strict_IPPO C00": {
+     "E1": 21.071944444444444,
+     "depth": 7.779027777777777,
+     "cost_per_engaged": 1.0579215393097499,
+     "exposed": 0.6293611111111111,
+     "cost_per_bundle": 66.48608333333337,
+     "denial_rate": null,
+     "same_zone_tick_share": 0.23943564398754075,
+     "multi_stream_tick_share": 0.407445678678111
+    },
+    "MAPPO_CF_silent C10": {
+     "E1": 21.194694444444444,
+     "depth": 7.828722222222223,
+     "cost_per_engaged": 1.0134508555340556,
+     "exposed": 0.6270277777777777,
+     "cost_per_bundle": 64.16144999999995,
+     "denial_rate": 0.0019554626698585612,
+     "same_zone_tick_share": 0.23943698362638002,
+     "multi_stream_tick_share": 0.407445678678111
+    },
+    "IPPO_CF_strict C10": {
+     "E1": 20.056888888888885,
+     "depth": 7.654027777777779,
+     "cost_per_engaged": 0.6536484077947999,
+     "exposed": 0.651,
+     "cost_per_bundle": 39.019624999999984,
+     "denial_rate": 0.0,
+     "same_zone_tick_share": 0.23939326966772373,
+     "multi_stream_tick_share": 0.407445678678111
+    }
+   },
+   "by_fold": {
+    "strict_IPPO C00": {
+     "CL1": {
+      "E1": 19.94847222222222,
+      "depth": 7.34375,
+      "cost_per_engaged": 1.533384747525622,
+      "exposed": 0.6176388888888888
+     },
+     "CL2": {
+      "E1": 20.147777777777776,
+      "depth": 7.919444444444444,
+      "cost_per_engaged": 0.9243821775942959,
+      "exposed": 0.6384722222222222
+     },
+     "CL3": {
+      "E1": 22.53833333333333,
+      "depth": 7.840972222222223,
+      "cost_per_engaged": 0.9274158729058064,
+      "exposed": 0.6151388888888889
+     },
+     "CL4": {
+      "E1": 21.40888888888889,
+      "depth": 7.790555555555555,
+      "cost_per_engaged": 1.0456221412075482,
+      "exposed": 0.6326388888888889
+     },
+     "CL5": {
+      "E1": 21.31625,
+      "depth": 8.000416666666666,
+      "cost_per_engaged": 0.8588027573154765,
+      "exposed": 0.6429166666666667
+     }
+    },
+    "MAPPO_CF_silent C10": {
+     "CL1": {
+      "E1": 20.059583333333332,
+      "depth": 7.4004166666666675,
+      "cost_per_engaged": 0.8473694540265319,
+      "exposed": 0.6115277777777777
+     },
+     "CL2": {
+      "E1": 20.241111111111113,
+      "depth": 7.978472222222223,
+      "cost_per_engaged": 1.5024398583965917,
+      "exposed": 0.6366666666666666
+     },
+     "CL3": {
+      "E1": 22.511805555555554,
+      "depth": 7.84875,
+      "cost_per_engaged": 1.1193965284817178,
+      "exposed": 0.6148611111111111
+     },
+     "CL4": {
+      "E1": 21.586666666666666,
+      "depth": 7.894305555555556,
+      "cost_per_engaged": 0.9962120960727153,
+      "exposed": 0.6301388888888889
+     },
+     "CL5": {
+      "E1": 21.574305555555558,
+      "depth": 8.021666666666667,
+      "cost_per_engaged": 0.6018363406927214,
+      "exposed": 0.6419444444444444
+     }
+    },
+    "IPPO_CF_strict C10": {
+     "CL1": {
+      "E1": 18.8125,
+      "depth": 7.183888888888889,
+      "cost_per_engaged": 0.6922976245417073,
+      "exposed": 0.6369444444444443
+     },
+     "CL2": {
+      "E1": 18.961111111111112,
+      "depth": 7.740972222222223,
+      "cost_per_engaged": 0.700900031633322,
+      "exposed": 0.66
+     },
+     "CL3": {
+      "E1": 22.00708333333333,
+      "depth": 7.7870833333333325,
+      "cost_per_engaged": 0.5555199416214619,
+      "exposed": 0.6198611111111111
+     },
+     "CL4": {
+      "E1": 20.496944444444445,
+      "depth": 7.720000000000001,
+      "cost_per_engaged": 0.6197226015539875,
+      "exposed": 0.6683333333333333
+     },
+     "CL5": {
+      "E1": 20.006805555555555,
+      "depth": 7.838194444444445,
+      "cost_per_engaged": 0.6998018396235209,
+      "exposed": 0.6698611111111111
+     }
+    }
+   },
+   "contrasts": {
+    "MAPPO_CF_silent - strict_IPPO": {
+     "E1": {
+      "mean": 0.12275,
+      "by_fold": {
+       "CL1": 0.11111111111111036,
+       "CL2": 0.09333333333333407,
+       "CL3": -0.026527777777777574,
+       "CL4": 0.1777777777777775,
+       "CL5": 0.2580555555555556
+      },
+      "folds_positive": 4,
+      "folds": 5,
+      "pairs": 50,
+      "low": 0.05369085319042219,
+      "high": 0.1918091468095778,
+      "p_two_sided": 0.0009925462125382695,
+      "se": 0.033927625351662064,
+      "df": 32.59159918478848
+     },
+     "depth": {
+      "mean": 0.049694444444444485,
+      "by_fold": {
+       "CL1": 0.05666666666666655,
+       "CL2": 0.05902777777777812,
+       "CL3": 0.00777777777777775,
+       "CL4": 0.10374999999999997,
+       "CL5": 0.021250000000000036
+      },
+      "folds_positive": 5,
+      "folds": 5,
+      "pairs": 50,
+      "low": 0.03662830172028141,
+      "high": 0.06276058716860757,
+      "p_two_sided": 3.180569432560253e-08,
+      "se": 0.00634841581829045,
+      "df": 25.33126650065162
+     },
+     "cost_per_engaged": {
+      "mean": -0.04447068377569419,
+      "by_fold": {
+       "CL1": -0.6860152934990902,
+       "CL2": 0.5780576808022959,
+       "CL3": 0.19198065557591143,
+       "CL4": -0.04941004513483319,
+       "CL5": -0.25696641662275493
+      },
+      "folds_positive": 2,
+      "folds": 5,
+      "pairs": 50,
+      "low": -0.25720157621767753,
+      "high": 0.16826020866628913,
+      "p_two_sided": 0.6732597116729689,
+      "se": 0.10451072691889807,
+      "df": 32.58779928917904
+     },
+     "exposed": {
+      "mean": -0.0023333333333333426,
+      "by_fold": {
+       "CL1": -0.006111111111111123,
+       "CL2": -0.0018055555555555713,
+       "CL3": -0.0002777777777777879,
+       "CL4": -0.0025000000000000022,
+       "CL5": -0.0009722222222222299
+      },
+      "folds_positive": 0,
+      "folds": 5,
+      "pairs": 50,
+      "low": -0.003721194137717027,
+      "high": -0.0009454725289496581,
+      "p_two_sided": 0.0015160100016364027,
+      "se": 0.0006878077936767834,
+      "df": 42.19654555953345
+     }
+    },
+    "MAPPO_CF_silent - IPPO_CF_strict": {
+     "E1": {
+      "mean": 1.1378055555555555,
+      "by_fold": {
+       "CL1": 1.247083333333333,
+       "CL2": 1.28,
+       "CL3": 0.5047222222222221,
+       "CL4": 1.0897222222222223,
+       "CL5": 1.5675000000000003
+      },
+      "folds_positive": 5,
+      "folds": 5,
+      "pairs": 50,
+      "low": 0.9519088542797648,
+      "high": 1.3237022568313463,
+      "p_two_sided": 1.0857154729589802e-15,
+      "se": 0.09216476391296761,
+      "df": 42.771333744714944
+     },
+     "depth": {
+      "mean": 0.17469444444444443,
+      "by_fold": {
+       "CL1": 0.2165277777777778,
+       "CL2": 0.23750000000000018,
+       "CL3": 0.06166666666666663,
+       "CL4": 0.17430555555555527,
+       "CL5": 0.18347222222222231
+      },
+      "folds_positive": 5,
+      "folds": 5,
+      "pairs": 50,
+      "low": 0.1478611242906867,
+      "high": 0.20152776459820215,
+      "p_two_sided": 1.1843931978427836e-15,
+      "se": 0.01324904880505326,
+      "df": 37.48849626985956
+     },
+     "cost_per_engaged": {
+      "mean": 0.35980244773925574,
+      "by_fold": {
+       "CL1": 0.15507182948482465,
+       "CL2": 0.8015398267632697,
+       "CL3": 0.5638765868602558,
+       "CL4": 0.37648949451872776,
+       "CL5": -0.09796549893079949
+      },
+      "folds_positive": 4,
+      "folds": 5,
+      "pairs": 50,
+      "low": 0.1461204628777859,
+      "high": 0.5734844326007256,
+      "p_two_sided": 0.0016745089716662248,
+      "se": 0.10494569075744084,
+      "df": 32.32941510491637
+     },
+     "exposed": {
+      "mean": -0.023972222222222228,
+      "by_fold": {
+       "CL1": -0.025416666666666678,
+       "CL2": -0.023333333333333338,
+       "CL3": -0.0050000000000000044,
+       "CL4": -0.038194444444444434,
+       "CL5": -0.02791666666666669
+      },
+      "folds_positive": 0,
+      "folds": 5,
+      "pairs": 50,
+      "low": -0.028906005739802378,
+      "high": -0.01903843870464208,
+      "p_two_sided": 6.050338623564164e-11,
+      "se": 0.0024147857019376656,
+      "df": 29.69383073537791
+     }
+    },
+    "IPPO_CF_strict - strict_IPPO": {
+     "E1": {
+      "mean": -1.0150555555555556,
+      "by_fold": {
+       "CL1": -1.1359722222222228,
+       "CL2": -1.186666666666666,
+       "CL3": -0.5312499999999997,
+       "CL4": -0.9119444444444447,
+       "CL5": -1.3094444444444449
+      },
+      "folds_positive": 0,
+      "folds": 5,
+      "pairs": 50,
+      "low": -1.22413237019176,
+      "high": -0.8059787409193512,
+      "p_two_sided": 2.8475626110138884e-12,
+      "se": 0.10349882953951402,
+      "df": 40.637189986611965
+     },
+     "depth": {
+      "mean": -0.12499999999999996,
+      "by_fold": {
+       "CL1": -0.15986111111111123,
+       "CL2": -0.17847222222222206,
+       "CL3": -0.053888888888888875,
+       "CL4": -0.0705555555555553,
+       "CL5": -0.16222222222222227
+      },
+      "folds_positive": 0,
+      "folds": 5,
+      "pairs": 50,
+      "low": -0.1549607167171735,
+      "high": -0.0950392832828264,
+      "p_two_sided": 9.02627658187633e-10,
+      "se": 0.014719549023553342,
+      "df": 32.61121165391065
+     },
+     "cost_per_engaged": {
+      "mean": -0.4042731315149499,
+      "by_fold": {
+       "CL1": -0.8410871229839149,
+       "CL2": -0.22348214596097388,
+       "CL3": -0.37189593128434434,
+       "CL4": -0.4258995396535609,
+       "CL5": -0.1590009176919555
+      },
+      "folds_positive": 0,
+      "folds": 5,
+      "pairs": 50,
+      "low": -0.5692027327182565,
+      "high": -0.23934353031164332,
+      "p_two_sided": 2.590889540566746e-05,
+      "se": 0.08053546392217223,
+      "df": 28.150855087645144
+     },
+     "exposed": {
+      "mean": 0.021638888888888885,
+      "by_fold": {
+       "CL1": 0.019305555555555555,
+       "CL2": 0.021527777777777767,
+       "CL3": 0.004722222222222216,
+       "CL4": 0.03569444444444443,
+       "CL5": 0.02694444444444446
+      },
+      "folds_positive": 5,
+      "folds": 5,
+      "pairs": 50,
+      "low": 0.016567350311529033,
+      "high": 0.026710427466248736,
+      "p_two_sided": 7.152400739884881e-10,
+      "se": 0.0024880199927301565,
+      "df": 31.429900600942258
+     }
+    }
+   },
+   "references": {
+    "fixed_null_response": {
+     "E1": 2.254277777777778,
+     "depth": 2.14375,
+     "cost_per_engaged": 0.0,
+     "exposed": 0.4295277777777778,
+     "cost_per_bundle": 0.0,
+     "denial_rate": null,
+     "same_zone_tick_share": 0.23944168047460496,
+     "multi_stream_tick_share": 0.407445678678111
+    },
+    "fixed_decoy_network_resource": {
+     "E1": 21.247055555555555,
+     "depth": 7.790722222222222,
+     "cost_per_engaged": 0.9863695364927769,
+     "exposed": 0.6295277777777778,
+     "cost_per_bundle": 62.579800000000105,
+     "denial_rate": null,
+     "same_zone_tick_share": 0.23944168047460496,
+     "multi_stream_tick_share": 0.407445678678111
+    },
+    "fixed_decoy_environment": {
+     "E1": 4.009388888888888,
+     "depth": 3.420861111111111,
+     "cost_per_engaged": 13.02261816990582,
+     "exposed": 0.5311388888888888,
+     "cost_per_bundle": 156.4495,
+     "denial_rate": 0.5,
+     "same_zone_tick_share": 0.23944168047460496,
+     "multi_stream_tick_share": 0.407445678678111
+    },
+    "fixed_decoy_credential": {
+     "E1": 2.1141111111111113,
+     "depth": 1.982027777777778,
+     "cost_per_engaged": 9.877854845577229,
+     "exposed": 0.9736666666666667,
+     "cost_per_bundle": 62.579800000000105,
+     "denial_rate": null,
+     "same_zone_tick_share": 0.23944168047460496,
+     "multi_stream_tick_share": 0.407445678678111
+    },
+    "fixed_decoy_file": {
+     "E1": 2.073611111111111,
+     "depth": 1.911166666666667,
+     "cost_per_engaged": 10.064684114201594,
+     "exposed": 0.9646388888888888,
+     "cost_per_bundle": 62.579800000000105,
+     "denial_rate": null,
+     "same_zone_tick_share": 0.23944168047460496,
+     "multi_stream_tick_share": 0.407445678678111
+    },
+    "fixed_decoy_persona": {
+     "E1": 4.037416666666667,
+     "depth": 3.3061944444444444,
+     "cost_per_engaged": 12.974872678065688,
+     "exposed": 0.526,
+     "cost_per_bundle": 156.4495,
+     "denial_rate": 0.5,
+     "same_zone_tick_share": 0.23944168047460496,
+     "multi_stream_tick_share": 0.407445678678111
+    },
+    "random": {
+     "E1": 5.826666666666666,
+     "depth": 4.228805555555556,
+     "cost_per_engaged": 7.214783304148741,
+     "exposed": 0.7769166666666668,
+     "cost_per_bundle": 126.0277166666666,
+     "denial_rate": 0.09286317867372143,
+     "same_zone_tick_share": 0.23343906622981164,
+     "multi_stream_tick_share": 0.407445678678111
+    },
+    "best_fixed": {
+     "E1": 21.247055555555555,
+     "depth": 7.790722222222222,
+     "cost_per_engaged": 0.9863695364927769,
+     "exposed": 0.6295277777777778,
+     "cost_per_bundle": 62.579800000000105,
+     "denial_rate": null,
+     "same_zone_tick_share": 0.23944168047460496,
+     "multi_stream_tick_share": 0.407445678678111
+    }
+   }
+  },
+  "best_fixed_chosen": {
+   "CL1/s10": "decoy_network_resource",
+   "CL2/s10": "decoy_network_resource",
+   "CL3/s10": "decoy_network_resource",
+   "CL4/s10": "decoy_network_resource",
+   "CL5/s10": "decoy_network_resource",
+   "CL1/s11": "decoy_network_resource",
+   "CL2/s11": "decoy_network_resource",
+   "CL3/s11": "decoy_network_resource",
+   "CL4/s11": "decoy_network_resource",
+   "CL5/s11": "decoy_network_resource",
+   "CL1/s12": "decoy_network_resource",
+   "CL2/s12": "decoy_network_resource",
+   "CL3/s12": "decoy_network_resource",
+   "CL4/s12": "decoy_network_resource",
+   "CL5/s12": "decoy_network_resource",
+   "CL1/s13": "decoy_network_resource",
+   "CL2/s13": "decoy_network_resource",
+   "CL3/s13": "decoy_network_resource",
+   "CL4/s13": "decoy_network_resource",
+   "CL5/s13": "decoy_network_resource",
+   "CL1/s14": "decoy_network_resource",
+   "CL2/s14": "decoy_network_resource",
+   "CL3/s14": "decoy_network_resource",
+   "CL4/s14": "decoy_network_resource",
+   "CL5/s14": "decoy_network_resource",
+   "CL1/s15": "decoy_network_resource",
+   "CL2/s15": "decoy_network_resource",
+   "CL3/s15": "decoy_network_resource",
+   "CL4/s15": "decoy_network_resource",
+   "CL5/s15": "decoy_network_resource",
+   "CL1/s16": "decoy_network_resource",
+   "CL2/s16": "decoy_network_resource",
+   "CL3/s16": "decoy_network_resource",
+   "CL4/s16": "decoy_network_resource",
+   "CL5/s16": "decoy_network_resource",
+   "CL1/s17": "decoy_network_resource",
+   "CL2/s17": "decoy_network_resource",
+   "CL3/s17": "decoy_network_resource",
+   "CL4/s17": "decoy_network_resource",
+   "CL5/s17": "decoy_network_resource",
+   "CL1/s18": "decoy_network_resource",
+   "CL2/s18": "decoy_network_resource",
+   "CL3/s18": "decoy_network_resource",
+   "CL4/s18": "decoy_network_resource",
+   "CL5/s18": "decoy_network_resource",
+   "CL1/s19": "decoy_network_resource",
+   "CL2/s19": "decoy_network_resource",
+   "CL3/s19": "decoy_network_resource",
+   "CL4/s19": "decoy_network_resource",
+   "CL5/s19": "decoy_network_resource"
+  }
+ },
+ "variant": {
+  "version": "casinolimit cost weight 0.1 (2026-12-24, exploratory)",
+  "cost_weight": 0.1,
+  "code": "15fede457fbe1e4f25fce28a32bd4e807dc6d9ee433d47c0d2a7c52997b28e55",
+  "chosen_weight_sha256": "487e909d6a4f06293dd0890b33c376f692bca61f654ca024424090cf0c8cd251"
+ },
+ "transfer_W1": {
+  "decision": [
+   {
+    "metric": "E1",
+    "mean": -0.09576388888888887,
+    "low": -0.24495364039311038,
+    "high": 0.05342586261533264,
+    "pass": false
+   },
+   {
+    "metric": "depth",
+    "mean": 0.001763888888888926,
+    "low": -0.021314228578153866,
+    "high": 0.024842006355931718,
+    "pass": false
+   },
+   {
+    "metric": "cost_per_engaged",
+    "mean": -0.31459391054600594,
+    "low": -0.40348829034963685,
+    "high": -0.22569953074237503,
+    "pass": true
+   }
+  ],
+  "primary": {
+   "strict_IPPO C00": {
+    "E1": 20.628666666666668,
+    "depth": 7.708222222222221,
+    "cost_per_engaged": 0.7165040819938631,
+    "exposed": 0.6279722222222223,
+    "cost_per_bundle": 44.21459166666667,
+    "denial_rate": null,
+    "same_zone_tick_share": 0.2019502604700052,
+    "multi_stream_tick_share": 0.40313060988595517
+   },
+   "MAPPO_CF_silent C10": {
+    "E1": 20.532902777777775,
+    "depth": 7.709986111111111,
+    "cost_per_engaged": 0.40191017144785707,
+    "exposed": 0.6205416666666667,
+    "cost_per_bundle": 24.70029583333337,
+    "denial_rate": null,
+    "same_zone_tick_share": 0.20195094799546714,
+    "multi_stream_tick_share": 0.40313060988595517
+   },
+   "IPPO_CF_strict C10": {
+    "E1": 19.959555555555557,
+    "depth": 7.605638888888888,
+    "cost_per_engaged": 0.3629171858207779,
+    "exposed": 0.6207777777777779,
+    "cost_per_bundle": 21.857129166666688,
+    "denial_rate": null,
+    "same_zone_tick_share": 0.20195094799546714,
+    "multi_stream_tick_share": 0.40313060988595517
+   }
+  },
+  "best_fixed": {
+   "E1": 21.212944444444442,
+   "depth": 7.7773472222222235,
+   "cost_per_engaged": 1.0069532713312546,
+   "exposed": 0.630736111111111,
+   "cost_per_bundle": 63.8245000000001,
+   "denial_rate": null,
+   "same_zone_tick_share": 0.20195094799546714,
+   "multi_stream_tick_share": 0.40313060988595517
+  }
+ }
+}
