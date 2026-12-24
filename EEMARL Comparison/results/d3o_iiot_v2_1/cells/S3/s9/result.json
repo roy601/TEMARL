@@ -1,0 +1,339 @@
+{
+ "method": "adapted_d3o_iiot_v2_1",
+ "version": "2.1",
+ "fold": "S3",
+ "family": "scenario_held_out",
+ "seed": 9,
+ "test_runs": [
+  "3_ssh_apt",
+  "3_ssh_healthcheck",
+  "3_ssh_puppet",
+  "3_vnc_apt",
+  "3_vnc_healthcheck",
+  "3_vnc_puppet"
+ ],
+ "hp": {
+  "lr": 0.0001,
+  "batch_size": 64,
+  "replay_capacity": 150000,
+  "target_tau": 0.001,
+  "epsilon_start": 1.0,
+  "epsilon_min": 0.08,
+  "epsilon_decay": 0.995,
+  "grad_clip": 1.0,
+  "tmax_engagement": 25.0,
+  "w_mitigation": 0.7,
+  "w_engagement": 0.2,
+  "w_false_positive": 0.06,
+  "w_cost": 0.04,
+  "action_cost": [
+   0.05,
+   0.03,
+   0.02,
+   0.08,
+   0.001
+  ],
+  "ttl": [
+   25,
+   18,
+   22,
+   "permanent",
+   0
+  ],
+  "action_map": [
+   "low_network",
+   "high_environment",
+   "lure_file",
+   "lure_credential",
+   "ordinary"
+  ],
+  "discount": 0.99,
+  "adam_eps": 1e-05,
+  "next_state_max": "executable decisions only"
+ },
+ "env_steps": 2000000,
+ "env_steps_achieved": 1998848,
+ "checks": [
+  200704,
+  401408,
+  598016,
+  798720,
+  999424,
+  1200128,
+  1400832,
+  1597440,
+  1798144,
+  1998848
+ ],
+ "run_identity_sha256": "3dc84288895546608063881cab45713c62cb9cc08deb3eb6d73887b0e45f57bd",
+ "eemarl_code_identity": "ca18520fdcc34bb9bb54ddbfad6c9603e6f8f4dab21c6cc86f5bf3c9c47e3fb0",
+ "comparator_code_identity": "2e90a36bc4bf241b8858c9426bebaab2e8b662dd7e32ece6a6f9049b7f0d1fb2",
+ "eval_repeats": 20,
+ "val_seed": 100009,
+ "test_seed": 200009,
+ "env_config": {
+  "beta": 0.2,
+  "p_goal": 0.7,
+  "p_stay": 0.8,
+  "k_capacity": 2,
+  "goal_steps": 1,
+  "aggregation": "max",
+  "movement": "recorded",
+  "goals": "d1",
+  "efficacy": 1.0,
+  "reward": "proposal",
+  "depth_bonus": 1.0,
+  "exposure_penalty": 5.0
+ },
+ "rules": {
+  "name": "response_v2",
+  "capacity": "hard",
+  "lure_redirect": true,
+  "dead_end_exposure": 0.4,
+  "chain_bonus": 1.0,
+  "cost_high": 0.5,
+  "cost_low": 0.1,
+  "ordinary_efficacy": 0.05
+ },
+ "curve": [
+  {
+   "env_steps": 200704,
+   "episodes": 11697,
+   "val_E1": 5.566666666666666,
+   "val_P1": 0.016666666666666666,
+   "val_exposed": 0.15,
+   "val_cost": 4.776666666666667
+  },
+  {
+   "env_steps": 401408,
+   "episodes": 23359,
+   "val_E1": 7.033333333333333,
+   "val_P1": 0.016666666666666666,
+   "val_exposed": 0.15,
+   "val_cost": 5.1049999999999995
+  },
+  {
+   "env_steps": 598016,
+   "episodes": 34777,
+   "val_E1": 6.1,
+   "val_P1": 0.03333333333333333,
+   "val_exposed": 0.13333333333333333,
+   "val_cost": 4.948333333333333
+  },
+  {
+   "env_steps": 798720,
+   "episodes": 46441,
+   "val_E1": 6.0,
+   "val_P1": 0.016666666666666666,
+   "val_exposed": 0.21666666666666667,
+   "val_cost": 5.241666666666666
+  },
+  {
+   "env_steps": 999424,
+   "episodes": 58123,
+   "val_E1": 5.766666666666667,
+   "val_P1": 0.05,
+   "val_exposed": 0.15,
+   "val_cost": 5.0550000000000015
+  },
+  {
+   "env_steps": 1200128,
+   "episodes": 69661,
+   "val_E1": 6.133333333333334,
+   "val_P1": 0.03333333333333333,
+   "val_exposed": 0.21666666666666667,
+   "val_cost": 4.636666666666667
+  },
+  {
+   "env_steps": 1400832,
+   "episodes": 81340,
+   "val_E1": 6.183333333333334,
+   "val_P1": 0.016666666666666666,
+   "val_exposed": 0.21666666666666667,
+   "val_cost": 4.711666666666665
+  },
+  {
+   "env_steps": 1597440,
+   "episodes": 92706,
+   "val_E1": 6.15,
+   "val_P1": 0.016666666666666666,
+   "val_exposed": 0.21666666666666667,
+   "val_cost": 4.991666666666666
+  },
+  {
+   "env_steps": 1798144,
+   "episodes": 104277,
+   "val_E1": 6.566666666666666,
+   "val_P1": 0.08333333333333333,
+   "val_exposed": 0.3333333333333333,
+   "val_cost": 5.064999999999998
+  },
+  {
+   "env_steps": 1998848,
+   "episodes": 115913,
+   "val_E1": 6.5,
+   "val_P1": 0.06666666666666667,
+   "val_exposed": 0.35,
+   "val_cost": 5.006666666666664
+  }
+ ],
+ "best_step": 401408,
+ "best_validation": {
+  "E1": 7.033333333333333,
+  "P1": 0.016666666666666666,
+  "depth": 7.35,
+  "exposed": 0.15,
+  "cost": 5.1049999999999995,
+  "reward": 4.711666666666668,
+  "episodes": 60
+ },
+ "training_episodes": 115913,
+ "extra": {
+  "env_steps_taken": 1998848,
+  "updates": 1998785,
+  "epsilon_final": 0.08,
+  "denied_requests": 0,
+  "forced_noop_decisions": 630102,
+  "masked_next_states": 551668,
+  "training_decisions": {
+   "honeypot": 266660,
+   "ip_shuffle": 722600,
+   "fake_telemetry": 63011,
+   "isolation": 75127,
+   "no_op": 871450
+  },
+  "check_log_columns": [
+   "env_steps",
+   "episodes",
+   "updates",
+   "epsilon",
+   "mean_td_loss",
+   "mean_reward_so_far"
+  ],
+  "check_log": [
+   [
+    200704,
+    11697,
+    200641,
+    0.08,
+    0.36015173198486095,
+    0.29567007174765025
+   ],
+   [
+    401408,
+    23359,
+    401345,
+    0.08,
+    0.4153402117965238,
+    0.30269773367786706
+   ],
+   [
+    598016,
+    34777,
+    597953,
+    0.08,
+    0.44344023927093684,
+    0.30697748648776624
+   ],
+   [
+    798720,
+    46441,
+    798657,
+    0.08,
+    0.4569170878887829,
+    0.30843632421701234
+   ],
+   [
+    999424,
+    58123,
+    999361,
+    0.08,
+    0.44252703215285266,
+    0.30991487016312935
+   ],
+   [
+    1200128,
+    69661,
+    1200065,
+    0.08,
+    0.43795267009251376,
+    0.31061562449776475
+   ],
+   [
+    1400832,
+    81340,
+    1400769,
+    0.08,
+    0.43397356773389867,
+    0.3108113832326637
+   ],
+   [
+    1597440,
+    92706,
+    1597377,
+    0.08,
+    0.4281305613354031,
+    0.3113985957756878
+   ],
+   [
+    1798144,
+    104277,
+    1798081,
+    0.08,
+    0.42308300812337807,
+    0.31192598955201256
+   ],
+   [
+    1998848,
+    115913,
+    1998785,
+    0.08,
+    0.4385154786460979,
+    0.3123839005264108
+   ]
+  ]
+ },
+ "validation_actions": {
+  "action_freq": [
+   0.7839750849377124,
+   0.052378255945639864,
+   0.16279728199320498,
+   0.0008493771234428086,
+   0.0,
+   0.0
+  ],
+  "distinct_joint_actions": 6
+ },
+ "val_specs_sha256": "755c5bff9adb1cfc90116c2f6021d34e6d0346e652af3245922fdbe6062f834a",
+ "test_specs_sha256": "2d9b94e624a7a828660a5da37f671064a29751c8061580beb079582ac8877be4",
+ "val_trace_steps_replayed": 883,
+ "hashes": {
+  "trace_val_dynamic": "cce60981347f19184ce5251e811de87724404930e9fc48a2183ed503fba53e5c",
+  "q_selected__shared_0_weight_npy": "28fe4a528a48582ebf38bc313a855465c758ec91cf404b941f604cadb710d63d",
+  "q_selected__shared_0_bias_npy": "f79ceaecf788bc29bf47beae94e52a42e7e547b6036831c1c95d74f759a0c848",
+  "q_selected__shared_2_weight_npy": "9b2e750529f1cfb5a2b3954c24f626e81605b15c9e12cb52d3057e9a9ac8bd68",
+  "q_selected__shared_2_bias_npy": "67abb6c4d1d270ee58978415a12a0be96f75960c9adc7a0dc216dff9bd55b12f",
+  "q_selected__value_0_weight_npy": "4f6d60dd6728467c9dfa7823cccb2d866afb2eb0cfd44355b1649099b1b7a4d7",
+  "q_selected__value_0_bias_npy": "b31df4eb2a425a31203b1a7fbd39ceaae71b54bdbc93ca09d72ec1ab06267f2c",
+  "q_selected__value_2_weight_npy": "bbe934116fa8740b9a6ece3c6348f5e57e2ee09b5381fc6ded3a9d86e01bffb1",
+  "q_selected__value_2_bias_npy": "2236817e72b03d2db80fa4b5271c326df21b95c8e4c9a47cb284fbaf640579cd",
+  "q_selected__advantage_0_weight_npy": "19bfcdc9ab8190affce22afe09016453972b9f6c3344d46ad771ca8c4fa97489",
+  "q_selected__advantage_0_bias_npy": "acb5a5e5aeab405eae7ba11852cc1cb77f34498d6112ea082742351da4201a53",
+  "q_selected__advantage_2_weight_npy": "e1365795ea33d2d40f69f0f7262251ebc9768c1721da3c6c45adf7af5c188c92",
+  "q_selected__advantage_2_bias_npy": "d15e5171865d73341cf735eddea3c6e840b593b1a212318d54f0035e93ba8ed0",
+  "q_final_flat_npy": "90125019a32e2deb5497c001fccb6a270c534b148e4536983e71d0dc601007a0",
+  "trace_test_dynamic": "0fd1b320e8bb141c36f0d1f3b5524e910461a0717b84e0c040ccfc35ea35ca96"
+ },
+ "sealed_test_sha256": "d09c66a1d9b1e6192e09f7c2bf4962dbb6975c4d5d2b2d7940e59930bdd3a305",
+ "wall_seconds": 5056.979647636414,
+ "software": {
+  "python": "3.12.3",
+  "numpy": "2.5.2",
+  "torch": "2.4.1+cu124",
+  "platform": "Windows-11-10.0.26300-SP0",
+  "machine": "AMD64",
+  "processor": "Intel64 Family 6 Model 183 Stepping 1, GenuineIntel",
+  "cpu_count": 28,
+  "torch_threads": 1
+ }
+}

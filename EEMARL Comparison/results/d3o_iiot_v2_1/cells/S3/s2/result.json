@@ -1,0 +1,339 @@
+{
+ "method": "adapted_d3o_iiot_v2_1",
+ "version": "2.1",
+ "fold": "S3",
+ "family": "scenario_held_out",
+ "seed": 2,
+ "test_runs": [
+  "3_ssh_apt",
+  "3_ssh_healthcheck",
+  "3_ssh_puppet",
+  "3_vnc_apt",
+  "3_vnc_healthcheck",
+  "3_vnc_puppet"
+ ],
+ "hp": {
+  "lr": 0.0001,
+  "batch_size": 64,
+  "replay_capacity": 150000,
+  "target_tau": 0.001,
+  "epsilon_start": 1.0,
+  "epsilon_min": 0.08,
+  "epsilon_decay": 0.995,
+  "grad_clip": 1.0,
+  "tmax_engagement": 25.0,
+  "w_mitigation": 0.7,
+  "w_engagement": 0.2,
+  "w_false_positive": 0.06,
+  "w_cost": 0.04,
+  "action_cost": [
+   0.05,
+   0.03,
+   0.02,
+   0.08,
+   0.001
+  ],
+  "ttl": [
+   25,
+   18,
+   22,
+   "permanent",
+   0
+  ],
+  "action_map": [
+   "low_network",
+   "high_environment",
+   "lure_file",
+   "lure_credential",
+   "ordinary"
+  ],
+  "discount": 0.99,
+  "adam_eps": 1e-05,
+  "next_state_max": "executable decisions only"
+ },
+ "env_steps": 2000000,
+ "env_steps_achieved": 1998848,
+ "checks": [
+  200704,
+  401408,
+  598016,
+  798720,
+  999424,
+  1200128,
+  1400832,
+  1597440,
+  1798144,
+  1998848
+ ],
+ "run_identity_sha256": "6fb6eeddb43f18ab7ccdee7f8abc0f8c97c181f3c5d7904a3b2d8a70777cc218",
+ "eemarl_code_identity": "ca18520fdcc34bb9bb54ddbfad6c9603e6f8f4dab21c6cc86f5bf3c9c47e3fb0",
+ "comparator_code_identity": "2e90a36bc4bf241b8858c9426bebaab2e8b662dd7e32ece6a6f9049b7f0d1fb2",
+ "eval_repeats": 20,
+ "val_seed": 100002,
+ "test_seed": 200002,
+ "env_config": {
+  "beta": 0.2,
+  "p_goal": 0.7,
+  "p_stay": 0.8,
+  "k_capacity": 2,
+  "goal_steps": 1,
+  "aggregation": "max",
+  "movement": "recorded",
+  "goals": "d1",
+  "efficacy": 1.0,
+  "reward": "proposal",
+  "depth_bonus": 1.0,
+  "exposure_penalty": 5.0
+ },
+ "rules": {
+  "name": "response_v2",
+  "capacity": "hard",
+  "lure_redirect": true,
+  "dead_end_exposure": 0.4,
+  "chain_bonus": 1.0,
+  "cost_high": 0.5,
+  "cost_low": 0.1,
+  "ordinary_efficacy": 0.05
+ },
+ "curve": [
+  {
+   "env_steps": 200704,
+   "episodes": 11716,
+   "val_E1": 5.8,
+   "val_P1": 0.03333333333333333,
+   "val_exposed": 0.36666666666666664,
+   "val_cost": 4.961666666666668
+  },
+  {
+   "env_steps": 401408,
+   "episodes": 23454,
+   "val_E1": 5.383333333333334,
+   "val_P1": 0.016666666666666666,
+   "val_exposed": 0.18333333333333332,
+   "val_cost": 5.665
+  },
+  {
+   "env_steps": 598016,
+   "episodes": 34906,
+   "val_E1": 6.033333333333333,
+   "val_P1": 0.08333333333333333,
+   "val_exposed": 0.36666666666666664,
+   "val_cost": 5.265
+  },
+  {
+   "env_steps": 798720,
+   "episodes": 46647,
+   "val_E1": 6.116666666666666,
+   "val_P1": 0.06666666666666667,
+   "val_exposed": 0.4666666666666667,
+   "val_cost": 4.8516666666666675
+  },
+  {
+   "env_steps": 999424,
+   "episodes": 58278,
+   "val_E1": 5.8,
+   "val_P1": 0.05,
+   "val_exposed": 0.4166666666666667,
+   "val_cost": 4.711666666666665
+  },
+  {
+   "env_steps": 1200128,
+   "episodes": 69943,
+   "val_E1": 6.1,
+   "val_P1": 0.03333333333333333,
+   "val_exposed": 0.31666666666666665,
+   "val_cost": 4.631666666666666
+  },
+  {
+   "env_steps": 1400832,
+   "episodes": 81675,
+   "val_E1": 5.616666666666666,
+   "val_P1": 0.016666666666666666,
+   "val_exposed": 0.43333333333333335,
+   "val_cost": 4.366666666666665
+  },
+  {
+   "env_steps": 1597440,
+   "episodes": 93129,
+   "val_E1": 5.95,
+   "val_P1": 0.03333333333333333,
+   "val_exposed": 0.43333333333333335,
+   "val_cost": 4.37
+  },
+  {
+   "env_steps": 1798144,
+   "episodes": 104702,
+   "val_E1": 5.866666666666666,
+   "val_P1": 0.016666666666666666,
+   "val_exposed": 0.2833333333333333,
+   "val_cost": 4.849999999999999
+  },
+  {
+   "env_steps": 1998848,
+   "episodes": 116282,
+   "val_E1": 5.6,
+   "val_P1": 0.0,
+   "val_exposed": 0.23333333333333334,
+   "val_cost": 3.861666666666666
+  }
+ ],
+ "best_step": 798720,
+ "best_validation": {
+  "E1": 6.116666666666666,
+  "P1": 0.06666666666666667,
+  "depth": 3.783333333333333,
+  "exposed": 0.4666666666666667,
+  "cost": 4.8516666666666675,
+  "reward": 1.8150000000000006,
+  "episodes": 60
+ },
+ "training_episodes": 116282,
+ "extra": {
+  "env_steps_taken": 1998848,
+  "updates": 1998785,
+  "epsilon_final": 0.08,
+  "denied_requests": 0,
+  "forced_noop_decisions": 632065,
+  "masked_next_states": 552714,
+  "training_decisions": {
+   "honeypot": 210386,
+   "ip_shuffle": 688968,
+   "fake_telemetry": 41107,
+   "isolation": 47462,
+   "no_op": 1010925
+  },
+  "check_log_columns": [
+   "env_steps",
+   "episodes",
+   "updates",
+   "epsilon",
+   "mean_td_loss",
+   "mean_reward_so_far"
+  ],
+  "check_log": [
+   [
+    200704,
+    11716,
+    200641,
+    0.08,
+    0.3352471482837505,
+    0.2798964538825568
+   ],
+   [
+    401408,
+    23454,
+    401345,
+    0.08,
+    0.37222748480407786,
+    0.28511224798741763
+   ],
+   [
+    598016,
+    34906,
+    597953,
+    0.08,
+    0.38670075350042526,
+    0.28823779270053507
+   ],
+   [
+    798720,
+    46647,
+    798657,
+    0.08,
+    0.40460243470233204,
+    0.290191954175223
+   ],
+   [
+    999424,
+    58278,
+    999361,
+    0.08,
+    0.4079196252750618,
+    0.29119569751984975
+   ],
+   [
+    1200128,
+    69943,
+    1200065,
+    0.08,
+    0.4403926796279736,
+    0.2937439044479358
+   ],
+   [
+    1400832,
+    81675,
+    1400769,
+    0.08,
+    0.4618723862173766,
+    0.2966882177423422
+   ],
+   [
+    1597440,
+    93129,
+    1597377,
+    0.08,
+    0.45278840643777585,
+    0.29906292610406676
+   ],
+   [
+    1798144,
+    104702,
+    1798081,
+    0.08,
+    0.45956096293998505,
+    0.30054701767814224
+   ],
+   [
+    1998848,
+    116282,
+    1998785,
+    0.08,
+    0.4468413497386754,
+    0.30199434944444475
+   ]
+  ]
+ },
+ "validation_actions": {
+  "action_freq": [
+   0.7846020761245674,
+   0.01845444059976932,
+   0.15599769319492504,
+   0.03431372549019608,
+   0.0066320645905421,
+   0.0
+  ],
+  "distinct_joint_actions": 9
+ },
+ "val_specs_sha256": "dc22777a758543f3bf3dfb6d4b30bca4019cef1031caca89d6ad136dd9fbfdaa",
+ "test_specs_sha256": "c99865b016cddd150f4453b0a7127c416dc4550c95dbf0a7701c49a7821311ce",
+ "val_trace_steps_replayed": 867,
+ "hashes": {
+  "trace_val_dynamic": "6b79aa3a20d8bd39556448b8532dcb0e25bd186cb587a31301ff2c0065ca0ebe",
+  "q_selected__shared_0_weight_npy": "895e817a2a4e3b3e53f40425ea8a80d61b69365c706a57cc1f976502037078ab",
+  "q_selected__shared_0_bias_npy": "13d956bbeb07c1582492e9e18fd1ded18a0fcb516a5186255e0d9f36257e35ae",
+  "q_selected__shared_2_weight_npy": "b743a0e2a1f9e7a97bc7875764a028acf2b5784f1c3976fc4e386192c6d059eb",
+  "q_selected__shared_2_bias_npy": "0d9eaee9b970a5743fa953cc1dd72ffeff1b57698acc5637237c469169fb7a2c",
+  "q_selected__value_0_weight_npy": "9cdc2b46352ad03b647aac9aaee3ce13211f17e445d73b6d0d9cf6c738ac19b7",
+  "q_selected__value_0_bias_npy": "2018ce82e440bc839d96be20b83c85b28af94a0cfa6bac2dcb3baa332c50ba59",
+  "q_selected__value_2_weight_npy": "64812996266348792ac435463cdc4c117de3dadeb390962fd9ea02252cff5040",
+  "q_selected__value_2_bias_npy": "baf6ff15531fb95ec732303fc28e93fcd04f1bf9acbc8a18f36a6221afe06893",
+  "q_selected__advantage_0_weight_npy": "732f9a543eaa5c390acc6b173c92aaabd9f1ae8a9861d70022f0fedc5e9d086f",
+  "q_selected__advantage_0_bias_npy": "6c22721de4b183b8726393386af7504eecf18c4315bf51e5fa87611bb460ec96",
+  "q_selected__advantage_2_weight_npy": "a92bae15fd6b4110c57bfa82c1e9cd010d6325962f48882191457cf8b0aaf695",
+  "q_selected__advantage_2_bias_npy": "8b0180c6faa43cd29bbda1a97dcb5b660a6d7e27d26409574085b0b58371d244",
+  "q_final_flat_npy": "796c7c696e38d2e989a21567cd6077d20a306807f02bfd0d470e8cd8fc687d6e",
+  "trace_test_dynamic": "f710e0be23f49c324836fc21921c9c29af06d460aeffc978307438b3acbe3a87"
+ },
+ "sealed_test_sha256": "a95256178d6526673bf0db09d5e2c5284489fa82db93c544a92d01fad71f871b",
+ "wall_seconds": 5009.17093539238,
+ "software": {
+  "python": "3.12.3",
+  "numpy": "2.5.2",
+  "torch": "2.4.1+cu124",
+  "platform": "Windows-11-10.0.26300-SP0",
+  "machine": "AMD64",
+  "processor": "Intel64 Family 6 Model 183 Stepping 1, GenuineIntel",
+  "cpu_count": 28,
+  "torch_threads": 1
+ }
+}
