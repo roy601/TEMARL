@@ -1,6 +1,7 @@
 # CasinoLimit mission v1.2: pooled decoy redirect, time-based hardening, rule frontier
 
-**Status: development (2026-12-25).** Every number below comes from the *validation* attackers of each fold. Thresholds
+**Status (2026-12-25):** the test attackers were OPENED on the user's instruction; see "Test attackers" at the end.
+The development numbers below come from the *validation* attackers of each fold. Thresholds
 and budgets are read on those same attackers. The *test* attackers are not opened: `frontier.py open` refuses without
 `--confirm-open OPEN-CL-MISSION-V12`, which needs a separate instruction. v1.1 (`../casinolimit_mission_v1_1/`) and
 its learning study (`../casinolimit_mission_learn/`) are unchanged. `CHANGES.md` says what changed and why.
@@ -101,3 +102,25 @@ differ on P1 in this world.
 The only headroom found is lure timing under a binding budget with an elastic pool. There the limit is prediction
 quality (AUC ≥ 0.90 needed), not the policy. These are development findings: an independent number needs the test
 attackers, which need a separate instruction.
+
+## Test attackers (opened 2026-12-25, on the user's instruction)
+
+`frontier.py open` produced `results/rows_test.jsonl`, `FRONTIER_TEST.md` and `MANIFEST_test.json`; verify PASS.
+`FRONTIER_TEST.md` re-reads thresholds on the test attackers, so it is optimistic. The independent read-out is
+`fixed_test.py` → `results/TEST_FIXED.md`: every threshold, mixture and budget is chosen on validation and
+applied unchanged to the test attackers.
+
+Primary (K = 1, B from validation):
+
+| rule | P1 | E1 | depth | cost/bundle |
+|---|---|---|---|---|
+| best_fixed | 0.011 | 18.26 | 7.36 | 39.8 |
+| lure-when-free (random signal) | **0.388** | **19.32** | **7.84** | **34.5** |
+| same, seq (Transformer) score | 0.383 | 19.33 | 7.83 | 34.2 |
+
+- Redirect versus best_fixed: +0.377 [+0.336, +0.418]. It is positive in all eight settings (+0.24 to +0.54).
+- Predictors versus random at the validation-chosen budget: |difference| ≤ 0.018 in every setting. Every interval
+  either includes 0 or is negative (seq: K2 −0.018, harden60 −0.011).
+- Centralized minus independent (seq, at B): −0.003 to 0.000.
+- Elastic pool at 0.75 B: the oracle reference gives +0.096 [+0.049, +0.138] over random; seq gives −0.003.
+- The development conclusions hold on held-out attackers.
