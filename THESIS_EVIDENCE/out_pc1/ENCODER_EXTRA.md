@@ -11,6 +11,8 @@ Threshold 0.3 (frozen). Pooled test windows per seed, mean [min, max] over seeds
 | lstm_allpos | 0.893 [0.878, 0.903] | 0.885 [0.881, 0.889] | 0.889 [0.880, 0.895] | 0.798 [0.786, 0.806] | 0.856 [0.849, 0.863] | 0.832 [0.818, 0.841] | 0.791 [0.778, 0.801] | 0.004 [0.004, 0.004] | 0.003 [0.003, 0.004] | 0.001 [0.001, 0.001] | 1.45 / 1.47 | 3.1 |
 | gru_allpos | 0.890 [0.879, 0.896] | 0.887 [0.883, 0.890] | 0.888 [0.881, 0.891] | 0.798 [0.789, 0.802] | 0.858 [0.852, 0.865] | 0.830 [0.815, 0.837] | 0.794 [0.788, 0.799] | 0.004 [0.004, 0.004] | 0.003 [0.003, 0.003] | 0.001 [0.001, 0.001] | 1.46 / 1.47 | 2.9 |
 
+Frequency bands count each label's positives in the fold's training windows; labels with zero training positives are in no band (see the next section).
+
 | encoder | rare (1-4 training positives) | mid (5-29) | frequent (30+) |
 |---|---|---|---|
 | allpos | 0.767 [0.754, 0.780] | 0.860 [0.843, 0.872] | 0.968 [0.962, 0.975] |
@@ -25,11 +27,26 @@ Threshold 0.3 (frozen). Pooled test windows per seed, mean [min, max] over seeds
 | lstm_allpos | 0.184 [0.138, 0.248] | 0.128 [0.094, 0.156] | 0.150 [0.119, 0.191] | 0.017 [0.010, 0.026] | 0.141 [0.112, 0.166] | 0.022 [0.007, 0.045] | 0.019 [0.015, 0.025] | 0.024 [0.021, 0.027] | 0.020 [0.018, 0.024] | 0.020 [0.018, 0.024] | 0.93 / 1.32 | 34.7 |
 | gru_allpos | 0.147 [0.128, 0.166] | 0.130 [0.117, 0.142] | 0.138 [0.124, 0.152] | 0.016 [0.012, 0.022] | 0.144 [0.133, 0.154] | 0.022 [0.010, 0.046] | 0.018 [0.015, 0.025] | 0.027 [0.024, 0.029] | 0.022 [0.020, 0.025] | 0.022 [0.020, 0.025] | 1.18 / 1.32 | 34.7 |
 
+Frequency bands count each label's positives in the fold's training windows; labels with zero training positives are in no band (see the next section).
+
 | encoder | rare (1-4 training positives) | mid (5-29) | frequent (30+) |
 |---|---|---|---|
 | allpos | 0.035 [0.000, 0.100] | 0.017 [0.007, 0.035] | 0.364 [0.308, 0.401] |
 | lstm_allpos | 0.004 [0.000, 0.040] | 0.019 [0.000, 0.050] | 0.364 [0.308, 0.420] |
 | gru_allpos | 0.006 [0.000, 0.032] | 0.012 [0.000, 0.036] | 0.368 [0.345, 0.397] |
+
+## Seen vs unseen input context (exact 16-step history also present in the fold's training windows)
+
+Compare with the count-based lookup in out/WINDOW_OVERLAP.md (variant folds: seen 0.927, unseen 0.636 micro-F1).
+
+| encoder | family | seen windows | seen micro-F1 | seen exact-set | unseen windows | unseen micro-F1 | unseen exact-set |
+|---|---|---|---|---|---|---|---|
+| allpos | variant_held_out | 432 | 0.908 [0.893, 0.914] | 0.852 [0.838, 0.863] | 358 | 0.817 [0.801, 0.834] | 0.815 [0.799, 0.827] |
+| allpos | scenario_held_out | 0 | — | — | 331 | 0.145 [0.121, 0.168] | 0.136 [0.115, 0.151] |
+| lstm_allpos | variant_held_out | 432 | 0.926 [0.924, 0.928] | 0.890 [0.887, 0.894] | 358 | 0.821 [0.798, 0.837] | 0.815 [0.804, 0.830] |
+| lstm_allpos | scenario_held_out | 0 | — | — | 331 | 0.150 [0.119, 0.191] | 0.141 [0.112, 0.166] |
+| gru_allpos | variant_held_out | 432 | 0.926 [0.925, 0.928] | 0.890 [0.884, 0.894] | 358 | 0.820 [0.801, 0.830] | 0.819 [0.807, 0.832] |
+| gru_allpos | scenario_held_out | 0 | — | — | 331 | 0.138 [0.124, 0.152] | 0.144 [0.133, 0.154] |
 
 Check: recomputed micro-F1 equals Table 1T for every encoder and family: **PASS**
 
