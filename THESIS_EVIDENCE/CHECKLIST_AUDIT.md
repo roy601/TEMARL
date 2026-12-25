@@ -9,13 +9,34 @@ Status values:
 
 Evidence files are listed in [SOURCE_MAP.md](SOURCE_MAP.md), which gives the file, the commit and the evidence type for each one. The new files are:
 - `out/`: generated on the dev PC by `build_evidence.py` and `figures.py`;
-- `out_pc1/`: produced on PC 1 by `pc1_encoder_metrics.py`. Not run yet.
+- `out_pc1/`: produced on PC 1 by `pc1_encoder_metrics.py` (b3c5a09c9). Re-run it for the seen / unseen-context section added in the review below.
 
 Short names used below:
 - **v1 TEST** = `EEMARL v.1/results_standalone/OPENED/TEST_REPORT.md` (a840bee5f).
 - **CONF** = `EEMARL v2 pilot (exploratory)/tuning_study/results/confirmation/CONFIRMATION.md` (cab062f67).
 - **MF** = `EEMARL v2 pilot (exploratory)/multifront/results/SUMMARY.md` (00164984a).
 - **F7** = `EEMARL Comparison/results/FAMILY7/OPENED/REPORT.md` (f88ead4b3).
+
+## Review 2026-12-25: corrections to this audit
+
+Each claim was checked against code, data and raw records. Corrected:
+
+1. **Variant folds are within-scenario and overlap with training.** Each variant fold trains only on the same scenario's other variants. 54.7% of variant test windows have an exact training context; 51.1% an exact (context, target) pair (out/WINDOW_OVERLAP.md).
+2. **Simple baselines beat the encoders on held-out scenarios.** The repeat_previous baseline was frozen before opening, but the audit had missed it. It scores micro-F1 0.393 on scenario folds against 0.107–0.116 for the encoders (opened KUWANO report). A count-based lookup (post hoc) scores 0.226 there, and 0.823 on variant folds.
+2a. **Threshold note corrected:** in the Kuwano/Yu comparison the EEMARL encoders also choose thresholds per cell on validation. There is no asymmetry in the baselines' favour.
+2b. **6a stated precisely:** both the P1 point estimate and the scenario-balanced E1 favour best_fixed. Neither is significant after Holm.
+3. **S4, S5 and S7 are never a test run in the 32 v1 folds.** Coverage there is S1, S3, S6 (variant) and S2, S3, S6 (scenario). The three-attack world tests S7 in its held-out runs and S4/S5 only in a descriptive unseen check (57752dd13).
+4. **The history input is the recorded ATT&CK labels** of past commands, so a perfect labeller is assumed. This was undisclosed.
+5. **The three-attack world trains with a −5 goal-loss penalty and a cost ramp.** "No direct P1 reward" holds for v1 only.
+6. **"K never binds" was cited from the wrong table.** The evidence is Table 5 `denied_request_share` = 0.000, not 6b.
+7. **"GPU-hours" was wrong.** It is summed cell time (237 h), and the cells ran concurrently.
+8. **The v1 freeze date is 2026-12-12, not 2026-12-07** (that earlier freeze was withdrawn).
+9. **Encoder training time is not recorded.** The audit had pointed to the encoder records, which have no time field.
+10. **The P1 failure numbers (51–57%) were uncommitted scratch results** and are removed.
+11. **6g is preregistered (F6).**
+12. **2.9 is Partial:** seed spread only, no run-level interval.
+13. **The gate figure's truncated axis is fixed.**
+14. **The run 4 reason is stated exactly:** S4's goal is on the undefended firewall.
 
 ## 0. Scope, claims and evidence lock
 
@@ -25,7 +46,7 @@ Short names used below:
 | 0.2 | Replayed attacks; engagement, exposure and cost simulated with fixed probabilities | Writing | v.1 PROTOCOL.md line 14: "All constants are declared assumptions". Say this in the method and again in the limitations. |
 | 0.3 | Six thesis questions kept separate | Done | Section 12 order below: prediction, deception, history/encoder, MAPPO vs IPPO, credit, adapted papers. |
 | 0.4 | File + commit + protocol + evidence type for every table | Done | SOURCE_MAP.md. |
-| 0.5 | Frozen protocols unchanged after results | Done | Frozen files untouched; open-test refuses on a freeze mismatch (v.1 `report.open_test`); tuning freeze 46ed0611c. |
+| 0.5 | Frozen protocols unchanged after results | Done | Frozen files untouched. v1: freeze approved 2026-12-12 (FREEZE_RESPONSE.json); an earlier 2026-12-07 freeze was withdrawn on 2026-12-08 before any test output (v.1 PROTOCOL.md line 4). Test opened once, 2026-12-17 20:33 (OPENED.json). `open-test` refuses on a freeze mismatch. Tuning freeze 46ed0611c. |
 | 0.6 | Previously opened data marked honestly | Done (in files) / Writing | CONF line 3: "new seeds give new draws, not new attacks". The encoder test was opened once (2026-12-17). Repeat both facts in the thesis. |
 | 0.7 | Scenario folds are not "unseen attack families" | Writing | Use "scenario-held-out folds (whole CAM-LDS scenarios held out within the known dataset)". The validation "unseen" claim was already retracted. |
 | 0.8 | No deployment or unseen-family generalisation claim | Writing | See 13.5. |
@@ -35,35 +56,35 @@ Short names used below:
 
 | # | Item | Status | Evidence / what to do |
 |---|---|---|---|
-| 1.1 | 34 runs / 7 scenarios; unit of split | Done | out/DATASET.md: 34 runs; S1 18, S2 2, S3 6, S4 1, S5 1, S6 5, S7 1; 904 commands; 81 parent techniques. Unit of split = recorded attack run. |
-| 1.2 | 32 folds: 29 variant + 3 scenario | Done | out/FOLD_MANIFEST.md. The scenario folds hold out S2, S3 and S6. |
+| 1.1 | 34 runs / 7 scenarios; unit of split | Done | out/DATASET.md: 34 runs; S1 18, S2 2, S3 6, S4 1, S5 1, S6 5, S7 1; 904 commands; 81 parent techniques. Unit of split = recorded attack run. **Tested:** S1, S3, S6 (variant folds) and S2, S3, S6 (scenario folds). In the 32 v1 folds S4, S5 and S7 are training-only. The three-attack world tests S7 (held-out) and S4/S5 in its descriptive unseen check (tuning_study/results/unseen/UNSEEN.md, 57752dd13; unseen by the policy, but the encoders were trained on those commands). Never write "all CAM-LDS scenarios" for v1. |
+| 1.2 | 32 folds: 29 variant + 3 scenario | Done | out/FOLD_MANIFEST.md. Scenario folds hold out S2, S3, S6. **Variant folds train only on the same scenario's other variants** (S1: 16 runs, S3: 4, S6: 3). |
 | 1.3 | Fold manifest with run IDs | Done | out/fold_manifest.csv: fold, family, split, run ID, scenario. |
-| 1.4 | No leakage across train/val/test | Done | FOLD_MANIFEST.md: leakage check PASS (no run in two splits of a fold). Each scenario-held-out test scenario is absent from its training split: PASS. |
+| 1.4 | No leakage across train/val/test | Done (run level) + caveat | No run in two splits (PASS). Each scenario-held-out test scenario is absent from training (PASS). But variant folds share content with training: 54.7% of test windows have an exact training context and 51.1% an exact (context, target) pair (out/WINDOW_OVERLAP.md). Not a split violation, but it must be reported with every variant-fold result. |
 | 1.5 | Variant folds primary; scenario folds descriptive | Done | v1 TEST "Unseen-scenario folds (descriptive)"; v.1 analysis.py docstring. |
 | 1.6 | How repeats are formed; not independent | Done | v.1 PROTOCOL.md line 24: seeds and repeats are averaged per attack run; n = 29 runs. 20 evaluation repeats per cell. |
-| 1.7 | P1 eligibility rule and exclusions | Done | DATASET.md: 33 of 34 eligible. Run "4" is excluded because its scenario is not defendable or it has no goal command (D1.0 rule, camlds_real_full_arch/env_cmd.py). |
+| 1.7 | P1 eligibility rule and exclusions | Done | DATASET.md: 33 of 34 eligible. Run "4" (S4) is excluded because its goal (defence evasion on the firewall) is in an undefended zone (D1.0 scenario table, camlds_real_full_arch/d1_data.py). Run 4 is never a test run. Goal reached = one unengaged goal command in the target zone (goal_steps = 1). |
 | 1.8 | Fixed honeypots + six response classes | Writing | Six classes: ordinary, low network, high environment, high persona, credential lure, file lure (ENVIRONMENT_SPEC). |
-| 1.9 | Resource constraints per experiment | Done | v1 and adapted baselines: K = 2 high-interaction slots, rotating start t mod 4. Multifront: K = 2, dead-end exposure 0.4, partner capacity 1 (multifront/PROTOCOL.json; tuning PROTOCOL.md line 48). **Report this too:** in v1 TEST 6b, budget_off changes E1 and P1 by exactly 0.000 in all 29 runs. In the single-attack v1 world the K budget never binds, so v1 cannot test coordination under a budget. |
+| 1.9 | Resource constraints per experiment | Done | v1 and adapted baselines: K = 2 high-interaction slots, rotating start t mod 4. Multifront: K = 2, dead-end exposure 0.4, partner capacity 1 (multifront/PROTOCOL.json; tuning PROTOCOL.md line 48). **Report too:** the learned v1 policies never exceed K: `denied_request_share` = 0.000 for all eight arms (v1 TEST Table 5; random 0.031), and budget_off changes nothing (6b). v1 therefore cannot test coordination under a binding budget. |
 | 1.10 | Table of environment assumptions (simulated vs measured) | Done | ENVIRONMENT_ASSUMPTIONS.md: recorded vs derived vs simulated, single-attack and three-attack worlds. |
 
 ## 2. Prediction evaluation (encoder)
 
 | # | Item | Status | Evidence / what to do |
 |---|---|---|---|
-| 2.1 | Target defined: multi-label technique set of the next step, window 16 | Done | encoder_record.json: window 16, 81 labels; protocol 1.2. |
-| 2.2 | Label construction; threshold chosen on train/val only | Done | Frozen threshold 0.3 (protocol 1.2); `test_used: false` in all 960 encoder records (checked). |
+| 2.1 | Target defined: multi-label technique set of the next step, window 16 | Done + disclosure | Target = technique set of command t; input = recorded technique sets of commands t−16 … t−1, multi-hot and left-padded (Temarl_Test_v1_L1/command_data.windows). **The input is the ground-truth labels**, so a perfect command → technique labeller is assumed. State this as a limitation. |
+| 2.2 | Label construction; threshold chosen on train/val only | Done | Table 1T: threshold 0.3, selected on validation in protocol 1.2, then frozen. `test_used: false` in all 960 encoder records (checked). In the Kuwano/Yu comparison (protocol 1.3), every side chooses per cell on validation micro-F1: EEMARL encoders from (0.1 … 0.5), adapted Yu from (0.02 … 0.5); Kuwano's thresholds were set on validation in November 2026; the fixed 0.3 is a sensitivity there. Note: 125–186 of 320 encoder cells chose a grid edge, mostly 0.5 (REPORT "Thresholds selected on validation"). |
 | 2.3 | Micro-F1 primary, with TP/FP/FN definition | Done / Writing | v1 TEST Table 1T. Formula: 2TP / (2TP + FP + FN), pooled over windows and labels. |
 | 2.4 | Macro-F1 | Done | Table 1T. Transformer variant macro-F1 0.785. |
 | 2.5 | Exact-set accuracy; Hamming loss | Done | out_pc1/ENCODER_EXTRA.md (b3c5a09c9). Variant folds: exact-set 0.835 / 0.856 / 0.858 (Transformer / LSTM / GRU); Hamming 0.005 / 0.004 / 0.004. |
 | 2.6 | Micro/macro precision and recall | Done | ENCODER_EXTRA.md. Transformer, variant folds: micro-P 0.863, micro-R 0.889; macro-P 0.801, macro-R 0.797. Scenario-held-out: micro-P 0.158, micro-R 0.135. |
-| 2.7 | Per-frequency-band F1; error summary | Done | ENCODER_EXTRA.md. Variant folds, Transformer: rare 0.767, mid 0.860, frequent 0.968. Scenario-held-out: rare 0.035, mid 0.017, frequent 0.364. |
-| 2.8 | Variant vs scenario reported separately | Done | Table 1T: variant 0.876; scenario-held-out 0.145. |
-| 2.9 | Uncertainty at the right unit | Done | Table 1T: mean [min, max] over 10 seeds, pooled windows per seed. Windows are not treated as independent. |
-| 2.10 | Comparison with adapted Kuwano / Yu | Done | KUWANO/OPENED/REPORT.md (a840bee5f). Both are labelled "adapted". |
+| 2.7 | Per-frequency-band F1; error summary | Done | ENCODER_EXTRA.md. Variant folds, Transformer: rare 0.767, mid 0.860, frequent 0.968. Scenario-held-out: rare 0.035, mid 0.017, frequent 0.364. Bands exclude labels with zero training positives (counted in 8.7). |
+| 2.8 | Variant vs scenario reported separately | Done + caveat | Table 1T: variant 0.876 (Transformer) / 0.889 (LSTM) / 0.888 (GRU); scenario-held-out 0.145 / 0.150 / 0.138. **Simple baselines:** repeat_previous (previous command's technique set; frozen in protocol 1.3 before opening) scores 0.393 on scenario folds vs encoders 0.107–0.116, and 0.370 vs 0.861–0.866 on variant folds (KUWANO REPORT, mean over folds). A count-based lookup (post hoc, out/WINDOW_OVERLAP.md) scores 0.823 on variant folds and 0.226 on scenario folds. On a held-out scenario both beat every encoder. Encoder F1 on seen vs unseen contexts: re-run `pc1_encoder_metrics.py`. |
+| 2.9 | Uncertainty at the right unit | Partial | Table 1T: mean [min, max] over 10 training seeds, windows pooled per seed. This covers training randomness only; there is no interval over attack runs. Write that, or add a run-level bootstrap on PC 1. |
+| 2.10 | Comparison with adapted Kuwano / Yu | Done | KUWANO/OPENED/REPORT.md (a840bee5f), both labelled "adapted". Variant folds, micro-F1 (mean over folds): encoders 0.861–0.866; adapted Yu 0.733–0.782; adapted Kuwano K-A-val 0.196. Scenario folds: encoders 0.107–0.116; Yu 0.080–0.084; K-A-val 0.147; repeat_previous 0.393 (descriptive). |
 | 2.11 | No head-to-head with paper-reported scores | Writing | Put paper-reported scores (if used) in a separate table with "different dataset/task; not comparable". |
 | 2.12 | Disclose that the encoder test was already opened | Writing | "Opened once on 2026-12-17." The extra metrics are a re-analysis of the same outputs, not fresh evidence. |
 | 2.13 | Correct/failed examples with error categories | Done | ENCODER_EXTRA.md (Transformer, seed 0, variant folds, 790 windows): exact 657; extra labels 36; missed 22; wrong set 53; missed a label never in training 22. Example: at window 12 of racecondition runs, 14 discovery techniques are predicted for a single T1059 step. "Long-range dependency" was not analysed. |
-| 2.14 | No future, goal or hidden state, and no test-fitted threshold, in the input | Done | Window uses past commands only (registry data `windows`); threshold frozen; test_used false. |
+| 2.14 | No future, goal or hidden state, and no test-fitted threshold, in the input | Done + disclosure | Window = commands [t−16, t) → target command t (checked in command_data.windows). Threshold frozen; test_used false. The input uses recorded labels (see 2.1). |
 | 2.15 | Exact-set / unseen-scenario F1 from the saved outputs only | Done | Both come from the sealed logits (Table 1T `encoder_test_results`). The PC 1 script also checks that its micro-F1 equals Table 1T. |
 
 ## 3. Deception / RL core
@@ -71,20 +92,20 @@ Short names used below:
 | # | Item | Status | Evidence / what to do |
 |---|---|---|---|
 | 3.1 | E1 definition and unit | Done / Writing | v1: engaged commands per attack episode (METRIC_SPEC). Multifront/CONF: per stream. State the unit in every table caption. |
-| 3.2 | P1 definition | Done / Writing | Share of eligible episodes/streams that never reach the goal command; not a per-command success rate. |
+| 3.2 | P1 definition | Done / Writing | Share of eligible episodes/streams that never reach the goal: one unengaged goal command in the target zone reaches it (goal_steps = 1). Not a per-command success rate. |
 | 3.3 | Depth definition | Done | Distinct engaged ATT&CK techniques per stream (CONF; v1 Table 5b). |
 | 3.4 | Exposure, joint protection, denial, capacity block, cost | Done | CONF columns; multifront metric code keeps denial_rate (K budget) separate from capacity_blocks (partner capacity). |
 | 3.5 | Cost denominator stated | Done / Writing | v1: normalised cost. F7: normalised cost for every method. CONF: cost_per_engaged and cost_per_bundle. Never put these in one column (see 13.3). |
 | 3.6 | Mean ± CI over ≥ 5 seeds + paired differences | Done | v1: 10 seeds, paired bootstrap over 29 runs. CONF: 10 seeds × 5 folds, paired by seed. |
-| 3.7 | Learning curves vs env steps, with seed spread | Done (v1 arms) | out/LEARNING_CURVES.md + learning_curves.png: validation E1 and P1 at 10 checkpoints, mean ± SD over seeds, deterministic evaluation. Tuning-study curves exist in every cell's result.json (`curve`) but are not plotted. Optional. |
+| 3.7 | Learning curves vs env steps, with seed spread | Done (v1 arms) | out/LEARNING_CURVES.md + learning_curves.png: validation E1 and P1 at 10 checkpoints, mean ± SD over seeds. Greedy (argmax) actions (marl/evaluate.py), 20 repeats. Tuning-study curves exist in every cell's result.json (`curve`) but are not plotted. Optional. |
 | 3.8 | Sample efficiency at the frozen budget | Done | COMPUTE.md: v1 = 1,998,848 env steps (488 updates). CONF = 696,320 joint ticks (170 updates × 64 bundles × 64 ticks). Evaluation draw counts are in each report. |
-| 3.9 | Checkpoint rule frozen before confirmation | Done | v1: highest validation E1, then eligible P1, then earliest (v.1 PROTOCOL). CONF: same family of rules, frozen in tuning PROTOCOL.md (46ed0611c) before the confirmation runs. |
+| 3.9 | Checkpoint rule frozen before confirmation | Done | v1: highest validation E1, then eligible P1, then earliest (v.1 PROTOCOL; freeze 2026-12-12). CONF: multifront's rule (10 checks on 120 select bundles; per-stream E1, then P1, earliest), frozen in tuning PROTOCOL.md line 84 (46ed0611c) before the confirmation runs. |
 | 3.10 | Absolute + paired for MAPPO_CF vs strict IPPO; decisive vs descriptive folds | Done | CONF: decisive folds MF1, MF3, MF4; all five folds descriptive; absolute table + contrasts. |
 | 3.11 | Frozen outcomes stated accurately | Done | CONF: **P1 PASS, depth PASS, E1 FAIL, cost_per_engaged FAIL.** |
 | 3.12 | Attribution arms; no central-critic claim for P1 | Done / Writing | CONF F2: depth needs the central critic (+0.604, PASS). P1 central critic FAIL (+0.0169); P1 credit PASS (+0.0406). So **the P1 gain is about the credit rule, not MAPPO over IPPO.** |
-| 3.13 | Simple / fixed / random baselines | Done | v1 Table 6g; CONF references (null, 5 fixed responses, random, best_fixed). |
+| 3.13 | Simple / fixed / random baselines | Done | v1 Table 6g (F6, every arm vs random and best_fixed) and Table 2 references (none, random, best_fixed, greedy, planner, two clairvoyant upper references); CONF references (null, 5 fixed responses, random, best_fixed). Prediction: repeat_previous and label_prior (KUWANO report). |
 | 3.14 | Primary vs sensitivity settings separate | Done | CONF: one_high_slot, no_dead_end_risk and staggered_starts are descriptive sections, frozen in PROTOCOL.md before running. |
-| 3.15 | Multifront setting stated; not mixed with v1 | Writing | Three simultaneous attacks, one per target zone, K = 2. Always in its own table. |
+| 3.15 | Multifront setting stated; not mixed with v1 | Writing | Three simultaneous attacks, one per target zone, K = 2. Its training reward adds **−5 for each eligible attack that reaches its goal** and a cost ramp (tuning PROTOCOL.md §3); v1 has neither. Always in its own table. |
 
 ## 4. Comparison with existing work
 
@@ -98,7 +119,7 @@ Short names used below:
 | 4.6 | Environment, reward mapping, budget, version caveats | Done | EEMARL Comparison/README.md + ADDENDUM_1.1_COMPARATORS.md + v.1 COMPARATORS.md. D3O: **v2.1 is the comparison version** (F7 METHOD_MODULES uses `adapted_d3o.d3o_v2_1`; cells 733a2f8cf). v2.0 is validation history only. |
 | 4.7 | Multifront beside the baselines only as descriptive | Writing | Different concurrency and cost denominator. Keep separate. |
 | 4.8 | Matched comparisons within EEMARL | Done | v1: same folds, seeds, draws, budget. CONF: equal tuning budget (12 configs per arm), same seeds and bundles. |
-| 4.9 | Simple strong baselines | Done | See 3.13. In v1 TEST 6a, dynamic − best_fixed is "no difference shown" (E1 +1.21, P1 −0.085). Report it. |
+| 4.9 | Simple strong baselines | Done | See 3.13. v1 TEST 6a (F4, Holm): dynamic − best_fixed E1 +1.21 [−0.12, 2.49], P1 −0.085 [−0.169, −0.001], Holm p 0.147 both, "no difference shown". The P1 point estimate and the scenario-balanced E1 (−0.49) favour the fixed response. Prediction: repeat_previous beats every encoder on scenario-held-out folds (2.8). |
 | 4.9a | Learner labels in F7 and v1 | Writing | F7 and v1 "MAPPO" = the original v1 MAPPO (central critic, **no counterfactual credit**). v1 "IPPO" = **parameter-shared IPPO**: one actor shared by the four agents (with an agent ID) plus a local critic (EEMARL v.1/eemarl/marl/trainer.py:24). It is not the fully independent strict IPPO. MAPPO_CF and strict IPPO appear only in multifront and the tuning-study confirmation (CONF). Never caption F7 or v1 as "MAPPO_CF vs strict IPPO". |
 | 4.10 | No "beats all papers" | Writing | Use F7's verdicts per contrast (15 of 24 contrasts "difference shown"). |
 
@@ -111,7 +132,7 @@ Short names used below:
 | 5.3 | Paired E1, P1, depth, exposure, cost | Partial | CONF gives all of them. v1 Tables 6d–6f give E1 and P1 only; v1 Table 5a gives levels of the others. Add one sentence. |
 | 5.4 | Ablation table: strict IPPO C00, IPPO_CF, MAPPO_CF C10, MAPPO_CF C00 | Done | CONF descriptive primary table and contrasts. |
 | 5.5 | P1/depth over strict IPPO; only depth attributed to the critic | Done / Writing | See 3.12. |
-| 5.6 | HP search space, budget, selection, freeze point | Done | tuning PROTOCOL.md lines 146–212: 12 configs, stages A/B, selection on validation, freeze 46ed0611c; stages A+B results 00fef3fb0. v1 HPs were fixed defaults, never tuned. Say so. |
+| 5.6 | HP search space, budget, selection, freeze point | Done | tuning PROTOCOL.md lines 146–212: 12 configs, stages A/B, selection on validation, freeze 46ed0611c; stages A+B results 00fef3fb0. v1 hyperparameters are the D1.0 values (marl/trainer.py:50), not tuned in this study. Say so. |
 | 5.7 | C00/C10 not called the "same config" | Done / Writing | Tuned: strict_IPPO C00, MAPPO_CF C10, IPPO_CF C10. Say "equal tuning budget, different selected configs". |
 | 5.8 | Sensitivity shown separately | Done | CONF sections. |
 | 5.9 | Cost/protection trade-off | Done / Writing | MAPPO_CF C10 vs strict IPPO: P1 +0.058, depth +1.88, but cost per engaged +0.112 (FAIL) and E1 not shown. Figure: out/perf_vs_cost.png. |
@@ -135,7 +156,7 @@ Short names used below:
 | # | Item | Status | Evidence / what to do |
 |---|---|---|---|
 | 7.1 | Hardware and stack | Done | COMPUTE.md / RUN_STACK.json: RTX 4080 SUPER, CUDA 12.4, cuDNN 90100, torch 2.4.1+cu124, Python 3.12.3, Windows 11, deterministic algorithms on, torch threads 1. |
-| 7.2 | Wall-clock per cell and total; encoder time separately | Partial | Per cell and per arm: COMPUTE.md (history arms about 324–336 s median; about 17–30 GPU-h per arm). **Encoder training time is not recorded** (encoder_record.json has updates and stopping data, no seconds). Write "not recorded". |
+| 7.2 | Wall-clock per cell and total; encoder time separately | Partial | Per cell: COMPUTE.md (history arms 324–336 s median). Summed cell time: 17–30 h per arm, 237 h for all 2,880 cells. This is **not GPU occupancy**: the whole study took at most about 5.4 days (2026-12-12 11:46 → 2026-12-17 20:33), so cells ran concurrently; the worker count was not recorded. **Encoder training time: not recorded.** |
 | 7.3 | Inference latency and throughput | Missing | Not measured. Either write "not measured" or add a small timing script on PC 1 (batch 1 and 64, CPU and GPU). |
 | 7.4 | Parameters and checkpoint sizes | Partial | Parameters: encoders 77,713 / 77,793 / 77,920; actor 23,622; critic MAPPO 42,249 vs IPPO 37,699 (central critic +4,550). Checkpoint SHA-256 hashes are recorded; sizes are not. PC 1 command below. |
 | 7.5 | Peak GPU memory, host RAM | N/A, "not measured" | Write "not measured". |
@@ -147,23 +168,24 @@ Short names used below:
 
 | # | Item | Status | Evidence / what to do |
 |---|---|---|---|
-| 8.1 | Variant vs scenario folds; what each shows | Done / Writing | Variant = new variants of known scenarios. Scenario = whole known-dataset scenario held out (3 scenarios, descriptive). |
+| 8.1 | Variant vs scenario folds; what each shows | Done / Writing | Variant = a new variant of a known scenario, trained only on its sibling variants; about half of the test windows repeat training windows (1.4). Scenario = a whole scenario held out inside CAM-LDS (3 scenarios, descriptive). Neither tests unseen attack families. |
 | 8.2 | Stress tests already run | Done | CONF sensitivity (one slot, no dead-end risk, staggered starts). D1.0 sensitivity (efficacy 0.5 / 0.75, execution, mean, random_walk, reward) is for the **earlier D1.0 architecture**; label it so or leave it out. The "fog" runs in casinolimit_real_full_arch are an older architecture: do not report them as EEMARL. |
 | 8.3 | Degradation from primary for both learners | Partial | The CONF numbers allow it (e.g. one_high_slot: strict IPPO E1 9.88 → 7.78, MAPPO_CF 10.44 → 7.63). Add a small "change from primary" table; it is arithmetic only. |
+| 8.3a | Unseen-scenario check (three-attack world) | Done (descriptive) | tuning_study/results/unseen/UNSEEN.md (57752dd13): S4 and S5 inserted as attacks the policy never saw; the encoders did see their commands. One recorded run each; decides nothing. |
 | 8.4 | Missing / noisy history tests | Done | v1 Table 6c: history_zero and history_shuffled per arm (frozen definitions, descriptive). |
 | 8.5 | Training-data fraction curves | N/A, future work | Not run. Say so. |
-| 8.6 | No cross-dataset generalisation claim | Done / Writing | CasinoLimit runs were trained and evaluated on CasinoLimit; none trains on CAM-LDS and tests on CasinoLimit. Call them "second dataset", not cross-dataset transfer of a trained model. |
+| 8.6 | No cross-dataset generalisation claim | Done / Writing | CasinoLimit transfer reuses the CAM-LDS-tuned configurations (C00/C10) but trains new encoders and policies on CasinoLimit. Nothing trained on CAM-LDS is evaluated on CasinoLimit. Call it "second dataset", not cross-dataset transfer of a trained model. |
 | 8.7 | Labels absent from training | Done | ENCODER_EXTRA.md: variant folds 30 / 1,158 test positives (2.6%) never in training; scenario-held-out 196 / 437 (**44.9%**). So even perfect prediction of every seen label caps micro-recall at 0.55 on scenario folds. Observed 0.135, and F1 on frequent labels is only 0.36. Absent labels explain part of the 0.145, not all of it. |
 
 ## 9. Interpretability and error analysis
 
 | # | Item | Status | Evidence / what to do |
 |---|---|---|---|
-| 9.1 | Interpretable figure | Done | out/gate_by_zone.png (Table 7 per zone). History weight (1 − g) is about 0.15 on variant folds and about 0.08 on scenario folds. |
+| 9.1 | Interpretable figure | Done | out/gate_by_zone.png: history weight 1 − g per zone, bars from zero. Variant folds about 0.15. Scenario folds about 0.08, the same weight the NoHistory arms give an all-zero input (descriptive). |
 | 9.2 | Gate plot is descriptive, not causal | Done | Stated in the figure title and FIGURES.md; the causal checks are 6c history_zero / history_shuffled. |
 | 9.3 | Encoder correct/failed cases | Done | See 2.13 (ENCODER_EXTRA.md Examples). |
 | 9.4 | Example defence episodes (response, after K, engagement, exposure, goal, cost) | Missing | Needs v1 traces (.npz, PC 1 only). A trace-dump script can be written on request. |
-| 9.5 | RL failures grouped by type | Partial | P1 diagnosis (p1_study, multifront development data): early exposure 51–57%, unlucky draws, wrong response at goal entry. These are development data, not the v1 test. Denied-by-K in v1 = 0 (6b budget_off = 0). The full grouping on v1 test traces needs PC 1. |
+| 9.5 | RL failures grouped by type | Partial | Recorded: learned v1 policies have zero K denials (Table 5). The earlier P1 failure grouping (2026-12-22) used uncommitted scratch scripts on one development seed, so **its numbers must not be cited**. A committed grouping on v1 test traces needs PC 1 (trace script on request). |
 | 9.6 | Counterfactual replay only as a diagnostic | Writing | 6c and the mission "alternative-response" numbers are counterfactual diagnostics, not proof that training reaches them. |
 | 9.7 | Mission environment kept separate | Done / Writing | CasinoLimit mission: use **v1.2.1 corrected** (0a423c0a6; fold-local validation selection, all 96 attackers, full replay verification PASS on both splits). v1.2 is superseded. It is rule-frontier evidence. It has no trained-policy evidence: v1.1 learning was development only and its held-out set is unopened. Label it **exploratory extension**. |
 | 9.8 | Causes vs correlation | Writing | Phrase the 9.5 groups as "associated with". |
@@ -181,13 +203,13 @@ Short names used below:
 
 | # | Item | Status | Evidence / what to do |
 |---|---|---|---|
-| 11.1 | Provenance and licence | Done | EEMARL v.1/camlds_real/PROVENANCE.md: data CC BY 4.0, code GPL-3.0. |
+| 11.1 | Provenance and licence | Done | EEMARL v.1/camlds_real/PROVENANCE.md: Zenodo 10.5281/zenodo.18390561 (a newer version deliberately not used); data CC BY 4.0; label code GPL-3.0. |
 | 11.2 | Splits, seeds, budgets, HPs, rewards, draw IDs | Done | fold_manifest.csv; v.1 PROTOCOL / ENVIRONMENT_SPEC / METRIC_SPEC; tuning configs.json; each result.json `config`, `hp` and seed. |
 | 11.3 | Commit hashes | Done | SOURCE_MAP.md; each result.json `code` / `frozen_sha256`. |
 | 11.4 | Versions, hardware, determinism | Done | RUN_STACK.json, CONFIRM_HOST.json. |
 | 11.5 | All planned cells complete | Done | v1 open_test refuses unless every cell exists. D3O 2.1 VERIFY PASS (5,120 files hashed). F7 dry-run replayed 3,840 traces before opening. |
 | 11.6 | Tables recomputed from raw cells | Partial | The open-test reports are generated from raw traces by code. The PC 1 script re-checks Table 1T micro-F1 from the logits. A full independent re-run of v1 analysis on PC 1 is possible (`report.open_test` writes the same files); not done separately. |
-| 11.7 | Weights and hashes preserved; location documented | Partial | SHA-256 is recorded for every checkpoint. The .pt files, traces and sealed logits are **on PC 1 only, gitignored, with no backup**. Back them up (external disk or cloud) and write the location in the thesis appendix. |
+| 11.7 | Weights and hashes preserved; location documented | Partial | SHA-256 is recorded for every checkpoint. The .pt files, traces and sealed logits are **on PC 1 only (DESKTOP-GPO5752), gitignored, with no backup**: EEMARL v.1/results_standalone/ and the results/ folders of multifront, tuning_study, casinolimit_transfer and casinolimit_costweight. The listing command is in REPRODUCE.md. The P1 pilots ran on DESKTOP-JV86IM7 (development only). |
 | 11.8 | Code and artifacts available | Done | GitHub repo roy601/TEMARL; data under CC BY 4.0. |
 | 11.9 | "How to reproduce" commands + expected output | Done | REPRODUCE.md. Expected outputs were checked on 2026-12-25 (build_evidence, figures, comparison status 4×320/320, confirmation VERIFY PASS, mission fixed-report VERIFY PASS). The multifront verify and encoder metrics need PC 1. |
 | 11.10 | Figure/table → source → command → commit | Done | SOURCE_MAP.md. |
@@ -203,7 +225,7 @@ Short names used below:
 | 12.5 | Adapted papers | KUWANO (prediction), F7 (deception), separate |
 | 12.6 | Robustness | CONF sensitivity + change-from-primary table; v1 per-seed/per-scenario; scenario-held-out (descriptive) |
 | 12.7 | Efficiency | COMPUTE.md, perf_vs_cost.png; "not measured" items |
-| 12.8 | Errors and interpretability | gate_by_zone.png, encoder examples, P1 diagnosis (dev) |
+| 12.8 | Errors and interpretability | gate_by_zone.png, encoder examples, WINDOW_OVERLAP.md; a P1 failure grouping only after a committed analysis |
 | 12.9 | Limitations and claim boundary | Section 13 below |
 
 ## 13. Examiner-readiness gate
@@ -214,9 +236,9 @@ Short names used below:
 | 13.2 | Every claim points to a file | Done | SOURCE_MAP.md. |
 | 13.3 | No incompatible cost denominators in one table | Writing | v1/F7 normalised cost ≠ CONF cost per engaged ≠ cost per bundle. Never one sortable column. |
 | 13.4 | No unrecorded number | Writing | Write "not recorded" for: encoder training time, latency, memory, checkpoint sizes (until measured), data-fraction curves. |
-| 13.5 | Broad phrases only if supported | Writing | Not supported: "unseen attacks", "MAPPO beats IPPO" (plain MAPPO lost in v1 6e; in CONF the P1 gain is credit-based), "real-world protection", "generalises across datasets". Supported: "on CAM-LDS variant folds…", "MAPPO with counterfactual credit improves depth and P1 over strict IPPO under equal tuning". |
-| 13.6 | Conclusion has positive and negative findings | Writing | Positive: history helps E1 (v1 6d, +1.03, Holm 0.0008); MAPPO_CF > strict IPPO on depth and P1. Negative: E1 and cost failed in CONF; plain MAPPO < IPPO in v1; Transformer is not better than LSTM/GRU; dynamic vs best_fixed not shown; scenario-held-out F1 0.145; CasinoLimit transfer E1 FAIL. |
-| 13.7 | A second person can reproduce | Partial | Blocked by 11.7 (PC 1-only artifacts) and 11.9 (one reproduce page). |
+| 13.5 | Broad phrases only if supported | Writing | Not supported: "all CAM-LDS scenarios" (v1 never tests S4, S5, S7), "predicts techniques from raw commands" (input = recorded labels), "unseen attacks", "MAPPO beats IPPO" (plain MAPPO lost in v1 6e; in CONF the P1 gain is credit-based), "real-world protection", "generalises across datasets". Supported: "on CAM-LDS variant folds…", "MAPPO with counterfactual credit improves depth and P1 over strict IPPO under equal tuning". |
+| 13.6 | Conclusion has positive and negative findings | Writing | Positive: history helps E1 (v1 6d, +1.03, Holm 0.0008); MAPPO_CF > strict IPPO on depth and P1 (P1 via the credit rule). Negative: E1 and cost failed in CONF; plain MAPPO < IPPO in v1 (6e); the Transformer is worse than LSTM on E1 and P1 and worse than GRU on P1 (6f); dynamic is not shown better than best_fixed (6a, P1 point estimate favours fixed); scenario-held-out F1 0.145, below repeat_previous (0.393) and a count-based lookup (0.226); CasinoLimit transfer E1 FAIL. |
+| 13.7 | A second person can reproduce | Partial | Blocked by 11.7 (PC 1-only artifacts, no backup). Commands and expected outputs: REPRODUCE.md. |
 
 ## Known items (end of checklist)
 
@@ -240,4 +262,4 @@ git pull --no-rebase --no-edit
 Get-ChildItem "EEMARL v.1\results_standalone" -Recurse -Filter *.pt | Group-Object { $_.Name } | ForEach-Object { "{0}: {1} files, mean {2:N0} bytes" -f $_.Name, $_.Count, ($_.Group | Measure-Object Length -Average).Average }
 ```
 
-Send back THESIS_EVIDENCE\out_pc1\ENCODER_EXTRA.md and encoder_extra.json, or push them when asked. If the Table 1T check prints FAIL, stop and report it; do not use the numbers.
+After the 2026-12-25 review, run the script once more: it adds the seen / unseen-context section; all earlier numbers stay identical. Send back THESIS_EVIDENCE\out_pc1\ENCODER_EXTRA.md and encoder_extra.json, or push them when asked. If the Table 1T check prints FAIL, stop and report it; do not use the numbers.

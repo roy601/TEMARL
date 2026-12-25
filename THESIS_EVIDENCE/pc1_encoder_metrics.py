@@ -10,7 +10,8 @@ Metrics per encoder and fold family, pooled over the family's test windows per s
 seeds 0-9 (as Table 1T): micro / macro precision and recall, micro-F1 (check against Table 1T), Hamming loss,
 Brier score and 10-bin ECE over all (window, technique) entries, F1 by training-frequency band, the share of test
 positive labels never positive in the fold's training windows (a model cannot learn those), and example correct /
-failed predictions (allpos, seed 0) with an error category.
+failed predictions (allpos, seed 0) with an error category, and micro-F1 / exact-set on test windows whose exact
+16-step input context does or does not occur in the fold's training windows (same definition as overlap.py).
 """
 import json
 import sys
@@ -80,13 +81,15 @@ def main(out_root=None, seeds=range(10), archs=None):
     out_root = Path(out_root) if out_root else paths.RESULTS
     OUT.mkdir(exist_ok=True)
     folds = list(cells.folds())
-    tgt, tr_counts, unseen = {}, {}, {}
+    tgt, tr_counts, unseen, seen_ctx = {}, {}, {}, {}
     for f in folds:
-        _, _, y, own, _ = D.windows(f["_steps"], f["test_runs"], D.W)
-        _, _, ytr, _, _ = D.windows(f["_steps"], f["train_runs"], D.W)
+        X, M, y, own, _ = D.windows(f["_steps"], f["test_runs"], D.W)
+        Xtr, Mtr, ytr, _, _ = D.windows(f["_steps"], f["train_runs"], D.W)
         y = np.asarray(y) > 0.5
         cnt = (np.asarray(ytr) > 0.5).sum(0)
         tgt[f["fold"]], tr_counts[f["fold"]] = y, cnt
+        train_ctx = {(x * m[:, None]).astype(np.uint8).tobytes() for x, m in zip(Xtr, Mtr)}   # as overlap.py
+        seen_ctx[f["fold"]] = np.array([(x * m[:, None]).astype(np.uint8).tobytes() in train_ctx for x, m in zip(X, M)])
         unseen[f["fold"]] = (int((y[:, cnt == 0]).sum()), int(y.sum()))
     groups = {"variant_held_out": [f for f in folds if f["family"] == "variant_held_out"],
               "scenario_held_out": [f for f in folds if f["family"] == "scenario_held_out"]}
@@ -115,6 +118,14 @@ def main(out_root=None, seeds=range(10), archs=None):
                     tp = (y & p & cols).sum(); fp = (~y & p & cols).sum(); fn = (y & ~p & cols).sum()
                     bands[name] = float(2 * tp / max(2 * tp + fp + fn, 1))
                 m["band_f1"] = bands
+                seen = np.concatenate([seen_ctx[f["fold"]] for f in fs])
+                for name, mask in (("seen_context", seen), ("unseen_context", ~seen)):
+                    if mask.any():
+                        yy, pp = y[mask], p[mask]
+                        tp, fp, fn = (yy & pp).sum(), (~yy & pp).sum(), (yy & ~pp).sum()
+                        m[name + "_micro_f1"] = float(2 * tp / max(2 * tp + fp + fn, 1))
+                        m[name + "_exact_set"] = float(np.mean(np.all(yy == pp, 1)))
+                        m[name + "_windows"] = int(mask.sum())
                 per_seed.append(m)
                 if arch == (archs or ARCHS)[0] and s == list(seeds)[0] and g == "variant_held_out":
                     examples = pick_examples(fs, tgt, tr_counts, p, y)
@@ -191,9 +202,23 @@ def write_md(res):
                      f"{fmt(m['exact_set_accuracy'])} | {fmt(m['macro_precision'])} | {fmt(m['macro_recall'])} | {fmt(m['hamming_loss'])} | "
                      f"{fmt(m['brier'])} | {fmt(m['ece_10bin'])} | {m['mean_predicted_labels']['mean']:.2f} / {m['mean_true_labels']['mean']:.2f} | "
                      f"{m['empty_prediction_pct']['mean']:.1f} |")
-        L += ["", "| encoder | " + " | ".join(b for b, _, _ in BANDS) + " |", "|---|" + "---|" * len(BANDS)]
+        L += ["", "Frequency bands count each label's positives in the fold's training windows; labels with zero training "
+              "positives are in no band (see the next section).", "",
+              "| encoder | " + " | ".join(b for b, _, _ in BANDS) + " |", "|---|" + "---|" * len(BANDS)]
         for a in [k for k in res if not k.startswith("_")]:
             L.append(f"| {a} | " + " | ".join(fmt(res[a][g]["band_f1"][b]) for b, _, _ in BANDS) + " |")
+    L += ["\n## Seen vs unseen input context (exact 16-step history also present in the fold's training windows)\n",
+          "Compare with the count-based lookup in out/WINDOW_OVERLAP.md (variant folds: seen 0.927, unseen 0.636 micro-F1).\n",
+          "| encoder | family | seen windows | seen micro-F1 | seen exact-set | unseen windows | unseen micro-F1 | unseen exact-set |",
+          "|---|---|---|---|---|---|---|---|"]
+    for a in [k for k in res if not k.startswith("_")]:
+        for g in ("variant_held_out", "scenario_held_out"):
+            m = res[a][g]
+            sw = f"{m['seen_context_windows']['mean']:.0f}" if "seen_context_windows" in m else "0"
+            sf = fmt(m["seen_context_micro_f1"]) if "seen_context_micro_f1" in m else "—"
+            se = fmt(m["seen_context_exact_set"]) if "seen_context_exact_set" in m else "—"
+            L.append(f"| {a} | {g} | {sw} | {sf} | {se} | {m['unseen_context_windows']['mean']:.0f} | "
+                     f"{fmt(m['unseen_context_micro_f1'])} | {fmt(m['unseen_context_exact_set'])} |")
     L.append("\nCheck: recomputed micro-F1 equals Table 1T for every encoder and family: **" +
              ("PASS" if all(c["match"] for c in res["_check_against_table_1T"]) else "FAIL") + "**")
     L += ["\n## Test labels never positive in the fold's training windows\n", "| family | test positive labels | never in training | share |", "|---|---|---|---|"]

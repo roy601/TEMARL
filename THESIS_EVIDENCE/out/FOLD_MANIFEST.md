@@ -2,7 +2,9 @@
 
 32 folds: 29 variant-held-out, 3 scenario-held-out. 34 attack runs, 7 scenarios. Unit of split = the recorded attack run.
 
-Leakage check (no run in two of train/val/test within a fold): **PASS**. Scenario-held-out folds: the test scenario never appears in training (**PASS**). Variant folds: training contains other variants of the test scenario, by design.
+Leakage check (no run in two of train/val/test within a fold): **PASS**. Scenario-held-out folds: the test scenario never appears in training (**PASS**). Variant folds train **only** on the other variants of the test scenario (S1: 16 runs, S3: 4, S6: 3): a within-scenario test of a new variant. About half of their test windows repeat a training window exactly (see WINDOW_OVERLAP.md, `overlap.py`).
+
+Tested scenarios: variant folds S1, S3, S6; scenario folds S2, S3, S6. Never a test run in these 32 folds: S4, S5, S7. (The three-attack world uses its own folds MF1-MF5: S7 is in its held-out runs; S4 and S5 appear only in its descriptive unseen check, tuning_study/results/unseen, 57752dd13.)
 
 | fold | family | test run(s) | test scenario | val run(s) | n train |
 |---|---|---|---|---|---|

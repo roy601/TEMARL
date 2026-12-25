@@ -61,7 +61,13 @@ def fold_manifest():
          f"Leakage check (no run in two of train/val/test within a fold): **{'PASS' if not leaks else 'FAIL ' + str(leaks)}**. "
          "Scenario-held-out folds: the test scenario never appears in training "
          f"(**{'PASS' if all(not r['train_has_test_scenario'] for r in rows if r['family'] == 'scenario_held_out') else 'FAIL'}**). "
-         "Variant folds: training contains other variants of the test scenario, by design.\n",
+         "Variant folds train **only** on the other variants of the test scenario (S1: 16 runs, S3: 4, S6: 3): a "
+         "within-scenario test of a new variant. About half of their test windows repeat a training window exactly "
+         "(see WINDOW_OVERLAP.md, `overlap.py`).\n",
+         "Tested scenarios: variant folds S1, S3, S6; scenario folds S2, S3, S6. "
+         f"Never a test run in these 32 folds: {', '.join(sorted(set(scen.values()) - {scen[t] for r in rows for t in r['test_runs'].split(';')}))}. "
+         "(The three-attack world uses its own folds MF1-MF5: S7 is in its held-out runs; S4 and S5 appear only in its "
+         "descriptive unseen check, tuning_study/results/unseen, 57752dd13.)\n",
          "| fold | family | test run(s) | test scenario | val run(s) | n train |", "|---|---|---|---|---|---|"]
     for r in rows:
         L.append(f"| {r['fold']} | {r['family']} | {r['test_runs']} | {r['test_scenarios']} | {r['val_runs']} | {r['n_train']} |")
@@ -87,11 +93,17 @@ def dataset(scen):
                 goal[spec.run_id] = bool(spec.p1)
     elig = sum(goal.values())
     excluded = sorted(r for r, v in goal.items() if not v)
+    import d1_data                                   # frozen D1.0 scenario table (entry, target, goal tactic, in P1)
+    why = {r: (f"{scen[r]}: goal on the undefended {d1_data.SCENARIOS[scen[r]][1]}"
+               if not d1_data.SCENARIOS[scen[r]][3] else f"{scen[r]}: no goal command") for r in excluded}
     per_scen = Counter(scen.values())
     L = ["# CAM-LDS as used by EEMARL\n",
          f"- attack runs: {len(by_run)}; scenarios: {len(per_scen)} ({', '.join(f'{k}: {v}' for k, v in sorted(per_scen.items()))})",
          f"- recorded commands: {len(steps)}; ATT&CK parent techniques (label space present in data): {len(labels)}",
-         f"- P1-eligible runs (scenario defendable and at least one goal command; D1.0 rule, env_cmd.make_spec): {elig} of {len(goal)}; excluded: {excluded}",
+         f"- P1-eligible runs (scenario defendable and at least one goal command; D1.0 rule, env_cmd.make_spec): {elig} of {len(goal)}; excluded: "
+         + "; ".join(f"run {r} ({why[r]})" for r in excluded),
+         "- goal reached = one goal command executes unengaged in the scenario's target zone (goal_steps = 1); P1 = the "
+         "eligible episode never reaches it",
          "- honeypots: four fixed interfaces (DMZ, LAN, User, Admin); Internet and firewall undefended; honeypots never move",
          "- six response classes: ordinary (null), low network resource, high environment, high persona, credential lure, file lure",
          "- K = 2 simultaneous high-interaction responses (arbitration from agent t mod 4); see ENVIRONMENT_SPEC.md",
@@ -164,7 +176,7 @@ def curves_and_compute(fam_of):
          f"numpy {stack['numpy']}, Python {stack['python']}, {stack['platform']}, {stack['processor']}; "
          f"deterministic algorithms: {stack['deterministic_algorithms']}. Per-cell record: {json.dumps(sw[0])}, device {sw[1]}.\n",
          "Response cost in the result tables is the simulator's abstract defence-resource score, not compute cost or money.\n",
-         "| arm | cells | env steps per cell | PPO updates | train s per cell (median [IQR]) | total GPU-hours (sum of cells) | encoder params | actor params | critic params | best checkpoint = final update |",
+         "| arm | cells | env steps per cell | PPO updates | train s per cell (median [IQR]) | summed cell training time (h) | encoder params | actor params | critic params | best checkpoint = final update |",
          "|---|---|---|---|---|---|---|---|---|---|"]
     for arm in ARMS:
         c = comp[arm]
@@ -175,10 +187,17 @@ def curves_and_compute(fam_of):
         e, a_, cr = c["params"]
         C.append(f"| {arm} | {c['n']} | {sorted(c['steps'])} | {sorted(c['updates'])} | {st.median(t):.0f} [{q(0.25):.0f}, {q(0.75):.0f}] | "
                  f"{sum(t) / 3600:.1f} | {e if e is not None else '—'} | {a_} | {cr} | {c['best_final']}/{c['n']} |")
-    C.append("\nNot measured: per-decision inference latency, batch throughput, peak GPU memory, host RAM "
-             "(no run recorded them). Encoder training time per checkpoint: see the encoder records "
-             "(results_standalone/encoders, PC 1) — not aggregated here.")
-    C.append("Checkpoint rule (PROTOCOL.md, frozen 2026-12-07, before any test opening): highest validation E1, then "
+    total = sum(sum(c["train"]) for c in comp.values()) / 3600
+    frz = json.loads((V1 / "FREEZE_RESPONSE.json").read_text(encoding="utf-8"))
+    opened = json.loads((RES / "OPENED" / "OPENED.json").read_text(encoding="utf-8"))["opened"]
+    C.append(f"\n**Summed cell time is not GPU occupancy.** The {sum(c['n'] for c in comp.values())} RL cells sum to "
+             f"{total:.0f} h, but the whole study (first stage {json.loads((RES / 'RUN_STACK.json').read_text(encoding='utf-8'))['written']}, "
+             f"freeze {frz['written']}, test opened {opened}) took at most about 5.4 days on one PC, so cells ran "
+             "concurrently and per-cell seconds include GPU sharing. No run recorded the worker count.")
+    C.append("\nNot recorded: encoder training time (encoder_record.json stores updates and the stopping rule, no "
+             "seconds), per-decision inference latency, batch throughput, peak GPU memory, host RAM.")
+    C.append(f"\nCheckpoint rule (PROTOCOL.md; freeze approved {frz['approved_on']}, FREEZE_RESPONSE.json; an earlier "
+             "2026-12-07 freeze was withdrawn on 2026-12-08 before any test output): highest validation E1, then "
              "eligible validation P1, then earliest checkpoint.")
     (OUT / "COMPUTE.md").write_text("\n".join(C) + "\n", encoding="utf-8")
 

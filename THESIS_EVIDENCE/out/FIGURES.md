@@ -1,8 +1,8 @@
 # Figures (descriptive)
 
-## gate_by_zone.png: EEMARL TEST Table 7 (commit a840bee5f)
+## gate_by_zone.png: history weight 1 - g per zone, EEMARL TEST Table 7 (commit a840bee5f)
 
-g weights the current state, 1 - g weights history. Descriptive: a gate value does not prove that history caused a decision (the causal tests are Table 6c history_zero / history_shuffled). g is a 64-unit vector: mean g and the quantiles use each step's unit-average, the saturation share counts units (metrics/compute.py), so a 0.48 unit share above 0.95 is consistent with p75 = 0.875. NoHistory arms also report a gate; it is near-constant (std 0.01) and is shown for reference only.
+g weights the current state, 1 - g weights history. Descriptive: a gate value does not prove that history caused a decision (the causal tests are Table 6c history_zero / history_shuffled). g is a 64-unit vector: mean g and the quantiles use each step's unit-average, the saturation share counts units (metrics/compute.py), so a 0.48 unit share above 0.95 is consistent with p75 = 0.875. NoHistory arms keep the same gate with h replaced by zeros (fusion/gmu.py), so their 1 - g (about 0.08) is the weight given to an all-zero input. On scenario-held-out folds the history arms give history about that same weight (descriptive).
 
 | split | arm | mean g | mean history weight | share of the 64 gate units > 0.95 | steps |
 |---|---|---|---|---|---|

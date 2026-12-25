@@ -2,7 +2,7 @@
 
   python THESIS_EVIDENCE/figures.py   -> THESIS_EVIDENCE/out/gate_by_zone.png, perf_vs_cost.png, FIGURES.md
 
-1. Gate weights g (current state) vs 1 - g (history) per honeypot zone, every arm with history, from
+1. History weight 1 - g per honeypot zone (bars from zero), every gated arm, NoHistory (h = 0) as grey reference, from
    EEMARL v.1 TEST Table 7 (RESULTS.json "gate"). Descriptive only: a gate value is not proof of causal importance.
 2. Engagement (E1) vs cost per engaged command for the learned arms and the fixed/random references, one setting
    (tuning-study confirmation, primary setting, all five folds, seeds 10-19), one cost definition.
@@ -31,15 +31,17 @@ def gate_figure():
             d = g[a][split]
             if not d.get("available"):
                 continue
-            ys = [d["per_zone_mean_g"][z] for z in ZONES]
-            ax.bar([k + i * w for k in range(4)], ys, w, label=a)
+            ys = [1.0 - d["per_zone_mean_g"][z] for z in ZONES]          # history weight, bars from zero
+            ref = a.startswith("NoHistory")                              # h replaced by zeros (fusion/gmu.py)
+            ax.bar([k + i * w for k in range(4)], ys, w, label=a + (" (h = 0 reference)" if ref else ""),
+                   color="0.75" if ref else None, hatch="//" if ref else None, edgecolor="0.5" if ref else None)
             rows.append((split, a, d["mean_g"], d["history_weight_mean"], d["saturated_above_0.95"], d["steps"]))
         ax.set_xticks([k + 0.4 - w / 2 for k in range(4)], ZONES)
-        ax.set_ylim(0.5, 1.0)
+        ax.set_ylim(0.0, 0.25)
         ax.set_title(title, fontsize=10)
-        ax.set_ylabel("mean gate g (1 = current state only)")
+    axes[0].set_ylabel("mean history weight 1 − g (0 = history ignored)")
     fig.legend(*axes[0].get_legend_handles_labels(), fontsize=7, loc="lower center", ncol=4, bbox_to_anchor=(0.5, 0.0))
-    fig.suptitle("Gate weight per honeypot zone, EEMARL TEST (Table 7). Descriptive, not causal.", fontsize=10)
+    fig.suptitle("History weight per honeypot zone, EEMARL TEST (Table 7). Descriptive, not causal.", fontsize=10)
     fig.tight_layout(rect=(0, 0.14, 1, 1))
     fig.savefig(OUT / "gate_by_zone.png", dpi=150)
     plt.close(fig)
@@ -75,11 +77,11 @@ def cost_figure():
 def main():
     OUT.mkdir(exist_ok=True)
     gr, pts = gate_figure(), cost_figure()
-    L = ["# Figures (descriptive)\n", "## gate_by_zone.png: EEMARL TEST Table 7 (commit a840bee5f)\n",
+    L = ["# Figures (descriptive)\n", "## gate_by_zone.png: history weight 1 - g per zone, EEMARL TEST Table 7 (commit a840bee5f)\n",
          "g weights the current state, 1 - g weights history. Descriptive: a gate value does not prove that history "
          "caused a decision (the causal tests are Table 6c history_zero / history_shuffled). g is a 64-unit vector: mean g and the "
          "quantiles use each step's unit-average, the saturation share counts units (metrics/compute.py), so a 0.48 unit "
-         "share above 0.95 is consistent with p75 = 0.875. NoHistory arms also report a gate; it is near-constant (std 0.01) and is shown for reference only.\n",
+         "share above 0.95 is consistent with p75 = 0.875. NoHistory arms keep the same gate with h replaced by zeros (fusion/gmu.py), so their 1 - g (about 0.08) is the weight given to an all-zero input. On scenario-held-out folds the history arms give history about that same weight (descriptive).\n",
          "| split | arm | mean g | mean history weight | share of the 64 gate units > 0.95 | steps |", "|---|---|---|---|---|---|"]
     L += [f"| {s} | {a} | {m:.3f} | {h:.3f} | {sat:.3f} | {n} |" for s, a, m, h, sat, n in gr]
     L += ["\n## perf_vs_cost.png: tuning-study confirmation, primary setting (commit cab062f67)\n",
