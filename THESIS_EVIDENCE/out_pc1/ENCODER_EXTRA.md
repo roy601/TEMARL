@@ -1,6 +1,6 @@
 # Encoder test: extra metrics (re-analysis of the opened 2026-12-17 encoder test; descriptive)
 
-Threshold 0.3 (frozen). Pooled test windows per seed, mean [min, max] over seeds 0-9. Brier/ECE over all (window, technique) entries (dominated by easy negatives). Macro over techniques present in the test windows. Scenario-held-out = whole CAM-LDS scenarios held out inside the known dataset, not unseen attack families.
+Threshold 0.3 (frozen). Pooled test windows per seed, mean [min, max] over seeds [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]. Ranges are seed extrema, not confidence intervals. Brier/ECE over all (window, technique) entries (dominated by easy negatives). Macro over techniques present in the test windows. Scenario-held-out = whole CAM-LDS scenarios held out inside the known dataset, not unseen attack families.
 
 
 ## variant_held_out
@@ -39,6 +39,8 @@ Check: recomputed micro-F1 equals Table 1T for every encoder and family: **PASS*
 |---|---|---|---|
 | variant_held_out | 1158 | 30 | 0.026 |
 | scenario_held_out | 437 | 196 | 0.449 |
+
+Interpretation: close micro-precision and recall do not rule out systematic errors in particular runs. Training-unseen shares count positive label occurrences, not unique technique IDs. One minus that share is a recall ceiling only under the assumption that unseen labels cannot be predicted correctly. Frequency bands use training-window positive counts and exclude zero-training-support labels. Small pooled Brier/ECE are not sufficient evidence of reliable positive predictions. Overlapping windows and reused runs are not independent samples. No architecture-superiority test is performed.
 
 ## Error categories (allpos Transformer, seed 0, variant folds; windows)
 
