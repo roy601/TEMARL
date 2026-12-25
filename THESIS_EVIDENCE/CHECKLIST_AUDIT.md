@@ -44,7 +44,7 @@ Short names used below:
 | 1.7 | P1 eligibility rule and exclusions | Done | DATASET.md: 33 of 34 eligible. Run "4" is excluded because its scenario is not defendable or it has no goal command (D1.0 rule, camlds_real_full_arch/env_cmd.py). |
 | 1.8 | Fixed honeypots + six response classes | Writing | Six classes: ordinary, low network, high environment, high persona, credential lure, file lure (ENVIRONMENT_SPEC). |
 | 1.9 | Resource constraints per experiment | Done | v1 and adapted baselines: K = 2 high-interaction slots, rotating start t mod 4. Multifront: K = 2, dead-end exposure 0.4, partner capacity 1 (multifront/PROTOCOL.json; tuning PROTOCOL.md line 48). **Report this too:** in v1 TEST 6b, budget_off changes E1 and P1 by exactly 0.000 in all 29 runs. In the single-attack v1 world the K budget never binds, so v1 cannot test coordination under a budget. |
-| 1.10 | Table of environment assumptions (simulated vs measured) | Missing | Write one compact table from ENVIRONMENT_SPEC. Measured from data: commands, technique labels, scenario. Simulated: engagement probability, exposure, cost, K, lures, dead ends. About 15 minutes of writing. |
+| 1.10 | Table of environment assumptions (simulated vs measured) | Done | ENVIRONMENT_ASSUMPTIONS.md: recorded vs derived vs simulated, single-attack and three-attack worlds. |
 
 ## 2. Prediction evaluation (encoder)
 
@@ -189,7 +189,7 @@ Short names used below:
 | 11.6 | Tables recomputed from raw cells | Partial | The open-test reports are generated from raw traces by code. The PC 1 script re-checks Table 1T micro-F1 from the logits. A full independent re-run of v1 analysis on PC 1 is possible (`report.open_test` writes the same files); not done separately. |
 | 11.7 | Weights and hashes preserved; location documented | Partial | SHA-256 is recorded for every checkpoint. The .pt files, traces and sealed logits are **on PC 1 only, gitignored, with no backup**. Back them up (external disk or cloud) and write the location in the thesis appendix. |
 | 11.8 | Code and artifacts available | Done | GitHub repo roy601/TEMARL; data under CC BY 4.0. |
-| 11.9 | "How to reproduce" commands + expected output | Partial | Each study README has commands (v.1, multifront, tuning_study Run-Tuning.ps1, EEMARL Comparison). Collect them into one appendix page. The expected outputs are in this audit (leakage PASS, Table 1T match PASS, VERIFY PASS). |
+| 11.9 | "How to reproduce" commands + expected output | Done | REPRODUCE.md. Expected outputs were checked on 2026-12-25 (build_evidence, figures, comparison status 4×320/320, confirmation VERIFY PASS, mission fixed-report VERIFY PASS). The multifront verify and encoder metrics need PC 1. |
 | 11.10 | Figure/table → source → command → commit | Done | SOURCE_MAP.md. |
 
 ## 12. Results-section order (recommended layout and its sources)
