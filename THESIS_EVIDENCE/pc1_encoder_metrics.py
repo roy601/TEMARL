@@ -35,7 +35,10 @@ NAMES = {i: t for t, i in D.LABEL_ID.items()}
 
 
 def sig(x):
-    return 1.0 / (1.0 + np.exp(-x))
+    x = np.asarray(x, dtype=np.float64)
+    if not np.isfinite(x).all():
+        raise ValueError("Nonfinite encoder logits")
+    return np.exp(-np.logaddexp(0.0, -x))
 
 
 def prf(y, p):
@@ -77,6 +80,10 @@ def band_f1(y, p, train_counts):
 
 
 def main(out_root=None, seeds=range(10), archs=None):
+    seeds = tuple(seeds)
+    archs = tuple(ARCHS if archs is None else archs)
+    if not seeds or len(set(seeds)) != len(seeds) or not archs:
+        raise ValueError("Nonempty, unique seeds and nonempty architectures required")
     out_root = Path(out_root) if out_root else paths.RESULTS
     OUT.mkdir(exist_ok=True)
     folds = list(cells.folds())
@@ -96,12 +103,21 @@ def main(out_root=None, seeds=range(10), archs=None):
         for g, fs in groups.items():
             per_seed = []
             for s in seeds:
-                lg = np.concatenate([SE.logits(arch, f["fold"], s, out_root / "encoders") for f in fs])
+                parts = []
+                for f in fs:
+                    part = SE.logits(arch, f["fold"], s, out_root / "encoders")
+                    if part.shape != tgt[f["fold"]].shape:
+                        raise ValueError(f"Logit/target shape mismatch: {arch}/{f['fold']}/s{s}")
+                    parts.append(part)
+                lg = np.concatenate(parts)
                 y = np.concatenate([tgt[f["fold"]] for f in fs])
                 q = sig(np.asarray(lg, np.float64))
                 tm = TM(q, y.astype(np.float64), THRESHOLD)
                 p = q >= THRESHOLD
                 m = prf(y, p)
+                for key in ("micro_precision", "micro_recall", "micro_f1"):
+                    if not np.isclose(m[key], tm[key], atol=1e-12, rtol=0):
+                        raise ValueError("Independent confusion-count metric disagrees: " + key)
                 m.update({k: float(tm[k]) for k in ("micro_precision", "micro_recall", "micro_f1", "macro_f1",
                                                      "exact_set_accuracy", "mean_predicted_labels",
                                                      "mean_true_labels", "empty_prediction_pct")})
@@ -136,6 +152,10 @@ def main(out_root=None, seeds=range(10), archs=None):
     res["_check_against_table_1T"] = checks
     ok = all(c["match"] for c in checks)
     print("micro-F1 equals Table 1T for every encoder and family:", "PASS" if ok else "FAIL", checks if not ok else "")
+    if not ok:
+        raise RuntimeError("Table 1T mismatch: existing reports retained, no new report accepted")
+    res["_aggregation"] = dict(seeds=list(seeds), architectures=list(archs), threshold=THRESHOLD,
+        unit="pooled test windows within family per seed", dispersion="seed minimum/maximum, not confidence interval")
     (OUT / "encoder_extra.json").write_text(json.dumps(res, indent=1), encoding="utf-8")
     write_md(res)
     print("wrote", OUT / "ENCODER_EXTRA.md")
@@ -178,8 +198,9 @@ def fmt(d):
 
 
 def write_md(res):
+    seed_ids = res.get("_aggregation", {}).get("seeds", list(range(10)))
     L = ["# Encoder test: extra metrics (re-analysis of the opened 2026-12-17 encoder test; descriptive)\n",
-         f"Threshold {THRESHOLD} (frozen). Pooled test windows per seed, mean [min, max] over seeds 0-9. Brier/ECE over "
+         f"Threshold {THRESHOLD} (frozen). Pooled test windows per seed, mean [min, max] over seeds {seed_ids}. Ranges are seed extrema, not confidence intervals. Brier/ECE over "
          "all (window, technique) entries (dominated by easy negatives). Macro over techniques present in the test windows. "
          "Scenario-held-out = whole CAM-LDS scenarios held out inside the known dataset, not unseen attack families.\n"]
     for g in ("variant_held_out", "scenario_held_out"):
@@ -199,6 +220,12 @@ def write_md(res):
     L += ["\n## Test labels never positive in the fold's training windows\n", "| family | test positive labels | never in training | share |", "|---|---|---|---|"]
     for g, u in res["_unseen_labels"].items():
         L.append(f"| {g} | {u['test_positives']} | {u['never_in_training']} | {u['share']:.3f} |")
+    L += ["", "Interpretation: close micro-precision and recall do not rule out systematic errors in particular runs. "
+          "Training-unseen shares count positive label occurrences, not unique technique IDs. "
+          "One minus that share is a recall ceiling only under the assumption that unseen labels cannot be predicted correctly. "
+          "Frequency bands use training-window positive counts and exclude zero-training-support labels. "
+          "Small pooled Brier/ECE are not sufficient evidence of reliable positive predictions. "
+          "Overlapping windows and reused runs are not independent samples. No architecture-superiority test is performed."]
     ex = res["_examples"]
     L += ["\n## Error categories (allpos Transformer, seed 0, variant folds; windows)\n",
           "| category | windows |", "|---|---|"] + [f"| {c} | {n} |" for c, n in ex["category_counts"].items()]
