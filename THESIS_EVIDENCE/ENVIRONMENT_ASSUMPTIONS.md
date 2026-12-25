@@ -55,6 +55,6 @@ Sources:
 
 - Engagement, exposure and cost are model outputs, not attacker behaviour observed against a deployed honeypot. The results show how the policies behave under these declared rules.
 - The attacker is replayed, not adaptive. Any real attacker reaction to a response, such as leaving or probing the decoy, is outside the model.
-- History comes from perfect technique labels. Prediction and RL results are therefore an upper bound on what a deployment with an imperfect labeller would see.
+- History comes from recorded technique labels. All prediction and RL results are a conditional evaluation that assumes perfect technique annotation. They are not a proven upper bound for every real system, and a deployment with an imperfect labeller may do worse.
 - The two worlds differ in concurrency, start alignment and reward, including the direct goal-loss penalty. Do not compare their numbers as a controlled experiment.
 - The CasinoLimit mission environment adds further synthetic elements: target, full emulation, hardening time and pool service (see its README). Keep it in its own section as an exploratory extension.

@@ -30,6 +30,24 @@ class MetricTests(unittest.TestCase):
         self.assertAlmostEqual(M.ece(np.array([1, 0]), np.array([.8, .2])), .2)
         self.assertEqual(M.ece(np.array([1, 0]), np.array([1., 0.])), 0)
 
+    def test_calibration_hand_counted(self):
+        y = np.zeros((20, 2), bool); y[:10, 0] = True             # label 0: 10 positives; label 1: none
+        q = np.zeros((20, 2)); q[:10, 0] = .8; q[10:, 0] = .2; q[:, 1] = .05
+        c, per = M.calibration(y, q)
+        self.assertAlmostEqual(c['brier_pos'], .04)                # (1 - .8)^2
+        self.assertAlmostEqual(c['brier_neg'], (10 * .04 + 20 * .0025) / 30)
+        self.assertAlmostEqual(c['mean_q_pos'], .8)
+        self.assertAlmostEqual(c['candidate_share'], .5)           # only label 0 entries have q >= 0.1
+        self.assertAlmostEqual(c['ece_candidates'], .2)            # bins .8 (rate 1) and .2 (rate 0)
+        self.assertEqual(c['classwise_labels'], 1)                 # label 1 has fewer than MIN_POS positives
+        self.assertAlmostEqual(c['classwise_ece_mean'], .2)
+        self.assertEqual(set(per), {0})
+        r = M.reliability(y, q)
+        self.assertEqual(r[0].sum(), 40)
+        self.assertEqual(r[2].sum(), 10)
+        with self.assertRaises(ValueError):
+            M.calibration(np.zeros((2, 2), bool), np.zeros((2, 2)))
+
     def test_invalid_seed_requests(self):
         for seeds in ([], [0, 0]):
             with self.assertRaises(ValueError):

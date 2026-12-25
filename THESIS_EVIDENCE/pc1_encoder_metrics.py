@@ -11,7 +11,10 @@ seeds 0-9 (as Table 1T): micro / macro precision and recall, micro-F1 (check aga
 Brier score and 10-bin ECE over all (window, technique) entries, F1 by training-frequency band, the share of test
 positive labels never positive in the fold's training windows (a model cannot learn those), and example correct /
 failed predictions (allpos, seed 0) with an error category, and micro-F1 / exact-set on test windows whose exact
-16-step input context does or does not occur in the fold's training windows (same definition as overlap.py).
+16-step input context does or does not occur in the fold's training windows (same definition as overlap.py), and
+positive-label / per-label calibration: Brier and mean probability on positive and negative entries separately,
+ECE over candidate entries (q >= 0.1), classwise ECE over labels with >= 10 test positives, a reliability table
+and the worst-calibrated labels.
 """
 import json
 import sys
@@ -70,6 +73,43 @@ def ece(y, q, bins=10):
     return float(e)
 
 
+CAND_Q = 0.1          # "candidate" entries: predicted probability at least this (leaves out the easy-negative bin)
+MIN_POS = 10          # per-label calibration only for labels with at least this many positives in the family
+
+
+def calibration(y, q):
+    """Positive-label and per-label calibration. Pooled Brier/ECE are dominated by the ~98% easy negatives,
+    so they say little about the probabilities given to the true techniques.
+
+    Returns scalars: Brier on positive / negative entries, mean probability on positive / negative entries,
+    the share of entries with q >= CAND_Q and the 10-bin ECE renormalised over those entries, and the
+    classwise ECE (each label's own 10-bin ECE; Kull et al. 2019) over labels with >= MIN_POS positives:
+    mean, max and number of labels. Also returns the per-label values {label: (ece, mean q, observed rate)}."""
+    y = np.asarray(y, bool); q = np.asarray(q, np.float64)
+    if y.shape != q.shape or not y.any() or y.all():
+        raise ValueError("calibration needs matching shapes and both positive and negative entries")
+    cand = q >= CAND_Q
+    per = {}
+    for k in np.flatnonzero(y.sum(0) >= MIN_POS):
+        per[int(k)] = (ece(y[:, k], q[:, k]), float(q[:, k].mean()), float(y[:, k].mean()))
+    cw = [v[0] for v in per.values()]
+    out = dict(brier_pos=float(((1.0 - q[y]) ** 2).mean()), brier_neg=float((q[~y] ** 2).mean()),
+               mean_q_pos=float(q[y].mean()), mean_q_neg=float(q[~y].mean()),
+               candidate_share=float(cand.mean()),
+               ece_candidates=ece(y[cand], q[cand]) if cand.any() else float("nan"),
+               classwise_ece_mean=float(np.mean(cw)) if cw else float("nan"),
+               classwise_ece_max=float(np.max(cw)) if cw else float("nan"),
+               classwise_labels=len(cw))
+    return out, per
+
+
+def reliability(y, q, bins=10):
+    """Per-bin counts for a reliability table: entries, sum of q, sum of positives (pool by adding)."""
+    y, q = np.asarray(y, bool).ravel(), np.asarray(q, np.float64).ravel()
+    idx = np.minimum((q * bins).astype(int), bins - 1)
+    return np.stack([np.bincount(idx, minlength=bins), np.bincount(idx, q, bins), np.bincount(idx, y, bins)]).astype(float)
+
+
 def band_f1(y, p, train_counts):
     out = {}
     for name, lo, hi in BANDS:
@@ -100,7 +140,7 @@ def main(out_root=None, seeds=range(10), archs=None):
         unseen[f["fold"]] = (int((y[:, cnt == 0]).sum()), int(y.sum()))
     groups = {"variant_held_out": [f for f in folds if f["family"] == "variant_held_out"],
               "scenario_held_out": [f for f in folds if f["family"] == "scenario_held_out"]}
-    res, examples = {}, []
+    res, examples, perlab, relsum = {}, [], {}, {}
     for arch in (archs or ARCHS):
         res[arch] = {}
         for g, fs in groups.items():
@@ -126,6 +166,12 @@ def main(out_root=None, seeds=range(10), archs=None):
                                                      "mean_true_labels", "empty_prediction_pct")})
                 m["brier"] = float(((q - y) ** 2).mean())
                 m["ece_10bin"] = ece(y, q)
+                cal, per = calibration(y, q)
+                m.update(cal)
+                for k, v in per.items():
+                    perlab.setdefault(arch, {}).setdefault(g, {}).setdefault(k, []).append(v)
+                rel = reliability(y, q)
+                relsum.setdefault(arch, {})[g] = relsum.get(arch, {}).get(g, 0) + rel
                 cnt = np.concatenate([np.repeat(tr_counts[f["fold"]][None, :], len(tgt[f["fold"]]), 0) for f in fs])
                 # band F1 uses each window's own fold training counts
                 bands = {}
@@ -152,6 +198,15 @@ def main(out_root=None, seeds=range(10), archs=None):
         a = sum(unseen[f["fold"]][0] for f in fs); b = sum(unseen[f["fold"]][1] for f in fs)
         res.setdefault("_unseen_labels", {})[g] = dict(test_positives=b, never_in_training=a, share=a / max(b, 1))
     res["_examples"] = examples
+    # per-label calibration (mean over seeds; label eligibility does not depend on the seed) and pooled reliability
+    res["_per_label_calibration"] = {
+        a: {g: sorted(({"label": NAMES.get(k, str(k)), "test_positive_rate": float(np.mean([v[2] for v in vs])),
+                        "mean_q": float(np.mean([v[1] for v in vs])), "ece": float(np.mean([v[0] for v in vs])),
+                        "seeds": len(vs)} for k, vs in by.items()), key=lambda r: -r["ece"])
+            for g, by in d.items()} for a, d in perlab.items()}
+    res["_reliability"] = {a: {g: {"entries": r[0].tolist(), "mean_q": (r[1] / np.maximum(r[0], 1)).tolist(),
+                                   "observed_rate": (r[2] / np.maximum(r[0], 1)).tolist()} for g, r in d.items()}
+                           for a, d in relsum.items()}
     opened = json.loads((out_root / "OPENED" / "RESULTS.json").read_text(encoding="utf-8"))["encoder_test"]
     checks = []
     for a in [k for k in res if not k.startswith("_")]:
@@ -240,6 +295,36 @@ def write_md(res):
             se = fmt(m["seen_context_exact_set"]) if "seen_context_exact_set" in m else "—"
             L.append(f"| {a} | {g} | {sw} | {sf} | {se} | {m['unseen_context_windows']['mean']:.0f} | "
                      f"{fmt(m['unseen_context_micro_f1'])} | {fmt(m['unseen_context_exact_set'])} |")
+    archs_ = [k for k in res if not k.startswith("_")]
+    if archs_ and "brier_pos" in res[archs_[0]]["variant_held_out"]:
+        L += ["\n## Positive-label and per-label calibration\n",
+              "The pooled Brier/ECE above are dominated by easy negatives. Here: Brier and mean probability on "
+              "**positive** (true technique) and negative entries separately; the 10-bin ECE renormalised over "
+              f"*candidate* entries (q ≥ {CAND_Q}); and the classwise ECE (each label's own 10-bin ECE) over labels "
+              f"with ≥ {MIN_POS} positives in the family's pooled test windows. Mean [min, max] over seeds.\n",
+              "| encoder | family | Brier on positives ↓ | mean q on positives | Brier on negatives ↓ | mean q on negatives | "
+              "candidate share | ECE on candidates ↓ | classwise ECE mean ↓ | classwise ECE max ↓ | labels |",
+              "|---|---|---|---|---|---|---|---|---|---|---|"]
+        for a in archs_:
+            for g in ("variant_held_out", "scenario_held_out"):
+                m = res[a][g]
+                L.append(f"| {a} | {g} | {fmt(m['brier_pos'])} | {fmt(m['mean_q_pos'])} | {fmt(m['brier_neg'])} | "
+                         f"{fmt(m['mean_q_neg'])} | {fmt(m['candidate_share'])} | {fmt(m['ece_candidates'])} | "
+                         f"{fmt(m['classwise_ece_mean'])} | {fmt(m['classwise_ece_max'])} | {m['classwise_labels']['mean']:.0f} |")
+        rel = res.get("_reliability", {}).get(archs_[0], {})
+        for g, r in rel.items():
+            L += [f"\nReliability, {archs_[0]}, {g} (entries pooled over seeds):\n",
+                  "| q bin | entries | mean q | observed positive rate |", "|---|---|---|---|"]
+            for b, (n, mq, o) in enumerate(zip(r["entries"], r["mean_q"], r["observed_rate"])):
+                if n:
+                    L.append(f"| {b / 10:.1f}–{(b + 1) / 10:.1f} | {n:.0f} | {mq:.3f} | {o:.3f} |")
+        pl = res.get("_per_label_calibration", {}).get(archs_[0], {})
+        for g, rows in pl.items():
+            L += [f"\nWorst-calibrated labels, {archs_[0]}, {g} (classwise ECE, mean over seeds; top 5):\n",
+                  "| label | test positive rate | mean q | ECE |", "|---|---|---|---|"]
+            L += [f"| {r['label']} | {r['test_positive_rate']:.3f} | {r['mean_q']:.3f} | {r['ece']:.3f} |" for r in rows[:5]]
+        L += ["", "Per-label ECE with few positives is noisy; labels below the minimum are left out, so scenario-held-out "
+              "folds cover fewer labels. Calibration is descriptive and does not change any thresholded result."]
     L.append("\nCheck: recomputed micro-F1 equals Table 1T for every encoder and family: **" +
              ("PASS" if all(c["match"] for c in res["_check_against_table_1T"]) else "FAIL") + "**")
     L += ["\n## Test labels never positive in the fold's training windows\n", "| family | test positive labels | never in training | share |", "|---|---|---|---|"]

@@ -26,7 +26,7 @@ Each claim was checked against code, data and raw records. Corrected:
 2a. **Threshold note corrected:** in the Kuwano/Yu comparison the EEMARL encoders also choose thresholds per cell on validation. There is no asymmetry in the baselines' favour.
 2b. **6a stated precisely:** both the P1 point estimate and the scenario-balanced E1 favour best_fixed. Neither is significant after Holm.
 3. **S4, S5 and S7 are never a test run in the 32 v1 folds.** Coverage there is S1, S3, S6 (variant) and S2, S3, S6 (scenario). The three-attack world tests S7 in its held-out runs and S4/S5 only in a descriptive unseen check (57752dd13).
-4. **The history input is the recorded ATT&CK labels** of past commands, so a perfect labeller is assumed. This was undisclosed.
+4. **The history input is the recorded ATT&CK labels** of past commands, so results are conditional on perfect technique annotation (not a general upper bound). This was undisclosed.
 5. **The three-attack world trains with a −5 goal-loss penalty and a cost ramp.** "No direct P1 reward" holds for v1 only.
 6. **"K never binds" was cited from the wrong table.** The evidence is Table 5 `denied_request_share` = 0.000, not 6b.
 7. **"GPU-hours" was wrong.** It is summed cell time (237 h), and the cells ran concurrently.
