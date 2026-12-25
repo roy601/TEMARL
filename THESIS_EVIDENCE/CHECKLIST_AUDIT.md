@@ -194,7 +194,7 @@ Each claim was checked against code, data and raw records. Corrected:
 
 | # | Item | Status | Evidence / what to do |
 |---|---|---|---|
-| 10.1 | Calibration (ECE / Brier) | Done (with caveat) | ENCODER_EXTRA.md. Variant folds: Brier 0.003, ECE 0.001–0.002. Scenario-held-out: Brier and ECE about 0.02. Computed over all 81 labels per window, so easy negatives dominate and the numbers look small. No reliability plot. |
+| 10.1 | Calibration (ECE / Brier) | Done | ENCODER_EXTRA.md (aabd4b0eb). The pooled Brier/ECE (variant 0.003 / 0.001–0.002; scenario about 0.02) are dominated by easy negatives. On the positive entries (the true techniques), variant folds: mean probability 0.85, Brier on positives 0.11, ECE on candidate entries (q ≥ 0.1) 0.04–0.06, classwise ECE max 0.03. Calibrated well; the sparse middle bins are overconfident (q 0.55 → 27% positive). Scenario-held-out: mean probability on true techniques 0.12–0.13, Brier on positives 0.86, ECE on candidates 0.43–0.48. Predictions with q ≥ 0.9 are right only 25% of the time (Transformer reliability table), and T1219 gets q 0.001 at a 12% positive rate. **On held-out scenarios the encoder is confidently wrong;** the small pooled ECE hid this. Descriptive re-analysis of the opened test. |
 | 10.2 | Demographic subgroups | N/A | CAM-LDS attack traces carry no gender, age, region or language attributes. The per-scenario breakdown in v1 TEST is the only relevant subgroup. |
 | 10.3 | Edge / quantisation / deployment | N/A, future work | No deployment target is defined. |
 | 10.4 | Simulation is not a deployment test | Writing | Limitations section. |
