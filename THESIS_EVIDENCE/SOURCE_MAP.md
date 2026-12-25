@@ -15,7 +15,7 @@ Paths are relative to the repo root.
 | Fold manifest + leakage check (32 folds: 29 variant + 3 scenario) | THESIS_EVIDENCE/out/FOLD_MANIFEST.md, fold_manifest.csv | not committed yet | EEMARL v.1 frozen folds (`eemarl.cells.folds`) | data description |
 | Data provenance / licence | EEMARL v.1/camlds_real/PROVENANCE.md | in repo | — | data description |
 | Encoder prediction, Table 1T (micro-F1, macro-F1, exact-set, P@1, BCE; variant vs scenario) | EEMARL v.1/results_standalone/OPENED/TEST_REPORT.md §1T; RESULTS.json `encoder_test` | a840bee5f | protocol 1.2, threshold 0.3 | opened test |
-| Encoder extra metrics (precision/recall, Hamming, Brier/ECE, frequency bands, labels absent from training, examples) | THESIS_EVIDENCE/out_pc1/ENCODER_EXTRA.md (run `pc1_encoder_metrics.py` on PC 1) | pending (PC 1) | same logits and threshold as Table 1T | re-analysis |
+| Encoder extra metrics (precision/recall, Hamming, Brier/ECE, frequency bands, labels absent from training, examples) | THESIS_EVIDENCE/out_pc1/ENCODER_EXTRA.md, encoder_extra.json (Table 1T check PASS) | b3c5a09c9 | same logits and threshold as Table 1T | re-analysis |
 | Kuwano / Yu prediction comparison | EEMARL Comparison/results/KUWANO/OPENED/REPORT.md | a840bee5f | Kuwano protocol 1.3 | opened test (adapted) |
 | Main 8-arm deception table (Table 2, 2b, 5, 5a, 5b) | EEMARL v.1/results_standalone/OPENED/TEST_REPORT.md | a840bee5f | EEMARL 2.0-response (v.1 PROTOCOL.md, CRITERIA) | opened test |
 | History / learner / encoder contrasts (Tables 6d–6f), Holm | same, §6d–6f | a840bee5f | frozen families F1–F3 | opened test |
@@ -33,7 +33,8 @@ Paths are relative to the repo root.
 | CasinoLimit D1 (history vs no-history) | casinolimit_d1/results_cl_opened_copy/out_test_cl/CL_D1_RESULTS.txt | 824c91885 | CL-D1.0 | opened test (second dataset) |
 | CasinoLimit transfer | EEMARL v2 pilot (exploratory)/casinolimit_transfer/results/CASINOLIMIT.md | 8624710e8 frozen; efe46b7e3 results | PROTOCOL_CL.md | opened test |
 | CasinoLimit cost weight | EEMARL v2 pilot (exploratory)/casinolimit_costweight/results/COSTWEIGHT.md | b64f42a44 | — | see file |
-| CasinoLimit mission v1.2 (P1 redirect, rule frontier) | EEMARL v2 pilot (exploratory)/casinolimit_mission_v1_2/results/FRONTIER.md, FRONTIER_TEST.md, TEST_FIXED.md | 9d0e4acde (dev) / 86b9ab84a (test) | rules fixed on validation | exploratory extension: rule evidence, test attackers opened |
+| CasinoLimit mission **v1.2.1 corrected** (use this; P1 redirect, fold-local validation selection) | EEMARL v2 pilot (exploratory)/casinolimit_mission_v1_2_corrected/results/TEST_FIXED.md, FULL_VERIFY_val.json, FULL_VERIFY_test.json | 90f93eb28 (Tushit, code) / 0a423c0a6 (PC 1 results) | rules chosen per fold on its own validation attackers; all 96 attackers | exploratory extension, follow-up on previously opened attackers |
+| CasinoLimit mission v1.2 (superseded: forward pool-time credit, 10 of 96 test attackers missing, cross-fold selection leak) | casinolimit_mission_v1_2/results/ | 9d0e4acde / 86b9ab84a | — | history only |
 | D1.0 sensitivity (efficacy, execution, mean, random_walk, reward) | camlds_real_full_arch/out_test_d1/D1_SENSITIVITY_*.json | in repo | PROTOCOL_D1.0 (earlier architecture) | opened test, **earlier version** |
 | P1 failure diagnosis | EEMARL v2 pilot (exploratory)/p1_study/ (README, headroom/, results/) | see folder | — | development |
 

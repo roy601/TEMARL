@@ -54,15 +54,15 @@ Short names used below:
 | 2.2 | Label construction; threshold chosen on train/val only | Done | Frozen threshold 0.3 (protocol 1.2); `test_used: false` in all 960 encoder records (checked). |
 | 2.3 | Micro-F1 primary, with TP/FP/FN definition | Done / Writing | v1 TEST Table 1T. Formula: 2TP / (2TP + FP + FN), pooled over windows and labels. |
 | 2.4 | Macro-F1 | Done | Table 1T. Transformer variant macro-F1 0.785. |
-| 2.5 | Exact-set accuracy; Hamming loss | Exact-set Done; Hamming pending PC 1 | Exact-set is in Table 1T (0.835). Hamming loss comes from `pc1_encoder_metrics.py`. |
-| 2.6 | Micro/macro precision and recall | Pending PC 1 | `pc1_encoder_metrics.py`. |
-| 2.7 | Per-frequency-band F1; error summary | Pending PC 1 | Same script. Bands: rare (1–4 training positives), mid (5–29), frequent (30+). Error categories are counted. |
+| 2.5 | Exact-set accuracy; Hamming loss | Done | out_pc1/ENCODER_EXTRA.md (b3c5a09c9). Variant folds: exact-set 0.835 / 0.856 / 0.858 (Transformer / LSTM / GRU); Hamming 0.005 / 0.004 / 0.004. |
+| 2.6 | Micro/macro precision and recall | Done | ENCODER_EXTRA.md. Transformer, variant folds: micro-P 0.863, micro-R 0.889; macro-P 0.801, macro-R 0.797. Scenario-held-out: micro-P 0.158, micro-R 0.135. |
+| 2.7 | Per-frequency-band F1; error summary | Done | ENCODER_EXTRA.md. Variant folds, Transformer: rare 0.767, mid 0.860, frequent 0.968. Scenario-held-out: rare 0.035, mid 0.017, frequent 0.364. |
 | 2.8 | Variant vs scenario reported separately | Done | Table 1T: variant 0.876; scenario-held-out 0.145. |
 | 2.9 | Uncertainty at the right unit | Done | Table 1T: mean [min, max] over 10 seeds, pooled windows per seed. Windows are not treated as independent. |
 | 2.10 | Comparison with adapted Kuwano / Yu | Done | KUWANO/OPENED/REPORT.md (a840bee5f). Both are labelled "adapted". |
 | 2.11 | No head-to-head with paper-reported scores | Writing | Put paper-reported scores (if used) in a separate table with "different dataset/task; not comparable". |
 | 2.12 | Disclose that the encoder test was already opened | Writing | "Opened once on 2026-12-17." The extra metrics are a re-analysis of the same outputs, not fresh evidence. |
-| 2.13 | Correct/failed examples with error categories | Pending PC 1 | The script writes example windows and category counts: exact set, missed label, extra label, wrong set, label never in training. "Long-range dependency" is not auto-categorised; mark it not analysed. |
+| 2.13 | Correct/failed examples with error categories | Done | ENCODER_EXTRA.md (Transformer, seed 0, variant folds, 790 windows): exact 657; extra labels 36; missed 22; wrong set 53; missed a label never in training 22. Example: at window 12 of racecondition runs, 14 discovery techniques are predicted for a single T1059 step. "Long-range dependency" was not analysed. |
 | 2.14 | No future, goal or hidden state, and no test-fitted threshold, in the input | Done | Window uses past commands only (registry data `windows`); threshold frozen; test_used false. |
 | 2.15 | Exact-set / unseen-scenario F1 from the saved outputs only | Done | Both come from the sealed logits (Table 1T `encoder_test_results`). The PC 1 script also checks that its micro-F1 equals Table 1T. |
 
@@ -99,6 +99,7 @@ Short names used below:
 | 4.7 | Multifront beside the baselines only as descriptive | Writing | Different concurrency and cost denominator. Keep separate. |
 | 4.8 | Matched comparisons within EEMARL | Done | v1: same folds, seeds, draws, budget. CONF: equal tuning budget (12 configs per arm), same seeds and bundles. |
 | 4.9 | Simple strong baselines | Done | See 3.13. In v1 TEST 6a, dynamic − best_fixed is "no difference shown" (E1 +1.21, P1 −0.085). Report it. |
+| 4.9a | Learner labels in F7 and v1 | Writing | F7 and v1 "MAPPO" = the original v1 MAPPO (central critic, **no counterfactual credit**). v1 "IPPO" = **parameter-shared IPPO**: one actor shared by the four agents (with an agent ID) plus a local critic (EEMARL v.1/eemarl/marl/trainer.py:24). It is not the fully independent strict IPPO. MAPPO_CF and strict IPPO appear only in multifront and the tuning-study confirmation (CONF). Never caption F7 or v1 as "MAPPO_CF vs strict IPPO". |
 | 4.10 | No "beats all papers" | Writing | Use F7's verdicts per contrast (15 of 24 contrasts "difference shown"). |
 
 ## 5. Ablation and sensitivity
@@ -152,7 +153,7 @@ Short names used below:
 | 8.4 | Missing / noisy history tests | Done | v1 Table 6c: history_zero and history_shuffled per arm (frozen definitions, descriptive). |
 | 8.5 | Training-data fraction curves | N/A, future work | Not run. Say so. |
 | 8.6 | No cross-dataset generalisation claim | Done / Writing | CasinoLimit runs were trained and evaluated on CasinoLimit; none trains on CAM-LDS and tests on CasinoLimit. Call them "second dataset", not cross-dataset transfer of a trained model. |
-| 8.7 | Labels absent from training | Pending PC 1 | `pc1_encoder_metrics.py` counts test-positive labels never positive in each fold's training windows. This likely explains much of the 0.145 scenario-held-out F1; wait for the numbers. |
+| 8.7 | Labels absent from training | Done | ENCODER_EXTRA.md: variant folds 30 / 1,158 test positives (2.6%) never in training; scenario-held-out 196 / 437 (**44.9%**). So even perfect prediction of every seen label caps micro-recall at 0.55 on scenario folds. Observed 0.135, and F1 on frequent labels is only 0.36. Absent labels explain part of the 0.145, not all of it. |
 
 ## 9. Interpretability and error analysis
 
@@ -160,18 +161,18 @@ Short names used below:
 |---|---|---|---|
 | 9.1 | Interpretable figure | Done | out/gate_by_zone.png (Table 7 per zone). History weight (1 − g) is about 0.15 on variant folds and about 0.08 on scenario folds. |
 | 9.2 | Gate plot is descriptive, not causal | Done | Stated in the figure title and FIGURES.md; the causal checks are 6c history_zero / history_shuffled. |
-| 9.3 | Encoder correct/failed cases | Pending PC 1 | See 2.13. |
+| 9.3 | Encoder correct/failed cases | Done | See 2.13 (ENCODER_EXTRA.md Examples). |
 | 9.4 | Example defence episodes (response, after K, engagement, exposure, goal, cost) | Missing | Needs v1 traces (.npz, PC 1 only). A trace-dump script can be written on request. |
 | 9.5 | RL failures grouped by type | Partial | P1 diagnosis (p1_study, multifront development data): early exposure 51–57%, unlucky draws, wrong response at goal entry. These are development data, not the v1 test. Denied-by-K in v1 = 0 (6b budget_off = 0). The full grouping on v1 test traces needs PC 1. |
 | 9.6 | Counterfactual replay only as a diagnostic | Writing | 6c and the mission "alternative-response" numbers are counterfactual diagnostics, not proof that training reaches them. |
-| 9.7 | Mission environment kept separate | Done / Writing | CasinoLimit mission v1.2 is rule-frontier evidence (validation-fixed rules, test attackers opened 86b9ab84a). It has no trained-policy evidence: v1.1 learning was development only and its held-out set is unopened. Label it **exploratory extension**. |
+| 9.7 | Mission environment kept separate | Done / Writing | CasinoLimit mission: use **v1.2.1 corrected** (0a423c0a6; fold-local validation selection, all 96 attackers, full replay verification PASS on both splits). v1.2 is superseded. It is rule-frontier evidence. It has no trained-policy evidence: v1.1 learning was development only and its held-out set is unopened. Label it **exploratory extension**. |
 | 9.8 | Causes vs correlation | Writing | Phrase the 9.5 groups as "associated with". |
 
 ## 10. Calibration, subgroups, deployment
 
 | # | Item | Status | Evidence / what to do |
 |---|---|---|---|
-| 10.1 | Calibration (ECE / Brier) | Pending PC 1 | `pc1_encoder_metrics.py` computes both, over all window × label entries (dominated by easy negatives; stated in the output). The probabilities are used operationally through the 0.3 threshold and the actor input. |
+| 10.1 | Calibration (ECE / Brier) | Done (with caveat) | ENCODER_EXTRA.md. Variant folds: Brier 0.003, ECE 0.001–0.002. Scenario-held-out: Brier and ECE about 0.02. Computed over all 81 labels per window, so easy negatives dominate and the numbers look small. No reliability plot. |
 | 10.2 | Demographic subgroups | N/A | CAM-LDS attack traces carry no gender, age, region or language attributes. The per-scenario breakdown in v1 TEST is the only relevant subgroup. |
 | 10.3 | Edge / quantisation / deployment | N/A, future work | No deployment target is defined. |
 | 10.4 | Simulation is not a deployment test | Writing | Limitations section. |
