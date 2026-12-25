@@ -48,6 +48,71 @@ Compare with the count-based lookup in out/WINDOW_OVERLAP.md (variant folds: see
 | gru_allpos | variant_held_out | 432 | 0.926 [0.925, 0.928] | 0.890 [0.884, 0.894] | 358 | 0.820 [0.801, 0.830] | 0.819 [0.807, 0.832] |
 | gru_allpos | scenario_held_out | 0 | — | — | 331 | 0.138 [0.124, 0.152] | 0.144 [0.133, 0.154] |
 
+## Positive-label and per-label calibration
+
+The pooled Brier/ECE above are dominated by easy negatives. Here: Brier and mean probability on **positive** (true technique) and negative entries separately; the 10-bin ECE renormalised over *candidate* entries (q ≥ 0.1); and the classwise ECE (each label's own 10-bin ECE) over labels with ≥ 10 positives in the family's pooled test windows. Mean [min, max] over seeds.
+
+| encoder | family | Brier on positives ↓ | mean q on positives | Brier on negatives ↓ | mean q on negatives | candidate share | ECE on candidates ↓ | classwise ECE mean ↓ | classwise ECE max ↓ | labels |
+|---|---|---|---|---|---|---|---|---|---|---|
+| allpos | variant_held_out | 0.111 [0.107, 0.114] | 0.854 [0.850, 0.862] | 0.001 [0.001, 0.001] | 0.003 [0.003, 0.003] | 0.022 [0.021, 0.022] | 0.059 [0.047, 0.067] | 0.006 [0.005, 0.006] | 0.030 [0.026, 0.045] | 33 |
+| allpos | scenario_held_out | 0.859 [0.845, 0.875] | 0.126 [0.111, 0.136] | 0.008 [0.006, 0.010] | 0.012 [0.009, 0.015] | 0.020 [0.017, 0.024] | 0.458 [0.380, 0.510] | 0.066 [0.062, 0.072] | 0.234 [0.166, 0.327] | 14 |
+| lstm_allpos | variant_held_out | 0.116 [0.112, 0.121] | 0.850 [0.844, 0.855] | 0.001 [0.001, 0.001] | 0.003 [0.003, 0.004] | 0.020 [0.020, 0.021] | 0.045 [0.036, 0.063] | 0.005 [0.005, 0.006] | 0.032 [0.028, 0.041] | 33 |
+| lstm_allpos | scenario_held_out | 0.868 [0.843, 0.897] | 0.120 [0.088, 0.146] | 0.006 [0.004, 0.010] | 0.009 [0.007, 0.013] | 0.017 [0.013, 0.022] | 0.429 [0.362, 0.545] | 0.067 [0.061, 0.071] | 0.264 [0.171, 0.318] | 14 |
+| gru_allpos | variant_held_out | 0.115 [0.113, 0.118] | 0.849 [0.843, 0.854] | 0.001 [0.001, 0.001] | 0.003 [0.003, 0.004] | 0.021 [0.020, 0.021] | 0.039 [0.032, 0.048] | 0.005 [0.005, 0.006] | 0.030 [0.026, 0.036] | 33 |
+| gru_allpos | scenario_held_out | 0.864 [0.853, 0.879] | 0.125 [0.109, 0.138] | 0.008 [0.006, 0.011] | 0.012 [0.009, 0.015] | 0.021 [0.018, 0.024] | 0.481 [0.414, 0.581] | 0.067 [0.064, 0.074] | 0.252 [0.213, 0.322] | 14 |
+
+Reliability, allpos, variant_held_out (entries pooled over seeds):
+
+| q bin | entries | mean q | observed positive rate |
+|---|---|---|---|
+| 0.0–0.1 | 625774 | 0.001 | 0.002 |
+| 0.1–0.2 | 1344 | 0.149 | 0.208 |
+| 0.2–0.3 | 856 | 0.244 | 0.074 |
+| 0.3–0.4 | 271 | 0.346 | 0.151 |
+| 0.4–0.5 | 343 | 0.455 | 0.222 |
+| 0.5–0.6 | 502 | 0.552 | 0.271 |
+| 0.6–0.7 | 379 | 0.651 | 0.509 |
+| 0.7–0.8 | 404 | 0.754 | 0.713 |
+| 0.8–0.9 | 847 | 0.858 | 0.809 |
+| 0.9–1.0 | 9180 | 0.986 | 0.966 |
+
+Reliability, allpos, scenario_held_out (entries pooled over seeds):
+
+| q bin | entries | mean q | observed positive rate |
+|---|---|---|---|
+| 0.0–0.1 | 262622 | 0.002 | 0.014 |
+| 0.1–0.2 | 1113 | 0.142 | 0.057 |
+| 0.2–0.3 | 579 | 0.248 | 0.066 |
+| 0.3–0.4 | 366 | 0.349 | 0.079 |
+| 0.4–0.5 | 329 | 0.448 | 0.061 |
+| 0.5–0.6 | 302 | 0.550 | 0.103 |
+| 0.6–0.7 | 349 | 0.648 | 0.080 |
+| 0.7–0.8 | 330 | 0.748 | 0.088 |
+| 0.8–0.9 | 447 | 0.853 | 0.092 |
+| 0.9–1.0 | 1673 | 0.971 | 0.247 |
+
+Worst-calibrated labels, allpos, variant_held_out (classwise ECE, mean over seeds; top 5):
+
+| label | test positive rate | mean q | ECE |
+|---|---|---|---|
+| T1105 | 0.092 | 0.103 | 0.030 |
+| T1059 | 0.295 | 0.302 | 0.022 |
+| T1056 | 0.015 | 0.001 | 0.014 |
+| T1115 | 0.016 | 0.007 | 0.012 |
+| T1219 | 0.049 | 0.058 | 0.011 |
+
+Worst-calibrated labels, allpos, scenario_held_out (classwise ECE, mean over seeds; top 5):
+
+| label | test positive rate | mean q | ECE |
+|---|---|---|---|
+| T1059 | 0.224 | 0.352 | 0.234 |
+| T1105 | 0.109 | 0.098 | 0.151 |
+| T1219 | 0.118 | 0.001 | 0.117 |
+| T1053 | 0.054 | 0.006 | 0.057 |
+| T1115 | 0.039 | 0.012 | 0.049 |
+
+Per-label ECE with few positives is noisy; labels below the minimum are left out, so scenario-held-out folds cover fewer labels. Calibration is descriptive and does not change any thresholded result.
+
 Check: recomputed micro-F1 equals Table 1T for every encoder and family: **PASS**
 
 ## Test labels never positive in the fold's training windows
