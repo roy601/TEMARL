@@ -16,6 +16,9 @@ transfer cells; comparable only in the frozen world, i.e. CasinoLimit with goal 
   python v3_headroom.py --dataset camlds --workers 6
   python v3_headroom.py --dataset casinolimit --goal privesc --workers 6      (also: arrival, all, none)
   python v3_headroom.py --dataset camlds --smoke                              (2 seeds x 24 bundles, temporary folder)
+  python v3_headroom.py --dataset camlds --stage 2 --workers 6                (Stage 2: v3_rules.STAGE2_RULES, the
+                                                                               encoder and count lookups as decision
+                                                                               rules, into results/stage2/)
 
 Output: results/headroom/<dataset>_<goal>/HEADROOM.json, HEADROOM.md and jobs/<fold>_s<seed>.json (every rule's
 summary on that seed's bundles). Metrics are the frozen ones (concurrent_training/evaluate.summarise; cost per engaged =
@@ -50,6 +53,9 @@ LEARNERS = {"camlds": (("strict_IPPO", "C00"), ("MAPPO_CF_silent", "C10"), ("IPP
 LEARNER_CELLS = {"camlds": V.V2 / "tuning_study" / "results" / "confirmation" / "cells",
                  "casinolimit": V.V2 / "casinolimit_transfer" / "results" / "cells"}
 GOAL_OUTCOMES = ("engaged", "missed_unexposed", "missed_exposed", "redirected_away")
+TITLE = {1: "Stage 1 headroom", 2: "Stage 2 decision rules (encoder v3 and count lookups)",
+         "audit": "audit rules (coordination factorial, spending curves, own vs shared burn log)"}
+FOLDER = {1: "headroom", 2: "stage2", "audit": "audit"}
 
 
 # ── one job: every rule on the bundles of one (fold, seed) ──────────────────────────────────────────────────────
@@ -67,21 +73,28 @@ def _ratio(num, den):
     return {"value": (float(num) / float(den)) if den else None, "num": float(num), "den": float(den)}
 
 
-def play(rule_name, bundles, fold=None):
+def play(rule_name, bundles, fold=None, own=False):
     """Run one rule on bundles through multifront's FrontAdapter (the learners' evaluation path, greedy actions).
-    `rule_name`: a name of v3_rules.names(), or a function env -> rule (tests). `fold`: the development fold of the
-    bundles (the lookup levels are fitted on its training runs).
-    -> (bundle rows, burn-posterior calibration, goal-command outcomes)."""
+    `rule_name`: a name of v3_rules.names() (or any name v3_rules.known accepts), or a function env -> rule (tests).
+    `fold`: the development fold of the bundles (the lookup levels are fitted on its training runs).
+    -> (bundle rows, burn-posterior calibration, goal-command outcomes); with own=True also, as a fourth item, a dict of
+    three more calibrations: 'own' (the OWN-log posterior, every honeypot about every attack it has logged), and the
+    decision-relevant pairs only, 'view' (shared posterior) and 'own_view' (own posterior), counted once per (honeypot,
+    attack) with the attack in the honeypot's view (seen there or wired) at decision time."""
     import numpy as np
     from v3_knowledge import BurnTracker, Calibration
     w = V.world()
     ad = w.MA.FrontAdapter(w.cfg, w.crules)
     rule = _R.build(rule_name, ad.env, w.cfg, fold) if isinstance(rule_name, str) else rule_name(ad.env)
     probe = BurnTracker.of(ad.env, w.cfg)            # shared posterior under this rule, for its calibration only
+    probe_own = BurnTracker.of(ad.env, w.cfg, "own") if own else None
     cal, goals, rows = Calibration(), dict.fromkeys(GOAL_OUTCOMES, 0), []
+    extra = {"own": Calibration(), "view": Calibration(), "own_view": Calibration()}
     for b in bundles:
         ad.reset(b)
         probe.begin()
+        if probe_own is not None:
+            probe_own.begin()
         if hasattr(rule, "begin"):
             rule.begin()
         env = ad.env
@@ -89,10 +102,25 @@ def play(rule_name, bundles, fold=None):
             for s in env.active():
                 if s.key in probe.p:
                     cal.add(probe.p[s.key], s.burned)
+                if probe_own is not None:
+                    for i in range(w.E.N_AGENTS):
+                        if (i, s.key) in probe_own.p:
+                            extra["own"].add(probe_own.p[(i, s.key)], s.burned)
+            view = env.view()
+            if probe_own is not None:                 # before the rule acts on the view
+                burned = {s.key: s.burned for s in env.active()}
+                for i, ag in enumerate(view["agents"]):
+                    for key in dict.fromkeys(k for k, _ in ag["seen"] + ag["wired"]):
+                        if key in burned and key in probe.p:
+                            extra["view"].add(probe.p[key], burned[key])
+                        if key in burned and (i, key) in probe_own.p:
+                            extra["own_view"].add(probe_own.p[(i, key)], burned[key])
             burned_before = {s.key: s.burned for s in env.streams}
-            a = np.asarray(rule(env.view()), np.int64)
+            a = np.asarray(rule(view), np.int64)
             _, _, info, _ = ad.step(a)
             probe.update(info)
+            if probe_own is not None:
+                probe_own.update(info)
             if hasattr(rule, "observe"):
                 rule.observe(info)
             by = {s.key: s for s in env.streams}
@@ -107,7 +135,7 @@ def play(rule_name, bundles, fold=None):
                 else:
                     goals["missed_exposed" if burned_before[s.key] else "missed_unexposed"] += 1
         rows.append(ad.row())
-    return rows, cal, goals
+    return (rows, cal, goals, extra) if own else (rows, cal, goals)
 
 
 def summary_of(rows):
@@ -119,18 +147,26 @@ def summary_of(rows):
     return out
 
 
+def _cal_list(cal):
+    return [cal.n.tolist(), cal.sp.tolist(), cal.sy.tolist(), cal.sq, cal.count, cal.pos]
+
+
 def _job(job):
-    fold, seed, rules = job
+    fold, seed, rules = job[:3]
+    own = bool(job[3]) if len(job) > 3 else False    # the audit also records the own-log posterior's calibration
     t0 = time.time()
     bundles = V.score_bundles(fold, seed)
     out = {}
     for name in rules:
-        rows, cal, goals = play(name, bundles, fold)
-        out[name] = {"summary": summary_of(rows), "calibration": [cal.n.tolist(), cal.sp.tolist(), cal.sy.tolist(),
-                                                                  cal.sq, cal.count, cal.pos], "goal_commands": goals}
+        res = play(name, bundles, fold, own=own)
+        rows, cal, goals = res[:3]
+        out[name] = {"summary": summary_of(rows), "calibration": _cal_list(cal), "goal_commands": goals}
+        if own:
+            for k, c in res[3].items():
+                out[name][f"calibration_{k}"] = _cal_list(c)
     keys = [[b.key.get("runs"), b.key.get("offsets")] for b in bundles]
     return {"fold": fold, "seed": seed, "rules": out, "bundle_keys_sha256": V.world().paths.fingerprint(keys),
-            "seconds": time.time() - t0, "code": V.code_identity()}
+            "seconds": time.time() - t0, "code": V.code_identity(), "encoders": _R.encoder_ids()}
 
 
 # ── analysis ─────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -160,18 +196,21 @@ def paired(diffs):
 
 def learner_values(dataset, goal, folds, seeds, smoke=False):
     """{(arm, config): {fold: {seed: summary}}} from the frozen result files, only where the world and the bundles are
-    the frozen ones (not CasinoLimit with a goal, not a smoke run)."""
+    the frozen ones (not CasinoLimit with a goal, not a smoke run). Every (arm, fold, seed) file must exist: a missing
+    one stops the analysis (audit 2026-12-26; before, a missing file was skipped silently)."""
     if smoke or (dataset == "casinolimit" and goal != "none"):
         return {}
     out = {}
     root = LEARNER_CELLS[dataset]
+    missing = [str(root / arm / config / f / f"s{s}" / "result.json") for arm, config in LEARNERS[dataset]
+               for f in folds for s in seeds if not (root / arm / config / f / f"s{s}" / "result.json").exists()]
+    if missing:
+        raise RuntimeError(f"{len(missing)} frozen learner result files are missing, e.g. {missing[0]}")
     for arm, config in LEARNERS[dataset]:
         per = {}
         for f in folds:
             for s in seeds:
                 p = root / arm / config / f / f"s{s}" / "result.json"
-                if not p.exists():
-                    continue
                 r = json.loads(p.read_text(encoding="utf-8"))
                 want = {"split": "select", "uniform_seed": int(s) + V.SCORE_OFFSET, "n": V.SCORE_BUNDLES}
                 if r.get("score_bundles") != want:
@@ -293,6 +332,13 @@ def analyse(dataset, goal, jobs, folds, seeds, rule_names, smoke=False):
     pairs = [("lookup", "allowed"), ("tech", "lookup"), ("lookup_burn", "lookup"), ("allowed_sum", "allowed"),
              ("lookup_sum", "lookup"), ("allowed+low", "allowed"), ("lookup+low", "lookup"),
              ("lookup_sum+low", "lookup_sum"),
+             ("lookup2", "lookup"), ("predicted", "lookup"), ("predicted", "lookup2"), ("tech", "predicted"),
+             ("lookup2_sum", "lookup_sum"), ("predicted_sum", "lookup_sum"), ("predicted_sum", "lookup2_sum"),
+             ("lookup2_burn", "lookup_burn"), ("predicted_burn", "lookup_burn"), ("predicted_burn", "lookup2_burn"),
+             ("lookup2+low", "lookup+low"), ("predicted+low", "lookup+low"), ("predicted+low", "lookup2+low"),
+             ("lookup2_sum+low", "lookup_sum+low"), ("predicted_sum+low", "lookup_sum+low"),
+             ("predicted_sum+low", "lookup2_sum+low"), ("lookup2_burn+low", "lookup_burn+low"),
+             ("predicted_burn+low", "lookup_burn+low"), ("predicted_burn+low", "lookup2_burn+low"),
              ("zone", "allowed"), ("tech", "allowed"), ("current", "allowed"), ("allowed_burn", "allowed"),
              ("current_burn", "current"), ("current_goal", "current"), ("current_goal_burn", "current_goal")]
     for coord in R.COORDINATION:
@@ -328,7 +374,7 @@ def write_md(res, path):
     R = _R
     A = res["analysis"]
     lv, metrics = A["levels"], A["metrics"]
-    L = [f"# EEMARL v3 Stage 1 headroom: {res['dataset']} (goal: {res['goal']})", "",
+    L = [f"# EEMARL v3 {TITLE[res.get('stage', 1)]}: {res['dataset']} (goal: {res['goal']})", "",
          "**Development data only.** The select runs of folds " + ", ".join(res["folds"]) + " on the exact bundles the frozen "
          f"learner cells were scored on (seeds {res['seeds'][0]}-{res['seeds'][-1]}, {V.SCORE_BUNDLES} bundles each, uniform "
          "seed = seed + 5000). No evaluation run was read. Every run was already analysed in earlier studies.", "",
@@ -379,6 +425,9 @@ def write_md(res, path):
         for n in res["rules"]:
             g = A["goal_commands"][n]
             L.append(f"| {R.label(n)} | " + " | ".join(str(g[k]) for k in GOAL_OUTCOMES) + " |")
+    if res.get("encoders"):
+        L += ["", "Encoder v3 weights used (sha256 of the arrays): "
+              + ", ".join(f"{f} `{h[:12]}`" for f, h in res["encoders"].items())]
     L += ["", "## Run", "", f"- code identity: `{res['code'][:16]}`", f"- jobs: {len(res['jobs'])}, seconds per job (median): "
           f"{sorted(j['seconds'] for j in res['jobs'])[len(res['jobs']) // 2]:.0f}", f"- written {res['written']}", ""]
     Path(path).write_text("\n".join(L), encoding="utf-8")
@@ -391,6 +440,9 @@ def main(argv=None):
     ap.add_argument("--folds", nargs="+", default=None)
     ap.add_argument("--seeds", nargs="+", type=int, default=list(V.LEARNER_SEEDS))
     ap.add_argument("--rules", nargs="+", default=None)
+    ap.add_argument("--stage", type=lambda x: int(x) if x in ("1", "2") else x, choices=(1, 2, "audit"), default=1,
+                    help="1: the Stage 1 rules (v3_rules.STAGE1_RULES); 2: the Stage 2 rules (STAGE2_RULES); "
+                         "audit: v3_rules.audit_rules() with the own-log calibration (results/audit/)")
     ap.add_argument("--workers", type=int, default=max(1, min(6, (os.cpu_count() or 2) - 2)))
     ap.add_argument("--smoke", action="store_true", help="2 seeds, 24 bundles each, into a temporary folder")
     ap.add_argument("--out", default=None)
@@ -401,17 +453,21 @@ def main(argv=None):
     bad = [f for f in folds if f not in w.dev_folds]
     if bad:
         raise SystemExit(f"Stage 1 scores the development folds only ({w.dev_folds}); refused: {bad}")
-    rules = list(a.rules or _R.names())
+    rules = list(a.rules or {1: _R.STAGE1_RULES, 2: _R.STAGE2_RULES, "audit": _R.audit_rules()}[a.stage])
     for n in rules:
-        if n not in _R.names():
+        if not _R.known(n):
             raise SystemExit(f"unknown rule {n}")
+    if len(set(rules)) != len(rules):
+        raise SystemExit("a rule is listed twice")
     seeds = a.seeds[:2] if a.smoke else a.seeds
     if a.smoke:
         V.SCORE_BUNDLES = 24
-    out = Path(a.out) if a.out else (V.RESULTS / ("headroom_smoke" if a.smoke else "headroom") / f"{w.dataset}_{w.goal}")
+    folder = FOLDER[a.stage] + ("_smoke" if a.smoke else "")
+    out = Path(a.out) if a.out else (V.RESULTS / folder / f"{w.dataset}_{w.goal}")
     out = (V.START / out).resolve() if not out.is_absolute() else out
     (out / "jobs").mkdir(parents=True, exist_ok=True)
-    jobs_in = [(f, int(s), rules) for f in folds for s in seeds]
+    own = a.stage == "audit"
+    jobs_in = [(f, int(s), rules, own) if own else (f, int(s), rules) for f in folds for s in seeds]
     t0, results = time.time(), []
     print(f"{w.dataset} goal {w.goal}: {len(jobs_in)} jobs x {len(rules)} rules, {a.workers} workers -> {out}", flush=True)
     if a.workers <= 1 or a.smoke:
@@ -422,11 +478,17 @@ def main(argv=None):
                 print(f"  {r['fold']} s{r['seed']}: {r['seconds']:.0f}s", flush=True)
                 results.append(r)
     codes = {r["code"] for r in results}
+    encoders = {}
+    for r in results:
+        for f, h in r.get("encoders", {}).items():
+            if encoders.setdefault(f, h) != h:
+                raise SystemExit(f"workers used different encoder weights for {f}")
     if codes != {V.code_identity()}:
         raise SystemExit("workers ran different code")
     for r in results:
         w.paths.write_json(out / "jobs" / f"{r['fold']}_s{r['seed']}.json", r)
-    res = {"study": "EEMARL v3 Stage 1 headroom", "version": V.VERSION, "dataset": w.dataset, "goal": w.goal,
+    res = {"study": f"EEMARL v3 {TITLE[a.stage]}", "stage": a.stage, "encoders": encoders, "own_calibration": own,
+           "version": V.VERSION, "dataset": w.dataset, "goal": w.goal,
            "folds": list(folds), "split": "select", "seeds": list(seeds), "bundles_per_seed": V.SCORE_BUNDLES,
            "rules": rules, "code": V.code_identity(), "written": time.strftime("%Y-%m-%dT%H:%M:%S"),
            "seconds": time.time() - t0, "smoke": bool(a.smoke),

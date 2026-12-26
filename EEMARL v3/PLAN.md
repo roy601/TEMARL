@@ -1,7 +1,9 @@
 # EEMARL v3 plan
 
-Version 0.2, 2026-12-26. **Status: Stage 0 done (30 checks pass); Stage 1 done on development data (GO, section
-5.1); next: Stage 2.** Nothing is frozen. No evaluation run has been read by any v3 code.
+Version 0.4, 2026-12-26. **Status: Stage 0 done; Stage 1 done on development data (GO, section 5.1); Stage 2 in
+progress: first pass done, G1 passes on CAM-LDS and fails on CasinoLimit (section 5.2); audit code done, run on PC 1
+pending (section 5.3); 62 checks pass.** CasinoLimit goal rule: `privesc` (the study owner's decision, 2026-12-26).
+Nothing is frozen. No evaluation run has been read by any v3 code.
 
 EEMARL = Encoder-Enhanced Multi-Agent Reinforcement Learning for Adaptive Honeypot Deception. Four fixed honeypots
 choose one of six responses per tick; only the responses adapt.
@@ -76,7 +78,7 @@ CasinoLimit world is the frozen transfer world spec for spec (tested).
 |---|---|---|---|---|
 | 0 | v3 world wiring, CasinoLimit goal, deployable burn posterior, rules, 30 checks (regression, leakage, goal) | any PC | All checks pass; frozen numbers reproduced exactly | **done** |
 | 1 | Headroom: every rule by information level on the learners' own development bundles | any PC (CPU, ~30 min) | Per endpoint and dataset: headroom ≥ 2 × minimum against each comparator (section 5.1) | **done (development data): GO, see 5.1** |
-| 2 | Encoder v3 on development folds, judged as a decision rule: the joint rule on its predictions (level `predicted`) in the Stage 1 harness | PC 1 (training), any PC (rules) | `predicted` − `lookup` ≥ +1.0 E1 on both datasets, and on CasinoLimit `predicted` ≥ the best deployable rule; held-out-scenario best-response accuracy above repeat_previous; ECE ≤ 0.15 on candidates | |
+| 2 | Encoder v3 on development folds, judged as a decision rule: the joint rule on its predictions (level `predicted`) in the Stage 1 harness | any PC (CPU: minutes) | G1–G4 of section 5.2 | first pass done (encoder 0.2): G1 CAM-LDS pass, CasinoLimit fail; G2 pass; G3 fail; G4 pass |
 | 3 | v3 actor inputs (decision features, deception memory); greedy rule on predictions; behaviour cloning | PC 1 | BC policy within 2% of its rule on every endpoint | |
 | 4 | MARL: MAPPO with counterfactual team credit, local cost, cost Lagrangian, announce-then-act; equal HPO for all learned arms | PC 1, ~1 day | Development pilot | |
 | 5 | Development pilot → power analysis → CRITERIA_v3 (minima, seeds, folds); **the study owner freezes it** | PC 1 | Frozen criteria | |
@@ -186,6 +188,88 @@ Notes on the levels:
   actors, whose actions depend on logged history only.
 - Each re-run that added levels reproduced every earlier rule result exactly, over 100 jobs each: 2,700 of 2,700
   results after adding lookup and the summed rule, 3,500 of 3,500 after adding standing decoys.
+
+### 5.2 Stage 2 gate (defined before the decision-rule results)
+
+Encoder v3 (`v3_encoder.py`) is trained on each development fold's training runs only. Its predictions are used live
+by the `predicted` levels of `v3_rules.py`, from the logged command records. The decision rules run in the Stage 1
+harness (`v3_headroom.py --stage 2`) on the same score bundles, paired by seed. The gate has four parts:
+
+| | Test | Data |
+|---|---|---|
+| G1 | joint:predicted − joint:lookup ≥ +1.0 E1 (mean of fold means), on CAM-LDS and on CasinoLimit (privesc) | development select runs |
+| G2 | On CasinoLimit (privesc), the best `predicted` rule ≥ the best deployable rule without the encoder, on E1 (paired mean ≥ 0) | development select runs |
+| G3 | Held-out-scenario best-response accuracy of the encoder above repeat_previous (pooled over the scenarios of each fold's training runs) | CAM-LDS development runs; not applicable to CasinoLimit (one CTF, the runs are players) |
+| G4 | ECE ≤ 0.15 on candidate techniques (q ≥ 0.05) | select runs of every development fold |
+
+- **G1 uses joint coordination.** Stage 1 showed that, without coordination, better knowledge of the techniques lowers
+  E1 on CasinoLimit (independent:tech is 1.4–3.3 below independent:lookup). The independent pair is reported.
+- **Reported with the gate:**
+  - the second-order count lookup (`lookup2`), which a learned encoder must beat before an "encoder" claim;
+  - the privileged `tech` rule, the ceiling for perfect techniques.
+
+**Result, encoder 0.2 (development data; report `results/stage2/STAGE2.md`).** Encoder 0.1's reports are kept in
+`results/stage2_iterations/v0.1/`. Changes from 0.1 to 0.2:
+- the training cap was raised (the inner-validation best epoch had been at the cap);
+- a novelty fallback was added;
+- the state tree was bounded for memory.
+
+| | Result | Verdict |
+|---|---|---|
+| G1 CAM-LDS | joint:predicted − joint:lookup +1.65 E1 [1.56, 1.74] (independent +1.47); 0.1: +1.36 | PASS |
+| G1 CasinoLimit privesc | +0.56 [0.46, 0.67] (independent +1.01); 0.1: +0.41 | **FAIL** |
+| G2 | joint:predicted_sum+low − fixed low_network +0.14 E1 [0.08, 0.20]; cost per engaged +0.099 (worse), P1 ≈ 0 | PASS |
+| G3 | held-out scenarios: encoder 0.596 / 0.577 against repeat_previous 0.615 / 0.611 (MF1 / MF4); 0.1: 0.443 / 0.497 | **FAIL** |
+| G4 | ECE 0.093, 0.104 (CAM-LDS), 0.026, 0.020 (CasinoLimit) | PASS |
+
+Reading:
+
+1. **CAM-LDS: the encoder carries decision value beyond count models.**
+   - Best-response accuracy on the select runs is 0.905 / 0.860, against 0.753 / 0.651 for the lookup and 0.854 /
+     0.703 for the second-order lookup.
+   - As a decision rule it adds +1.02 E1 over `lookup2`.
+   - joint:predicted against strict IPPO: E1 10.67 vs 10.54, depth 8.20 vs 6.95, cost per engaged 0.636 vs 0.713, but
+     P1 0.257 vs 0.313. joint:predicted_burn+low reaches E1 11.10, above MAPPO_CF_silent (11.05).
+   - The privileged `tech` rule is still 2.1 E1 above.
+2. **CasinoLimit: next commands are hard to predict.**
+   - Accuracy is 0.649 / 0.678, against 0.617 / 0.675 for the lookup.
+   - The encoder still adds +1.7 to +2.0 E1 over `lookup2`, which overfits there.
+   - With standing low decoys and the summed rule, it is the first deployable rule above fixed low_network:
+     - privesc world: 18.82 against 18.68;
+     - no-goal world: 20.91 against 20.80, and above every frozen learner (19.23–20.21).
+   - Its cost is higher (0.833 against 0.734).
+   - P1 stays at about 0.01 under every deployable rule (privileged joint:tech 0.139). The P1 loss is exposure before the
+     goal, a matter for the learners (Stage 3–4), not for prediction.
+3. **No predictor generalises to unseen attack families.**
+   - The novelty fallback and the longer training raised held-out accuracy from 0.44 / 0.50 to 0.60 / 0.58, still below
+     repeat_previous.
+   - Neither count lookup transfers either (0.37–0.38).
+   - The rule in section 7 stands: no claim of generalisation to unseen attack families.
+4. **Regression.** In the Stage 2 runs, every Stage 1 rule gives identical summaries: 440 of 440 in each of the three
+   worlds.
+
+### 5.3 Audit (development data; the reviewer's missing checks)
+
+A review of Stage 0/1 found five checks missing. All five are built (`v3_audit.py`, `v3_verify.py`, `test_v3.py`,
+146 rules of `v3_rules.audit_rules()`) and run on the Stage 2 bundles of the three worlds (`Run-Audit.ps1`, PC 1).
+
+| # | Check | How |
+|---|---|---|
+| 1 | Which part of "joint" carries its gain | Factorial of the three parts (slot priority, cheap fallback when denied, partner provision): all 8 combinations at levels allowed, lookup, predicted, predicted_sum, tech; each part added to independent, removed from joint, and its main effect, paired by seed |
+| 2 | Is joint's gain only more spending | Spending curves: the rule's scores minus price × cost, prices −2 … 3 (negative = subsidy). Joint − independent at matched cost per bundle (per seed, interpolated, reported with the seeds inside the other curve). Pareto frontier of every deployable rule and the frozen learners on E1, P1, depth, cost per bundle. Partner provision is not priced |
+| 3 | Does the burn posterior need a shared decoy log | Every burn rule with the shared log (a deception console) and with each honeypot's own log only; calibration of both logs on all logged pairs and on the decision-relevant pairs (attack in the honeypot's view) |
+| 4 | Stronger leakage tests | Changing future commands, other zones' commands and the random draws leaves every deployable rule's actions unchanged up to the change (45 rules); four privileged controls do change. The independent rule equals each honeypot's own proposal plus the simulator's budget, tick by tick, and does not change when the other honeypots' views are emptied. The own-log posterior reads only its own zone |
+| 5 | Result verifier | Every run folder: complete job files (a missing learner file now stops the analysis instead of being skipped), bundle fingerprints, analysis recomputed from the jobs, encoder weights, and every job run again; no tolerance, a difference is reported with its size and the machine |
+
+**Information scope, for reading the Pareto frontier.** Deployable rules see their own zone's view (attacks seen there
+and wired, with their last techniques); `lookup2` and `predicted` add each such attack's logged commands in every zone;
+`_burn` adds the shared decoy log, `_burn_own` only the honeypot's own log. The frozen learners' actors see more: the
+encoded history of every active attack and the occupancy of every zone. A rule that does not dominate a learner may
+still have less information than it.
+
+Checks run on the dev PC before the audit run: 62 of 62 tests pass; the verifier's fast checks pass on all 8 earlier
+run folders, and a corrupted copy of a run fails as it should (missing job, recomputed analysis, one changed number
+found by the replay). Results: pending (PC 1).
 
 ## 6. Components
 
@@ -323,8 +407,8 @@ attack families.
 
 ## 8. Decisions for the study owner
 
-1. **CasinoLimit goal rule**, before the freeze. Recommendation: `privesc`. It is the same definition as CAM-LDS
-   (commands of the goal tactic in the target zone).
+1. **CasinoLimit goal rule. Decided 2026-12-26: `privesc`.** It is the same definition as CAM-LDS (commands of the
+   goal tactic in the target zone).
 
    | Rule | Eligible attackers | fixed low_network P1 | Best privileged P1 |
    |---|---|---|---|

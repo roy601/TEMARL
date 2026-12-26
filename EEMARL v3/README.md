@@ -5,9 +5,9 @@ The plan to make EEMARL win on E1, P1, depth and cost per engaged command on bot
 (concurrent simulator, multifront, tuning study, CasinoLimit transfer and mission) and CL-D1.0 is imported read-only,
 and its own byte identity is part of every v3 code identity.
 
-Status (2026-12-26): **Stage 0 done** (world wiring, 30 checks pass) and **Stage 1 done on development data**
-(headroom: GO on all four endpoints on both datasets with privileged information; result and its meaning in PLAN.md
-section 5.1). Nothing is frozen and no evaluation run has been read.
+Status (2026-12-26): **Stage 0 done**, **Stage 1 done on development data** (headroom: GO on all four endpoints on
+both datasets with privileged information; PLAN.md section 5.1), **Stage 2 first pass done** (encoder v3 0.2 judged as a decision rule; gate in PLAN.md section 5.2: G1 passes on CAM-LDS (+1.65 E1 over the lookup) and fails on CasinoLimit (+0.56); G2 and G4 pass; G3 fails (no predictor beats repeat_previous on unseen attack families); reports in `results/stage2/`). **Audit code done** (the reviewer's five missing checks: coordination factorial, matched spending and Pareto frontier, own vs shared burn log, stronger leakage tests, result verifier; PLAN.md section 5.3); 62 checks pass; the audit run is on PC 1 (`Run-Audit.ps1`). CasinoLimit goal rule: `privesc` (the study
+owner's decision). Nothing is frozen and no evaluation run has been read.
 
 ## Files
 
@@ -17,11 +17,21 @@ section 5.1). Nothing is frozen and no evaluation run has been read.
 | `v3_setup.py` | Import first. `load("camlds")` or `load("casinolimit", goal)`: one world per process, frozen code read-only |
 | `v3_goal.py` | CasinoLimit's trace-grounded goal (target = Tushit Roy's rule; goal commands: privesc, arrival, all, none) |
 | `v3_knowledge.py` | Deployable burn posterior from decoy logs (Bayes rule on the declared world model) and a calibration helper |
-| `v3_rules.py` | Rules by information level on top of the frozen `concurrent/heuristics.py`: deployable (`allowed` = answer the last command, `lookup` = expected scores of the next command under a count model fitted on the fold's training runs, `_burn` and `_sum` variants) and privileged (`zone`, `tech`, `current`, `current_goal`, `_burn` variants) |
-| `v3_headroom.py` | Stage 1: every rule on the learners' own development score bundles, paired by seed; gates against best_fixed, the best deployable rule and the frozen learners |
-| `test_v3.py` | Stage 0 checks: 28 checks in three groups (regression, leakage, goal) |
+| `v3_rules.py` | Rules by information level on top of the frozen `concurrent/heuristics.py`: deployable (`allowed` = answer the last command; `lookup` and `lookup2` = expected scores of the next command under first- and second-order count models fitted on the fold's training runs; `predicted` = encoder v3's predicted scores, run live on the logged commands; `_burn`, `_sum` and `+low` variants) and privileged (`zone`, `tech`, `current`, `current_goal`, `_burn` variants). `STAGE1_RULES` and `STAGE2_RULES` are the rule lists of the two stages. Audit names: any of the 8 combinations `<slot>.<denied>.<partner>` of the coordination parts, a price `@p` (scores minus p × cost; p < 0 is a subsidy: spending curves), own-decoy-log burn levels `*_burn_own`; `audit_rules()` |
+| `v3_encoder.py` | Stage 2: encoder v3 (GRU with copy gates; heads: next response scores, techniques, zone change, goal hazard; novelty fallback), trained per development fold on its training runs only; numpy predictor used by the rules; select-run metrics against repeat_previous and the count lookups; held-out-scenario check (CAM-LDS) |
+| `v3_headroom.py` | Stage 1 (`--stage 1`, default), Stage 2 (`--stage 2`) and the audit (`--stage audit`, also records the own-log burn calibration and both logs' calibration on the decision-relevant (honeypot, attack-in-view) pairs): rules on the learners' own development score bundles, paired by seed; gates against best_fixed, the best deployable rule and the frozen learners. A missing frozen learner file now stops the analysis |
+| `v3_stage2.py` | Stage 2 gate G1–G4 from the encoder and decision-rule files, plus a regression check against Stage 1 (no simulation) |
+| `v3_audit.py` | Audit analysis (no simulation): coordination factorial, matched-spending comparison and Pareto frontier of the same rule's four outcomes, own vs shared burn log; regression against Stage 2 |
+| `v3_verify.py` | Result verifier: completeness of every run folder, bundle fingerprints, learner files, the analysis recomputed from the jobs, encoder weights, and a full replay of every job (no tolerance) |
+| `test_v3.py` | Checks in three groups (regression, leakage, goal, Stage 2 encoder and history levels, audit 4: future commands/zones/draws, independent = own proposals + the simulator's budget, own-log posterior); the rule checks use random stub weights; writes `results/SELFTEST.json` |
 | `Run-Headroom.ps1` | The same as below on any computer (PC 1 optional: no GPU, no encoder) |
+| `Run-Audit.ps1` | Selftest, the three audit runs, the full verification and the audit report, on any computer (CPU, ~3–3.5 h with 6 workers; keeps the computer awake) |
 | `results/headroom/<dataset>_<goal>/` | `HEADROOM.md`, `HEADROOM.json`, one JSON per (fold, seed) job |
+| `results/encoder/<dataset>/` | `ENCODER.md`, `ENCODER.json`; `<fold>/weights.npz` (the ensemble and the training runs' technique sets) |
+| `results/stage2/` | `<dataset>_<goal>/` as in Stage 1, and `STAGE2.md`, `STAGE2.json` (the gate) |
+| `results/audit/` | `<dataset>_<goal>/` as in Stage 1 (146 audit rules), and `AUDIT.md`, `AUDIT.json` |
+| `results/VERIFY.md`, `VERIFY.json`, `SELFTEST.json` | Result verification and selftest records |
+| `results/stage2_iterations/v0.1/` | Reports of encoder 0.1 (superseded by 0.2: longer training, novelty fallback) |
 
 ## Commands
 
@@ -30,6 +40,15 @@ python test_v3.py                                              # all checks (thr
 python v3_headroom.py --dataset camlds --workers 6
 python v3_headroom.py --dataset casinolimit --goal privesc --workers 6     # also: arrival, all, none
 python v3_headroom.py --dataset camlds --smoke                  # tiny run into results/headroom_smoke/
+python v3_encoder.py --dataset camlds --loso                   # Stage 2 encoder (CPU, minutes)
+python v3_encoder.py --dataset casinolimit
+python v3_headroom.py --dataset camlds --stage 2 --workers 6
+python v3_headroom.py --dataset casinolimit --goal privesc --stage 2 --workers 6
+python v3_headroom.py --dataset casinolimit --goal none --stage 2 --workers 6
+python v3_stage2.py                                            # gate report
+python v3_headroom.py --dataset camlds --stage audit --workers 6        # audit (also casinolimit privesc, none)
+python v3_audit.py                                             # audit report
+python v3_verify.py --workers 6                                # verify and replay every saved run
 ```
 
 ## What the checks show
