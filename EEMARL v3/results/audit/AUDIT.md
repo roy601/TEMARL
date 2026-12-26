@@ -7,7 +7,7 @@ Joint coordination needs every honeypot's intention before acting (a centralised
 ## Checks 4 and 5
 
 - Leakage tests (test_v3.py, audit 4): **PASS** — 62/62 checks in 3 worlds (2026-12-26T20:57:17), with the audit checks test_audit_rule_names, test_deployable_rules_ignore_future_commands_zones_and_draws, test_independent_rules_are_local_proposals_under_the_budget, test_own_burn_posterior_reads_only_its_own_zone
-- Result verifier (v3_verify.py, audit 5): **FAIL** — 11 run folders, 16220 rule results replayed, 16220 identical (2026-12-26T21:47:54; results/VERIFY.md)
+- Result verifier (v3_verify.py, audit 5): **PASS** — 11 run folders, 16220 rule results replayed, 16220 identical (2026-12-27T00:00:03; results/VERIFY.md)
 
 ## CAM-LDS
 
@@ -784,4 +784,4 @@ Calibration under independent:predicted_burn_own. 'All logged': every active att
 
 ## Run
 
-- written 2026-12-26T21:47:56; audit runs' code identity: camlds `55856a1c7154`, cl_privesc `0dfcc911d584`, cl_none `ee4c6644bfd5`
+- written 2026-12-27T00:00:04; audit runs' code identity: camlds `55856a1c7154`, cl_privesc `0dfcc911d584`, cl_none `ee4c6644bfd5`
