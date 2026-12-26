@@ -7,7 +7,11 @@ For every results folder (results/headroom/*, results/stage2/*, results/audit/*;
   bundles       each job's bundle fingerprint equals the fingerprint of v3_setup.score_bundles(fold, seed) now
   learners      worlds with frozen learners (CAM-LDS; CasinoLimit without a goal): every (arm, fold, seed) result file
                 exists (v3_headroom.learner_values refuses a missing one) and the analysis lists every learner
-  analysis      v3_headroom.analyse on the saved jobs gives exactly the saved analysis (every number, as JSON)
+  analysis      v3_headroom.analyse on the saved jobs gives the saved analysis (every number, as JSON). Exact, or
+                equal up to floating point: the same keys and non-numbers, every number within a relative 1e-12
+                (reported as 'last bit' with the largest difference). The analysis' interval bounds and p values
+                come from scipy's t distribution, whose last bit differs between numpy/scipy builds (PC 1 against
+                the dev PC: 1e-16); its means, and every simulated number, do not
   encoders      the encoder v3 weights a run used are the weights on disk now (Stage 2, audit)
   replay        every job is run again with the code on disk now; every rule's summary, burn calibration (and own-log
                 calibration where recorded) and goal-command outcomes must be identical. No tolerance. A difference
@@ -21,7 +25,7 @@ replay, which is what shows that the edit changed no number.
   python v3_verify.py --folders stage2/camlds_camlds audit/camlds_camlds
 
 Writes results/VERIFY.json and results/VERIFY.md (with --folders: results/VERIFY_partial.*), with the machine
-(processor, Python, numpy). Exit code 1 if any check fails. It reads no evaluation run.
+(processor, Python, numpy, scipy). Exit code 1 if any check fails. It reads no evaluation run.
 """
 from __future__ import annotations
 
@@ -70,6 +74,27 @@ def _fields(rec):
                                 "goal_commands") if k in rec}
 
 
+ANALYSIS_RTOL = 1e-12                                 # floating point only; the replay has no tolerance
+
+
+def _maxrel(a, b):
+    """Largest relative difference between two JSON values (inf if their structure or a non-number differs)."""
+    if isinstance(a, bool) or isinstance(b, bool) or a is None or b is None or isinstance(a, str) or isinstance(b, str):
+        return 0.0 if a == b else math.inf
+    if isinstance(a, (int, float)) and isinstance(b, (int, float)):
+        d = abs(float(a) - float(b))
+        return 0.0 if d == 0.0 else d / max(abs(float(a)), abs(float(b)))
+    if isinstance(a, dict) and isinstance(b, dict):
+        if set(a) != set(b):
+            return math.inf
+        return max([_maxrel(a[k], b[k]) for k in a], default=0.0)
+    if isinstance(a, list) and isinstance(b, list):
+        if len(a) != len(b):
+            return math.inf
+        return max([_maxrel(x, y) for x, y in zip(a, b)], default=0.0)
+    return math.inf
+
+
 def _maxdiff(a, b):
     """Largest absolute difference between two JSON values (inf if their structure or a non-number differs)."""
     if isinstance(a, bool) or isinstance(b, bool) or a is None or b is None or isinstance(a, str) or isinstance(b, str):
@@ -89,8 +114,9 @@ def _maxdiff(a, b):
 
 def machine():
     import numpy as np
+    import scipy
     return {"processor": platform.processor(), "machine": platform.machine(), "system": platform.platform(),
-            "python": platform.python_version(), "numpy": np.__version__}
+            "python": platform.python_version(), "numpy": np.__version__, "scipy": scipy.__version__}
 
 
 def verify_world(dataset, goal, folders, workers, replay):
@@ -141,9 +167,21 @@ def verify_world(dataset, goal, folders, workers, replay):
             expect = [f"{a} {c}" for a, c in HR.LEARNERS[dataset]] if (dataset == "camlds" or res["goal"] == "none") else []
             if sorted(expect) != ana["learners"]:
                 bad.append(f"learners: {ana['learners']} instead of {sorted(expect)}")
-            if _norm(w, ana) != res["analysis"]:
-                diff = [k for k in res["analysis"] if _norm(w, ana).get(k) != res["analysis"][k]]
-                bad.append(f"analysis recomputed from the saved jobs differs in: {diff}")
+            now_ana = _norm(w, ana)
+            if now_ana == res["analysis"]:
+                rec["analysis"] = "identical"
+            else:
+                diff = [k for k in res["analysis"] if now_ana.get(k) != res["analysis"][k]]
+                rdiff = _maxrel(res["analysis"], now_ana)
+                if rdiff <= ANALYSIS_RTOL:
+                    rec["analysis"] = f"last bit (relative {rdiff:.1e})"
+                    rec["analysis_last_bit"] = {"keys": diff, "max_relative_difference": rdiff}
+                else:
+                    rec["analysis"] = "different"
+                    bad.append(f"analysis recomputed from the saved jobs differs in: {diff} (largest relative "
+                               f"difference {rdiff:.3g})" if math.isfinite(rdiff) else
+                               f"analysis recomputed from the saved jobs differs in: {diff} (in structure or a "
+                               f"non-number)")
         except Exception as ex:                       # e.g. a missing learner file
             bad.append(f"analysis: {type(ex).__name__}: {ex}")
         if res.get("encoders"):
@@ -212,18 +250,21 @@ def write_md(out, path):
          "Every saved development run of `results/` checked and run again with the code on disk "
          f"({'full replay' if out['replay'] else 'no replay'}). No evaluation run is read. Written {out['written']}.", "",
          "Machine: " + ", ".join(f"{k} {v}" for k, v in out.get("machine", {}).items()) + ".", "",
-         "| Run folder | Stage | Rules | Jobs | Code as written | Learners | Replay identical | Result |",
-         "|---|---|---|---|---|---|---|---|"]
+         "| Run folder | Stage | Rules | Jobs | Code as written | Learners | Analysis recomputed | Replay identical | Result |",
+         "|---|---|---|---|---|---|---|---|---|"]
     for rel, r in out["folders"].items():
         rp = r.get("replay")
         L.append(f"| {rel} | {r['stage']} | {r['rules']} | {r['jobs']} | {'same' if r['same_code'] else 'earlier'} | "
-                 f"{len(r.get('learners', []))} | {(str(rp['identical']) + '/' + str(rp['rules'])) if rp else '-'} | "
+                 f"{len(r.get('learners', []))} | {r.get('analysis', '-')} | "
+                 f"{(str(rp['identical']) + '/' + str(rp['rules'])) if rp else '-'} | "
                  f"**{'PASS' if r['passed'] else 'FAIL'}** |")
     probs = [(rel, p) for rel, r in out["folders"].items() for p in r["problems"]]
     L += ["", "Problems: " + ("none." if not probs else ""), ""]
     L += [f"- {rel}: {p}" for rel, p in probs]
     L += ["", "'earlier' = the run was written before a later edit of a v3 file; the exact replay with the code on disk "
-          "is what accepts it.", "", f"**Overall: {'PASS' if out['passed'] else 'FAIL'}** ({out['seconds']:.0f}s)", ""]
+          "is what accepts it. 'last bit' = the recomputed analysis equals the saved one up to floating point (relative "
+          f"{ANALYSIS_RTOL:g}): its t-interval bounds and p values differ in the last bit between numpy/scipy builds; "
+          "means and simulated numbers are compared exactly.", "", f"**Overall: {'PASS' if out['passed'] else 'FAIL'}** ({out['seconds']:.0f}s)", ""]
     Path(path).write_text("\n".join(L), encoding="utf-8")
 
 
@@ -259,7 +300,10 @@ def main(argv=None):
                     folders[rel] = {"stage": "?", "rules": 0, "jobs": 0, "same_code": False, "passed": False,
                                     "problems": [f"verifier process failed with exit code {code}"]}
                 continue
-            folders.update(json.loads(part.read_text(encoding="utf-8")))
+            got = json.loads(part.read_text(encoding="utf-8"))
+            if set(got) != set(rels):
+                raise RuntimeError(f"verifier world {dataset}/{goal} returned {sorted(got)} for {rels}")
+            folders.update(got)
     order = [f"{k}/{x}" for k in KINDS for x in sorted(p.split("/", 1)[1] for p in folders if p.startswith(k + "/"))]
     out = {"study": "EEMARL v3 result verification (audit 5)", "written": time.strftime("%Y-%m-%dT%H:%M:%S"),
            "replay": not a.no_replay, "machine": machine(), "folders": {k: folders[k] for k in order},

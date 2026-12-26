@@ -1,8 +1,8 @@
 # EEMARL v3 plan
 
 Version 0.4, 2026-12-26. **Status: Stage 0 done; Stage 1 done on development data (GO, section 5.1); Stage 2 in
-progress: first pass done, G1 passes on CAM-LDS and fails on CasinoLimit (section 5.2); audit code done, run on PC 1
-pending (section 5.3); 62 checks pass.** CasinoLimit goal rule: `privesc` (the study owner's decision, 2026-12-26).
+progress: first pass done, G1 passes on CAM-LDS and fails on CasinoLimit (section 5.2); audit done on PC 1 (section
+5.3); 62 checks pass.** CasinoLimit goal rule: `privesc` (the study owner's decision, 2026-12-26).
 Nothing is frozen. No evaluation run has been read by any v3 code.
 
 EEMARL = Encoder-Enhanced Multi-Agent Reinforcement Learning for Adaptive Honeypot Deception. Four fixed honeypots
@@ -269,7 +269,46 @@ still have less information than it.
 
 Checks run on the dev PC before the audit run: 62 of 62 tests pass; the verifier's fast checks pass on all 8 earlier
 run folders, and a corrupted copy of a run fails as it should (missing job, recomputed analysis, one changed number
-found by the replay). Results: pending (PC 1).
+found by the replay).
+
+**Result (PC 1, 2026-12-26; development data; report `results/audit/AUDIT.md`).** Selftest 62/62 on PC 1. Every one of
+the 16,220 saved rule results of the 11 run folders replays identically on PC 1 (another CPU and numpy build than the
+dev PC). Recomputing the analysis from the saved jobs gives the saved numbers; only t-interval bounds and p values
+differ, in the last bit (relative ≤ 5e-15, scipy's t distribution in another build), which the verifier now reports as
+'last bit' instead of failing. The audit runs reproduce Stage 2 exactly (520 of 520 shared results per world). Joint −
+independent, mean of fold means [95% interval]:
+
+| | CAM-LDS | CasinoLimit privesc | CasinoLimit, no goal |
+|---|---|---|---|
+| Joint − independent, E1 (lookup / predicted) | +0.73 / +0.90 | +2.34 / +1.89 | +3.21 / +2.88 |
+| … of which partner provision (main effect, E1) | +0.38 / +0.58 | all of it | all of it |
+| Slot priority, cheap fallback (main effects, E1) | +0.09 to +0.25 | exactly 0 | exactly 0 |
+| At the joint rule's spending (independent subsidised), E1 | +0.63 [0.59, 0.67] / +0.82 [0.74, 0.89] | +2.05 [1.90, 2.21] / +2.27 [2.15, 2.39] | +2.85 [2.64, 3.05] / +3.04 [2.89, 3.18] |
+| At the independent rule's spending (joint priced), E1 | +0.47 [0.43, 0.52] / **−1.10** [−1.20, −0.99] | not reachable (0/20 seeds) | not reachable (0/20 seeds) |
+| Deployable rule dominating a frozen learner (E1, P1, depth, cost) | none | no learners | none |
+| Deployable rule dominating best_fixed | 139 rules | none | none |
+| Own − shared decoy log, cost per bundle | +0.19 to +1.25 | +0.12 to +6.42 | +0.31 to +19.30 |
+| Burn posterior ECE in view, shared / own log | 0.004 / 0.069 | 0.001 / 0.203 | 0.001 / 0.379 |
+
+Reading:
+
+1. **Joint coordination is mostly partner provision.** Supplying a high partner for a lure elsewhere carries most of
+   the joint rule's gain on CAM-LDS and all of it on CasinoLimit. On CasinoLimit the slot priority and the cheap
+   fallback change nothing: more than K = 2 zones never want a high response at once there. A learned coordination
+   claim must therefore be about partner provision, which needs to know that another honeypot is luring.
+2. **The gain is not only more spending, but it depends on the budget.** Subsidising the independent rule up to the
+   joint rule's spending leaves joint ahead on every dataset (+0.6 to +3.0 E1, lower cost per engaged). Pricing the
+   joint rule down to the independent rule's spending keeps it ahead with the lookup (+0.47), but with the encoder's
+   predictions it falls behind (−1.10 E1, CAM-LDS). On CasinoLimit the joint rule cannot be priced down that far,
+   because partner provision is not priced.
+3. **No deployable rule dominates a frozen learner**, on either dataset with learners. On CAM-LDS many rules dominate
+   best_fixed; on CasinoLimit none does (fixed low_network stays on the frontier). The learners' actors see more than
+   the rules (above), so this is not a like-for-like information comparison.
+4. **The burn posterior needs a shared decoy log.** With only its own log a honeypot spends more (up to +19.3 per
+   bundle on CasinoLimit) for at most +0.28 E1, and its posterior is badly calibrated: on CasinoLimit without a goal its
+   Brier score is worse than the base rate (0.404 against 0.218). The shared log stays calibrated (ECE ≤ 0.005).
+   Every `_burn` result therefore assumes a deception console that pools the decoys' logs; this is stated as a world
+   assumption, not shown to be deployable without one.
 
 ## 6. Components
 
