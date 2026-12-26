@@ -2,9 +2,8 @@
 
 Version 0.5, 2026-12-27. **Status: Stage 0 done; Stage 1 done on development data (GO, section 5.1); Stage 2 in
 progress: first pass done, G1 passes on CAM-LDS and fails on CasinoLimit (section 5.2); audit done on PC 1 (section
-5.3); 62 checks pass. Stage 3 (CAM-LDS only): 0.2 full run on PC 1 failed the gate on P1 (−3.7%, MF4); 0.3 (rule
-branch + slot-order feature) passes 10 checks and matches the teacher on the worst cells; its full run on PC 1 is
-pending (section 5.4).** CasinoLimit goal rule: `privesc` (the study owner's decision, 2026-12-26).
+5.3); 62 checks pass. Stage 3 (CAM-LDS only) done on development data: 0.2 failed the gate on P1 (−3.7%, MF4); 0.3
+(rule branch + slot-order feature) PASSES (every endpoint within 0.14% of the teacher; section 5.4).** CasinoLimit goal rule: `privesc` (the study owner's decision, 2026-12-26).
 Nothing is frozen. No evaluation run has been read by any v3 code.
 
 EEMARL = Encoder-Enhanced Multi-Agent Reinforcement Learning for Adaptive Honeypot Deception. Four fixed honeypots
@@ -81,7 +80,7 @@ CasinoLimit world is the frozen transfer world spec for spec (tested).
 | 0 | v3 world wiring, CasinoLimit goal, deployable burn posterior, rules, 30 checks (regression, leakage, goal) | any PC | All checks pass; frozen numbers reproduced exactly | **done** |
 | 1 | Headroom: every rule by information level on the learners' own development bundles | any PC (CPU, ~30 min) | Per endpoint and dataset: headroom ≥ 2 × minimum against each comparator (section 5.1) | **done (development data): GO, see 5.1** |
 | 2 | Encoder v3 on development folds, judged as a decision rule: the joint rule on its predictions (level `predicted`) in the Stage 1 harness | any PC (CPU: minutes) | G1–G4 of section 5.2 | first pass done (encoder 0.2): G1 CAM-LDS pass, CasinoLimit fail; G2 pass; G3 fail; G4 pass |
-| 3 | v3 actor inputs (decision features, deception memory); greedy rule on predictions; behaviour cloning | PC 1 | BC policy within 2% of its rule on every endpoint | CAM-LDS only. 0.2: FAIL (P1 −3.7%, MF4). 0.3 (10 checks): worst cells match the teacher; full run on PC 1 pending (section 5.4) |
+| 3 | v3 actor inputs (decision features, deception memory); greedy rule on predictions; behaviour cloning | PC 1 | BC policy within 2% of its rule on every endpoint | **done (development data, CAM-LDS): 0.3 PASS** (within 0.14% on every endpoint); 0.2 FAIL (P1 −3.7%); section 5.4 |
 | 4 | MARL: MAPPO with counterfactual team credit, local cost, cost Lagrangian, announce-then-act; equal HPO for all learned arms | PC 1, ~1 day | Development pilot | |
 | 5 | Development pilot → power analysis → CRITERIA_v3 (minima, seeds, folds); **the study owner freezes it** | PC 1 | Frozen criteria | |
 | 6 | Confirmation on both datasets, opened once (**the study owner's decision**) | PC 1, 10–15 h per dataset | – | |
@@ -399,7 +398,36 @@ First cells of 0.3 (dev PC; the seeds where 0.2 lost most; development data; not
 | `bc_team_joint` MF1 s15 | 0.993 | 0.9992 | 9.378 / 9.378 | 0.251 / 0.251 |
 | `bc_local_independent` MF4 s10 | 0.991 | 1.0000 | 10.071 / 10.071 | 0.172 / 0.172 |
 
-The full 0.3 run (60 cells) is for PC 1 (`Run-Stage3.ps1`, unchanged).
+**Full run of 0.3 (PC 1, 2026-12-27, 60 cells, 12.9 min; `results/stage3/STAGE3.md`; 10 checks pass): gate PASS.**
+
+| Arm | E1 BC / teacher | P1 BC / teacher | depth BC / teacher | cost per engaged BC / teacher | Agreement (honeypot-ticks / joint ticks) |
+|---|---|---|---|---|---|
+| `bc_team_joint` | 10.665 / 10.666 (−0.01%) | 0.257 / 0.257 (−0.14%) | 8.202 / 8.205 (−0.03%) | 0.636 / 0.636 | 0.9994 / 0.9978 |
+| `bc_local_joint` | 9.763 / 10.666 (−8.5%) | 0.209 / 0.257 (−18.8%) | 7.690 / 8.205 (−6.3%) | 0.631 / 0.636 | 0.957 / 0.830 |
+| `bc_local_independent` | 9.763 / 9.763 | 0.209 / 0.209 | 7.690 / 7.690 | 0.631 / 0.631 | 1.000 / 1.000 |
+
+Mean of fold means over seeds 10–19 of MF1 and MF4. The teacher's summary equals its Stage 2 job in every cell.
+
+Reading (development data):
+1. **The v3 actor reproduces the joint rule.**
+   - Every endpoint is within 0.14% of the teacher, on both folds; the worst seed loses 0.0028 P1.
+   - The cause of the 0.2 failure is confirmed: once the network can read only the rule's inputs, the control is exact
+     on every MF4 seed.
+   - Stage 4 can start from this policy, which is the joint rule.
+2. **With local information, imitating the joint rule gives exactly the independent rule.**
+   - In all 20 cells, `bc_local_joint` has the same outcomes as the independent rule (E1, P1, depth, cost, exposure,
+     lures, dead ends).
+   - So the whole joint gain at this information level (+0.90 E1, +0.048 P1; section 5.3, Table 1) needs information
+     from other zones: a shared console or messages. A local actor cannot learn it from its own observations.
+   - For Stage 4 this decides the comparison. IPPO and MAPPO with local inputs can reach at most the independent rule
+     by imitation, and any coordination must come from messages (announce-then-act). With team inputs, coordination
+     comes from the shared information, and the critic and credit rule are what is left to compare.
+3. **Where the start stands against the frozen learners** (reference, not a gate):
+   - Against MAPPO_CF_silent the BC start is lower on E1 (10.67 vs 11.05), P1 (0.257 vs 0.376) and depth (8.20 vs
+     8.84), and better on cost per engaged command (0.636 vs 0.714).
+   - Stage 4 has to add about +0.12 P1 and +0.4 E1 without giving back the cost.
+4. **Reproducibility.** BC training is deterministic on one computer, not across computers. The `actor.pt` files of
+   this run (PC 1) are the Stage 4 start.
 
 ## 6. Components
 
