@@ -6,7 +6,7 @@ The plan to make EEMARL win on E1, P1, depth and cost per engaged command on bot
 and its own byte identity is part of every v3 code identity.
 
 Status (2026-12-26): **Stage 0 done**, **Stage 1 done on development data** (headroom: GO on all four endpoints on
-both datasets with privileged information; PLAN.md section 5.1), **Stage 2 first pass done** (encoder v3 0.2 judged as a decision rule; gate in PLAN.md section 5.2: G1 passes on CAM-LDS (+1.65 E1 over the lookup) and fails on CasinoLimit (+0.56); G2 and G4 pass; G3 fails (no predictor beats repeat_previous on unseen attack families); reports in `results/stage2/`). **Audit code done** (the reviewer's five missing checks: coordination factorial, matched spending and Pareto frontier, own vs shared burn log, stronger leakage tests, result verifier; PLAN.md section 5.3); 62 checks pass; audit run on PC 1: every saved result replays identically on both PCs; joint coordination is mostly partner provision, not only more spending; no deployable rule dominates a frozen learner; the burn posterior needs a shared decoy log. CasinoLimit goal rule: `privesc` (the study
+both datasets with privileged information; PLAN.md section 5.1), **Stage 2 first pass done** (encoder v3 0.2 judged as a decision rule; gate in PLAN.md section 5.2: G1 passes on CAM-LDS (+1.65 E1 over the lookup) and fails on CasinoLimit (+0.56); G2 and G4 pass; G3 fails (no predictor beats repeat_previous on unseen attack families); reports in `results/stage2/`). **Audit code done** (the reviewer's five missing checks: coordination factorial, matched spending and Pareto frontier, own vs shared burn log, stronger leakage tests, result verifier; PLAN.md section 5.3); 62 checks pass; audit run on PC 1: every saved result replays identically on both PCs; joint coordination is mostly partner provision, not only more spending; no deployable rule dominates a frozen learner; the burn posterior needs a shared decoy log. **Stage 3 (CAM-LDS only, 2026-12-27): code done** (behaviour cloning of `joint:predicted` from decision features and deception memory; 9 checks pass; one local cell per arm: the team actor is within 0.7% of the rule on every endpoint; PLAN.md section 5.4); the full run (60 cells) is for PC 1 (`Run-Stage3.ps1`). CasinoLimit goal rule: `privesc` (the study
 owner's decision). Nothing is frozen and no evaluation run has been read.
 
 ## Files
@@ -22,6 +22,9 @@ owner's decision). Nothing is frozen and no evaluation run has been read.
 | `v3_headroom.py` | Stage 1 (`--stage 1`, default), Stage 2 (`--stage 2`) and the audit (`--stage audit`, also records the own-log burn calibration and both logs' calibration on the decision-relevant (honeypot, attack-in-view) pairs): rules on the learners' own development score bundles, paired by seed; gates against best_fixed, the best deployable rule and the frozen learners. A missing frozen learner file now stops the analysis |
 | `v3_stage2.py` | Stage 2 gate G1–G4 from the encoder and decision-rule files, plus a regression check against Stage 1 (no simulation) |
 | `v3_audit.py` | Audit analysis (no simulation): coordination factorial, matched-spending comparison and Pareto frontier of the same rule's four outcomes, own vs shared burn log; regression against Stage 2 |
+| `v3_stage3.py` | Stage 3 (CAM-LDS): decision features (own zone block, the four zone blocks with each zone's want, up to three attack slots with encoder v3's predictions, burn posterior, goal hazard), deception memory, team / local information scope, a hand decoder (sufficiency), the BC actor (DeepSets over attack slots), DAgger behaviour cloning on training bundles, greedy scoring with the teacher on the learners' development score bundles, gate report |
+| `test_stage3.py` | Stage 3 checks (sufficiency, teacher, leakage: score-only proxy, future perturbation, local scope; memory; scoring path; slot-order invariance; determinism); writes `results/SELFTEST_STAGE3.json` |
+| `Run-Stage3.ps1` | Stage 3 on PC 1: selftest, smoke, 60 cells, gate report (keeps the computer awake; the `actor.pt` files stay there for Stage 4) |
 | `v3_verify.py` | Result verifier: completeness of every run folder, bundle fingerprints, learner files, the analysis recomputed from the jobs, encoder weights, and a full replay of every job (no tolerance) |
 | `test_v3.py` | Checks in three groups (regression, leakage, goal, Stage 2 encoder and history levels, audit 4: future commands/zones/draws, independent = own proposals + the simulator's budget, own-log posterior); the rule checks use random stub weights; writes `results/SELFTEST.json` |
 | `Run-Headroom.ps1` | The same as below on any computer (PC 1 optional: no GPU, no encoder) |
@@ -30,6 +33,7 @@ owner's decision). Nothing is frozen and no evaluation run has been read.
 | `results/encoder/<dataset>/` | `ENCODER.md`, `ENCODER.json`; `<fold>/weights.npz` (the ensemble and the training runs' technique sets) |
 | `results/stage2/` | `<dataset>_<goal>/` as in Stage 1, and `STAGE2.md`, `STAGE2.json` (the gate) |
 | `results/audit/` | `<dataset>_<goal>/` as in Stage 1 (146 audit rules), and `AUDIT.md`, `AUDIT.json` |
+| `results/stage3/` | `STAGE3.md`, `STAGE3.json` (the gate) and `cells/<arm>/<fold>/s<seed>/result.json` (+ `actor.pt`, not committed) |
 | `results/VERIFY.md`, `VERIFY.json`, `SELFTEST.json` | Result verification and selftest records |
 | `results/stage2_iterations/v0.1/` | Reports of encoder 0.1 (superseded by 0.2: longer training, novelty fallback) |
 
@@ -49,6 +53,10 @@ python v3_stage2.py                                            # gate report
 python v3_headroom.py --dataset camlds --stage audit --workers 6        # audit (also casinolimit privesc, none)
 python v3_audit.py                                             # audit report
 python v3_verify.py --workers 6                                # verify and replay every saved run
+python test_stage3.py                                          # Stage 3 checks
+python v3_stage3.py --smoke                                     # Stage 3 smoke (temporary folder)
+python v3_stage3.py --workers 6                                 # Stage 3: 3 arms x MF1, MF4 x seeds 10-19, then the report
+python v3_stage3.py --report                                    # Stage 3 gate report only
 ```
 
 ## What the checks show

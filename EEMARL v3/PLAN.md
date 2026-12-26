@@ -1,8 +1,9 @@
 # EEMARL v3 plan
 
-Version 0.4, 2026-12-26. **Status: Stage 0 done; Stage 1 done on development data (GO, section 5.1); Stage 2 in
+Version 0.5, 2026-12-27. **Status: Stage 0 done; Stage 1 done on development data (GO, section 5.1); Stage 2 in
 progress: first pass done, G1 passes on CAM-LDS and fails on CasinoLimit (section 5.2); audit done on PC 1 (section
-5.3); 62 checks pass.** CasinoLimit goal rule: `privesc` (the study owner's decision, 2026-12-26).
+5.3); 62 checks pass. Stage 3 (CAM-LDS only) code done, 9 checks pass, one local cell per arm; the full run on PC 1
+is pending (section 5.4).** CasinoLimit goal rule: `privesc` (the study owner's decision, 2026-12-26).
 Nothing is frozen. No evaluation run has been read by any v3 code.
 
 EEMARL = Encoder-Enhanced Multi-Agent Reinforcement Learning for Adaptive Honeypot Deception. Four fixed honeypots
@@ -79,7 +80,7 @@ CasinoLimit world is the frozen transfer world spec for spec (tested).
 | 0 | v3 world wiring, CasinoLimit goal, deployable burn posterior, rules, 30 checks (regression, leakage, goal) | any PC | All checks pass; frozen numbers reproduced exactly | **done** |
 | 1 | Headroom: every rule by information level on the learners' own development bundles | any PC (CPU, ~30 min) | Per endpoint and dataset: headroom ≥ 2 × minimum against each comparator (section 5.1) | **done (development data): GO, see 5.1** |
 | 2 | Encoder v3 on development folds, judged as a decision rule: the joint rule on its predictions (level `predicted`) in the Stage 1 harness | any PC (CPU: minutes) | G1–G4 of section 5.2 | first pass done (encoder 0.2): G1 CAM-LDS pass, CasinoLimit fail; G2 pass; G3 fail; G4 pass |
-| 3 | v3 actor inputs (decision features, deception memory); greedy rule on predictions; behaviour cloning | PC 1 | BC policy within 2% of its rule on every endpoint | |
+| 3 | v3 actor inputs (decision features, deception memory); greedy rule on predictions; behaviour cloning | PC 1 | BC policy within 2% of its rule on every endpoint | CAM-LDS only; code done (`v3_stage3.py` 0.2, 9 checks); one local cell per arm (section 5.4); full run on PC 1 pending |
 | 4 | MARL: MAPPO with counterfactual team credit, local cost, cost Lagrangian, announce-then-act; equal HPO for all learned arms | PC 1, ~1 day | Development pilot | |
 | 5 | Development pilot → power analysis → CRITERIA_v3 (minima, seeds, folds); **the study owner freezes it** | PC 1 | Frozen criteria | |
 | 6 | Confirmation on both datasets, opened once (**the study owner's decision**) | PC 1, 10–15 h per dataset | – | |
@@ -310,6 +311,60 @@ Reading:
    Brier score is worse than the base rate (0.404 against 0.218). The shared log stays calibrated (ECE ≤ 0.005).
    Every `_burn` result therefore assumes a deception console that pools the decoys' logs; this is stated as a world
    assumption, not shown to be deployable without one.
+
+### 5.4 Stage 3: behaviour cloning of the decision rule (CAM-LDS, development data)
+
+Decided by the study owner on 2026-12-27: Stage 3 on CAM-LDS only; the teacher is `joint:predicted` (the joint rule on
+encoder v3's predicted scores; the lowest cost per engaged command of the strong deployable rules, no subsidy, no
+shared-log burn levels). Code: `v3_stage3.py` 0.2, checks `test_stage3.py`, PC 1 command `Run-Stage3.ps1`.
+
+**Design** (fixed before the run; the full description is in the docstring of `v3_stage3.py`).
+- Actor input per honeypot (deployable, past only), 191 values:
+  - global: K, partner capacity, tick, own zone, own place in the rotating priority;
+  - the own zone block in a fixed place, then the four zone blocks in rotating-priority order. A block holds the
+    zone's want under the teacher's information (has a want, high or not, which high class, which cheap class,
+    margin), attacks seen and wired there, and their largest burn posterior, goal hazard and P(next command there);
+  - up to three attack slots (DeepSets): predicted and last-command response scores, P(moved), goal hazard, burn
+    posterior, novelty fallback, commands logged, and where the attack is relative to the honeypot;
+  - deception memory: the honeypot's own last 4 executed responses and its own decoy-log outcomes.
+- Two information scopes:
+  - **team**: every honeypot's view, i.e. a deception console with a shared attack log and a shared decoy log. This
+    is the joint teacher's information plus the burn posterior.
+  - **local**: the honeypot's own view, the burn posterior of its own decoy log, its own memory.
+- Sufficiency (checked): from one honeypot's team features, a hand decoder gives exactly the teacher's action for the
+  joint rule and five other coordination combinations. From the local features, the own proposals execute exactly as
+  the independent rule. So a team BC gap is a learning gap, not missing information.
+- Arms, each × MF1/MF4 × seeds 10–19:
+  - `bc_team_joint` (team, joint teacher): **the gate**;
+  - `bc_local_joint` (local, joint teacher): a diagnostic of what a decentralised actor reaches;
+  - `bc_local_independent` (local, independent teacher): a control.
+- Training: DAgger with 4 rounds × 300 training bundles; teacher share 1, 0.5, 0.25, 0. Cross-entropy, Adam. Only the
+  fold's training runs are used; encoder v3 was trained on the same runs, so its predictions there are in-sample. No
+  checkpoint selection.
+- Scoring: greedy, on the learners' own score bundles, with the teacher on the same bundles. The teacher's summary must
+  equal its saved Stage 2 job.
+
+**Development iteration (0.1 → 0.2, one cell: MF1 seed 10).**
+- In 0.1 the honeypot had to find its own zone block among the four.
+  - Agreement with the teacher on select bundles was 0.981 per honeypot-tick and 0.932 per joint tick, against 0.995
+    on fresh training bundles.
+  - The errors sat at decision boundaries: the median score gap was 0.07 at an error and 0.39 where the actor agreed.
+- 0.2 puts the own block in a fixed place: agreement 0.992 and 0.974.
+- 0.2 also gives the local scope its own decoy log and its own slot order (before, the shared ones).
+
+**First cells (0.2, MF1 seed 10 only, development data; not the gate).**
+
+| Arm | E1 BC / teacher | P1 BC / teacher | depth BC / teacher | cost per engaged BC / teacher | Agreement |
+|---|---|---|---|---|---|
+| `bc_team_joint` | 10.025 / 10.036 | 0.315 / 0.315 | 8.140 / 8.088 | 0.609 / 0.611 | 0.992 |
+| `bc_local_joint` | 8.988 / 10.036 | 0.246 / 0.315 | 7.664 / 8.088 | 0.629 / 0.611 | 0.940 |
+| `bc_local_independent` | 9.210 / 9.210 | 0.267 / 0.267 | 7.789 / 7.789 | 0.606 / 0.606 | 1.000 |
+
+Reading (one cell, to be confirmed by the full run):
+- The team actor reproduces the joint rule within 0.7% on every endpoint.
+- A local actor that imitates the joint rule falls below even the independent rule (E1 8.99 against 9.21). It cannot
+  see the other zones' intentions. Stage 4 therefore needs the team view or announce-then-act for coordination.
+- The control is exact, so the pipeline itself loses nothing.
 
 ## 6. Components
 
