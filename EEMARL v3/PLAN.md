@@ -1,9 +1,10 @@
 # EEMARL v3 plan
 
-Version 0.5, 2026-12-27. **Status: Stage 0 done; Stage 1 done on development data (GO, section 5.1); Stage 2 in
+Version 0.6, 2026-12-27. **Status: Stage 0 done; Stage 1 done on development data (GO, section 5.1); Stage 2 in
 progress: first pass done, G1 passes on CAM-LDS and fails on CasinoLimit (section 5.2); audit done on PC 1 (section
 5.3); 62 checks pass. Stage 3 (CAM-LDS only) done on development data: 0.2 failed the gate on P1 (−3.7%, MF4); 0.3
-(rule branch + slot-order feature) PASSES (every endpoint within 0.14% of the teacher; section 5.4).** CasinoLimit goal rule: `privesc` (the study owner's decision, 2026-12-26).
+(rule branch + slot-order feature) PASSES (every endpoint within 0.14% of the teacher; section 5.4). Stage 4
+pilot code ready (team inputs, the study owner's decision of 2026-12-27; 11 checks pass), not run (section 5.5).** CasinoLimit goal rule: `privesc` (the study owner's decision, 2026-12-26).
 Nothing is frozen. No evaluation run has been read by any v3 code.
 
 EEMARL = Encoder-Enhanced Multi-Agent Reinforcement Learning for Adaptive Honeypot Deception. Four fixed honeypots
@@ -81,7 +82,7 @@ CasinoLimit world is the frozen transfer world spec for spec (tested).
 | 1 | Headroom: every rule by information level on the learners' own development bundles | any PC (CPU, ~30 min) | Per endpoint and dataset: headroom ≥ 2 × minimum against each comparator (section 5.1) | **done (development data): GO, see 5.1** |
 | 2 | Encoder v3 on development folds, judged as a decision rule: the joint rule on its predictions (level `predicted`) in the Stage 1 harness | any PC (CPU: minutes) | G1–G4 of section 5.2 | first pass done (encoder 0.2): G1 CAM-LDS pass, CasinoLimit fail; G2 pass; G3 fail; G4 pass |
 | 3 | v3 actor inputs (decision features, deception memory); greedy rule on predictions; behaviour cloning | PC 1 | BC policy within 2% of its rule on every endpoint | **done (development data, CAM-LDS): 0.3 PASS** (within 0.14% on every endpoint); 0.2 FAIL (P1 −3.7%); section 5.4 |
-| 4 | MARL: MAPPO with counterfactual team credit, local cost, cost Lagrangian, announce-then-act; equal HPO for all learned arms | PC 1, ~1 day | Development pilot | |
+| 4 | MARL: MAPPO with counterfactual team credit, local cost, cost Lagrangian, announce-then-act; equal HPO for all learned arms | PC 1, ~1 day | Development pilot | **pilot code ready (team inputs; section 5.5), not run** |
 | 5 | Development pilot → power analysis → CRITERIA_v3 (minima, seeds, folds); **the study owner freezes it** | PC 1 | Frozen criteria | |
 | 6 | Confirmation on both datasets, opened once (**the study owner's decision**) | PC 1, 10–15 h per dataset | – | |
 | 7 | Third dataset, independent test | PC 1 | Dataset passes R1–R9 | |
@@ -428,6 +429,75 @@ Reading (development data):
    - Stage 4 has to add about +0.12 P1 and +0.4 E1 without giving back the cost.
 4. **Reproducibility.** BC training is deterministic on one computer, not across computers. The `actor.pt` files of
    this run (PC 1) are the Stage 4 start.
+
+### 5.5 Stage 4 development pilot (CAM-LDS, team inputs; design, not run)
+
+`v3_stage4.py`, `test_stage4.py` (11 checks pass), `Run-Stage4.ps1`. Development data only. Values fixed before any
+Stage 4 result and not tuned.
+
+**Inputs.** Team scope (the study owner's decision, 2026-12-27): every honeypot sees the deception console of Stage 3.
+Announce-then-act is not used here; it becomes an ablation.
+
+**Arms.** All arms share the inputs, warm start, reward, cost Lagrangian, budget and values.
+
+| Arm | Critic | Credit | Role |
+|---|---|---|---|
+| `mappo_cf` | central: simulator global state + own features (training only) | counterfactual for the team terms; own cost as a direct local term | EEMARL v3 |
+| `ippo` | local: the honeypot's own actor features | GAE of the team reward | comparator (b), strict IPPO |
+| `ippo_cf` | local | as `mappo_cf` | attribution: credit rule without the central critic |
+
+**Training.**
+- Reward with a cost Lagrangian on cost ≤ c*·engaged commands, with c* = 0.65 (the BC start: 0.636).
+  - λ starts at 0 and moves by the rollout's cost per engaged command minus c*. There is no cost ramp.
+  - With λ = 0 the reward is the multifront training reward.
+- Counterfactual branch: the same tick replayed with this honeypot answering ordinary.
+  - The value part needs the honeypot's features in the branch, so the feature state is forked.
+  - An independent replay of both branches checks it.
+- Warm start: Stage 3's `bc_team_joint` actor of the same fold and seed.
+  - The BC logits are nearly deterministic (MF4 s10: median margin 29), so PPO would never sample another response.
+  - The rule branch's last layer is therefore multiplied by a power of two. Greedy actions stay exactly the same.
+  - The pilot runs two scales for every arm: 0.25 and 0.125.
+- Other settings:
+  - a KL anchor to the start, falling from 1 to 0 at half the budget;
+  - 10 critic-only updates first;
+  - learning rates falling linearly to 0;
+  - a constant entropy coefficient of 0.01;
+  - the frozen budget (696,320 joint ticks) and v.1's hyperparameters.
+
+**Selection.**
+- Candidates: the start and 10 checkpoints, on 120 selection bundles.
+- Admissible: P1 ≥ the start's − 0.02, and cost per engaged ≤ max(c*, the start's).
+- Chosen: the highest E1, then P1.
+- Scoring: on the learners' own score bundles. The start's score must equal its Stage 3 result.
+
+**Size.** 3 arms × 2 scales × MF1, MF4 × seeds 10–14 = 60 cells. A cell takes about 16–20 min on one core, so the run
+takes about 1–1.5 h on PC 1.
+
+**Local checks before the run** (dev PC, MF4 s10, a local Stage 3 0.3 actor; development data).
+- Scale 0.25, 40 updates with a compressed schedule: 1.4% of rollout decisions differ from the rule.
+  - The greedy policy hardly moves: selection E1 goes from 12.475 to 12.500 (`mappo_cf`) and 12.475 (`ippo`).
+  - λ stays 0, since the rollout cost per engaged is 0.58–0.61.
+- Scale 0.125, 10 updates: 12% of decisions differ from the rule at the start.
+  - The policy sharpens again (entropy 0.48 → 0.21), and the greedy policy is nearly unchanged.
+  - Most single deviations from the joint rule are worse, so the learner moves back.
+
+**What the pilot answers.**
+- Does PPO add anything beyond the joint rule? The "chosen = start" count and each arm − start show this.
+- `mappo_cf` − `ippo`, and `mappo_cf` − `ippo_cf` (whether the critic or the credit rule makes a difference).
+- `mappo_cf` − comparator (a).
+
+**Comparator (a) under PLAN 8.2's draft rule** (highest E1 among 59 deployable rules; seeds 10–19, same bundles).
+
+| Rule | E1 | P1 | depth | cost per engaged |
+|---|---|---|---|---|
+| `joint:predicted_burn+low` (comparator (a)) | 11.105 | 0.255 | 8.511 | 0.790 |
+| `joint:predicted` (the start) | 10.666 | 0.257 | 8.205 | 0.636 |
+
+- The start loses E1 by 0.44 and depth by 0.31, ties on P1, and is cheaper per engaged command.
+- To win E1 against (a) with the 0.5 minimum, PPO must add about +0.95 E1.
+- A meaningful way is selective standing decoys: a low response in an idle zone only where an attacker is likely to
+  arrive. The features hold P(stay) and the goal hazard. A fixed `+low` rule pays for every idle zone.
+- With c* = 0.65 the Lagrangian also limits this, so a win on cost against (b) requires the cost not to rise.
 
 ## 6. Components
 
