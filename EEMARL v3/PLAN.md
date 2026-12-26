@@ -275,7 +275,8 @@ found by the replay).
 the 16,220 saved rule results of the 11 run folders replays identically on PC 1 (another CPU and numpy build than the
 dev PC). Recomputing the analysis from the saved jobs gives the saved numbers; only t-interval bounds and p values
 differ, in the last bit (relative ≤ 5e-15, scipy's t distribution in another build), which the verifier now reports as
-'last bit' instead of failing. The audit runs reproduce Stage 2 exactly (520 of 520 shared results per world). Joint −
+'last bit' instead of failing. Verification on PC 1 after that fix: **PASS** (11 folders, 16,220 of 16,220 replayed
+results identical; commit 0dec849ff). The audit runs reproduce Stage 2 exactly (520 of 520 shared results per world). Joint −
 independent, mean of fold means [95% interval]:
 
 | | CAM-LDS | CasinoLimit privesc | CasinoLimit, no goal |
