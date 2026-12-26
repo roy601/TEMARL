@@ -17,7 +17,8 @@ Actor input (deployable: past only; built in float64, cast to float32 for the ne
   zones     four blocks in rotating-priority order (the order in which the simulator and the joint rule break ties).
             Per zone: is it me, which zone, its want under the teacher's information level (has a want, wants high,
             which high class, which cheap class, margin), attacks seen and wired there, their largest burn posterior,
-            goal hazard and P(next command executes there)
+            goal hazard, P(next command executes there), and (0.3) its place in the teacher's slot order among the
+            zones that want high (one-hot; computed exactly from the margins and the rotating priority)
   attacks   up to three attack slots (DeepSets: one shared encoder, sum and max pooling; slots by first appearance).
             Per attack: where it is relative to me (seen in my zone, wired to me, in another honeypot's view), the
             predicted response scores of its next command (encoder v3: the teacher's own numbers), the response scores
@@ -32,9 +33,19 @@ Scopes
   local     the honeypot's own view only (attacks seen in its zone or wired to it, with their logged history from the
             shared attack log, as v3_rules' predicted level), the burn posterior of its OWN decoy log, attack slots by
             first appearance in its own view, and its own memory; the other zones' blocks hold only their identity
-Sufficiency (test_stage3.py): from the team features alone a hand decoder gives exactly the joint teacher's actions;
-from the local features alone the own proposals give, after the simulator's budget, exactly the independent rule's
-executed actions. A BC gap is therefore a learning gap, not missing information (team scope).
+Sufficiency (test_stage3.py): from the team features alone a hand decoder gives exactly the joint teacher's actions,
+and so does a second decoder that reads only the RULE_IDX inputs; from the local features alone the own proposals give,
+after the simulator's budget, exactly the independent rule's executed actions. A BC gap is therefore a learning gap,
+not missing information (team scope).
+
+Actor (0.3). logits = rule(x[RULE_IDX]) + extra(x). The rule branch reads only what the rule decides on (K, partner
+capacity, and per block: is-me, has a want, wants high, high class, cheap class, place in the slot order). The extra
+branch reads every input (attack slots by DeepSets); its last layer starts at zero, and behaviour cloning trains the
+rule branch only, so the BC policy is a function of the rule inputs alone; Stage 4 trains both. Reason (development
+data, 0.2, full run on PC 1): the single network failed the gate on P1 (-3.7%; MF4 -7.5%), and even the control (the
+independent rule, a function of four flags) agreed only 0.993 on MF4 select bundles against 1.000 on training bundles:
+the network also used inputs that the rule ignores (zone identity, tick, margins, attack scores), whose relation to the
+action differs between a fold's training runs and its select runs.
 
 Arms (each development fold x learner seed)
   bc_team_joint         team scope,  teacher joint:predicted        the gate
@@ -73,7 +84,7 @@ import numpy as np
 
 import v3_setup as V  # noqa: E402  first
 
-VERSION = "EEMARL v3 stage 3 0.2 (2026-12-27)"
+VERSION = "EEMARL v3 stage 3 0.3 (2026-12-27)"
 HERE = V.HERE
 OUT = V.RESULTS / "stage3"
 DATASET = "camlds"
@@ -108,7 +119,8 @@ Z_WANT = Z_ZONE + N_AG
 Z_HIGH, Z_HI5, Z_CHEAP = Z_WANT + 1, Z_WANT + 2, Z_WANT + 3
 Z_MARGIN = Z_CHEAP + 3
 Z_SEEN, Z_WIRED, Z_BURN, Z_GOAL, Z_STAY = (Z_MARGIN + 1 + k for k in range(5))
-Z_DIM = Z_STAY + 1                                   # 17
+Z_PRIO = Z_STAY + 1                                  # 0.3: place in the teacher's slot order among high wants (one-hot)
+Z_DIM = Z_PRIO + N_AG                                # 21
 S_PRESENT, S_HERE, S_WIRED, S_OTHER, S_PRED = 0, 1, 2, 3, 4
 S_LAST = S_PRED + NA
 S_MOVED, S_GOAL, S_BURN, S_NOVEL, S_N = (S_LAST + NA + k for k in range(5))
@@ -118,8 +130,16 @@ O0 = G_DIM                                           # the honeypot's own zone b
 Z0 = O0 + Z_DIM                                      # the four zone blocks in rotating-priority order
 S0 = Z0 + N_AG * Z_DIM
 M0 = S0 + N_SLOTS * SLOT_DIM
-DIM = M0 + M_DIM                                     # 191
+DIM = M0 + M_DIM                                     # 211
 STEP_NORM = 64.0
+# 0.3: the inputs of the rule branch, exactly what the joint rule decides on (decode_rule reads only these): K, partner
+# capacity, and per block (own block, then the four in rotating order) is-me, has a want, wants high, high class, cheap
+# class and place in the slot order. Everything else (zone identity, tick, margins, counts, burn, goal hazard, P(stay),
+# attack slots, memory) goes to the extra branch only.
+_RULE_Z = (Z_WANT, Z_HIGH, Z_HI5) + tuple(Z_CHEAP + k for k in range(3)) + tuple(Z_PRIO + k for k in range(N_AG))
+RULE_IDX = ((G_K, G_CAP) + tuple(O0 + z for z in _RULE_Z)
+            + tuple(Z0 + r * Z_DIM + z for r in range(N_AG) for z in (Z_ME,) + _RULE_Z))
+RULE_DIM = len(RULE_IDX)                             # 56
 
 
 def _torch():
@@ -261,6 +281,14 @@ class Features:
                     if h is not None:
                         b[Z_GOAL] = max(b[Z_GOAL], h["goal"])
                         b[Z_STAY] = max(b[Z_STAY], 1.0 if kind == "wired" else 1.0 - h["moved"])
+        # place of each high want in the teacher's slot order (heuristics.Joint: priority = larger margin first, then
+        # the rotating zone priority; rotating = the rotating zone priority), computed exactly in float64
+        rank = lambda j: (j - T) % N_AG
+        high = [j for j in W if W[j]["high"]]
+        order = sorted(high, key=rank) if self.parts[0] == "rotating" else \
+            sorted(high, key=lambda j: (-bool(W[j].get("threat")), -W[j]["margin"], rank(j)))
+        for p, j in enumerate(order):
+            blk[j][Z_PRIO + p] = 1.0
         X = np.zeros((N_AG, DIM))
         for i in range(N_AG):
             x = X[i]
@@ -277,6 +305,10 @@ class Features:
                 x[o + Z_ME] = float(j == i)
             x[O0:O0 + Z_DIM] = blk[i]
             x[O0 + Z_ME] = 1.0
+            if self.scope == "local":                  # the slot order a local honeypot can see: its own want only
+                for o in (O0, Z0 + rank(i) * Z_DIM):
+                    x[o + Z_PRIO:o + Z_PRIO + N_AG] = 0.0
+                    x[o + Z_PRIO] = float(i in W and W[i]["high"])
             for key, (j, kind, lab) in where.items():
                 if self.scope == "local" and j != i:
                     continue
@@ -327,6 +359,47 @@ def decode(x, slot="priority", denied="cheap", partner="provide"):
     return int(a[me])
 
 
+def decode_rule(x, denied="cheap", partner="provide"):
+    """As decode, but from the rule-branch inputs only (RULE_IDX; every other input is set to zero first) and with the
+    slot order read from the place features instead of the margins: the rule branch has all the rule needs."""
+    y = np.zeros(DIM)
+    idx = list(RULE_IDX)
+    y[idx] = np.asarray(x, np.float64)[idx]
+    K, cap = int(round(y[G_K] * N_AG)), int(round(y[G_CAP] * N_AG))
+    W, me, place = {}, None, {}
+    for r in range(N_AG):
+        z = y[Z0 + r * Z_DIM:Z0 + (r + 1) * Z_DIM]
+        if z[Z_ME] > 0.5:
+            me = r
+        if z[Z_WANT] > 0.5:
+            W[r] = {"high": z[Z_HIGH] > 0.5, "hi": 5 if z[Z_HI5] > 0.5 else 2,
+                    "cheap": CHEAP[int(np.argmax(z[Z_CHEAP:Z_CHEAP + 3]))]}
+        if z[Z_PRIO:Z_PRIO + N_AG].any():
+            place[r] = int(np.argmax(z[Z_PRIO:Z_PRIO + N_AG]))
+    a = np.zeros(N_AG, np.int64)
+    granted = sorted((i for i in W if W[i]["high"]), key=lambda i: place[i])[:K]
+    for i, w in W.items():
+        if i in granted:
+            a[i] = w["hi"]
+        elif w["high"]:
+            a[i] = w["cheap"] if denied == "cheap" else 0
+        else:
+            a[i] = w["cheap"]
+    slots, room = K - len(granted), {i: cap for i in granted}
+    for i in sorted(i for i in W if int(a[i]) in LURES):
+        open_p = [q for q in sorted(room) if q != i and room[q] > 0]
+        if open_p:
+            room[open_p[0]] -= 1
+            continue
+        idle = [q for q in range(N_AG) if q not in W and int(a[q]) not in HIGH]
+        if partner == "provide" and slots > 0 and idle:
+            q = idle[0]
+            a[q] = W[i]["hi"]
+            room[q] = cap - 1
+            slots -= 1
+    return int(a[me])
+
+
 def own_proposal(x):
     """The independent rule's proposal from ONE honeypot's local features: its own want's high class or cheap class."""
     for r in range(N_AG):
@@ -345,23 +418,37 @@ def make_actor(seed):
     torch.manual_seed(int(seed))
 
     class BCActor(nn.Module):
-        """Shared by the four honeypots (their own zone and rank are inputs). Attack slots: DeepSets."""
+        """Shared by the four honeypots (their own zone and rank are inputs). logits = rule(x[RULE_IDX]) + extra(x).
+        rule: what the joint rule decides on (RULE_IDX). extra: every input, attack slots by DeepSets; its last layer
+        starts at zero, so the actor is exactly the rule branch until the extra branch is trained (Stage 4). Behaviour
+        cloning trains the rule branch only (bc_parameters)."""
 
         def __init__(self):
             super().__init__()
+            self.rule = nn.Sequential(nn.Linear(RULE_DIM, HIDDEN), nn.ReLU(), nn.Linear(HIDDEN, HIDDEN), nn.ReLU(),
+                                      nn.Linear(HIDDEN, NA))
             self.slot = nn.Sequential(nn.Linear(SLOT_DIM, SLOT_HIDDEN), nn.ReLU(),
                                       nn.Linear(SLOT_HIDDEN, SLOT_HIDDEN), nn.ReLU())
-            self.body = nn.Sequential(nn.Linear(S0 + M_DIM + 2 * SLOT_HIDDEN, HIDDEN), nn.ReLU(),
-                                      nn.Linear(HIDDEN, HIDDEN), nn.ReLU(), nn.Linear(HIDDEN, NA))
+            last = nn.Linear(HIDDEN, NA)
+            nn.init.zeros_(last.weight)
+            nn.init.zeros_(last.bias)
+            self.extra = nn.Sequential(nn.Linear(S0 + M_DIM + 2 * SLOT_HIDDEN, HIDDEN), nn.ReLU(), last)
+            self.register_buffer("rule_idx", torch.tensor(RULE_IDX, dtype=torch.long))
 
-        def forward(self, x):
+        def bc_parameters(self):
+            return list(self.rule.parameters())
+
+        def extra_logits(self, x):
             B = x.shape[0]
             s = x[:, S0:M0].reshape(B, N_SLOTS, SLOT_DIM)
             p = s[..., S_PRESENT:S_PRESENT + 1]
             e = self.slot(s) * p
             mx = torch.where(p > 0, e, torch.full_like(e, -1e4)).max(1).values
             mx = torch.where(p.sum(1) > 0, mx, torch.zeros_like(mx))
-            return self.body(torch.cat([x[:, :S0], x[:, M0:], e.sum(1), mx], 1))
+            return self.extra(torch.cat([x[:, :S0], x[:, M0:], e.sum(1), mx], 1))
+
+        def forward(self, x):
+            return self.rule(x[:, self.rule_idx]) + self.extra_logits(x)
 
     return BCActor()
 
@@ -483,7 +570,7 @@ def run_cell(arm, fold, seed, out_dir, smoke=False):
     source = w.B.TrainBundles(fold, int(seed), w.cfg, _NoBank(), 0.0)
     rng = np.random.default_rng(MIX_SEED + int(seed))
     actor = make_actor(seed)
-    opt = torch.optim.Adam(actor.parameters(), lr=LR)
+    opt = torch.optim.Adam(actor.bc_parameters(), lr=LR)                 # the rule branch only
     Xall, Yall, log = [], [], []
     for r in range(rounds):
         X, Y, c = collect(feats, ad, source, per, None if r == 0 else actor, BETAS[r] if r < len(BETAS) else 0.0, rng)
@@ -515,7 +602,8 @@ def run_cell(arm, fold, seed, out_dir, smoke=False):
            "score_bundles": len(bundles), "code": code_identity(), "encoders": R.encoder_ids(),
            "torch": torch.__version__, "numpy": np.__version__, "seconds": time.time() - t0,
            "values": {"rounds": rounds, "betas": list(BETAS[:rounds]), "bundles_per_round": per, "epochs": list(epochs),
-                      "batch": BATCH, "lr": LR, "hidden": HIDDEN, "slot_hidden": SLOT_HIDDEN, "memory": MEMORY}}
+                      "batch": BATCH, "lr": LR, "hidden": HIDDEN, "slot_hidden": SLOT_HIDDEN, "memory": MEMORY,
+                      "rule_inputs": RULE_DIM, "inputs": DIM}}
     (out_dir / "result.json").write_text(json.dumps(res, indent=1), encoding="utf-8")
     return res
 

@@ -96,11 +96,14 @@ def test_team_features_decode_to_the_teacher():
             assert np.array_equal(r, act), f"{coord}: the teacher in the features acts {act}, the rule {r}"
             d = np.array([S.decode(x, *parts) for x in X])
             assert np.array_equal(d, act), f"{coord}: decoded {d}, teacher {act} at tick {view['tick']}"
+            d2 = np.array([S.decode_rule(x, *parts[1:]) for x in X])     # rule-branch inputs only
+            assert np.array_equal(d2, act), f"{coord}: decoded from the rule inputs {d2}, teacher {act}"
             _, _, info, _ = ref_ad.step(r)
             ref.observe(info)
 
         n = _pair(f"{coord}:predicted", "team", list(it), fn)
-    print(f"  6 coordinations decoded exactly from one honeypot's team features ({n} ticks each)")
+    print(f"  6 coordinations decoded exactly from one honeypot's team features and from its {S.RULE_DIM} rule "
+          f"inputs alone ({n} ticks each)")
 
 
 @check
@@ -289,11 +292,40 @@ def test_decoder_policy_reproduces_the_teacher_through_play():
 
 
 @check
+def test_actor_is_the_rule_branch_until_the_extra_branch_is_trained():
+    """A fresh actor (and the BC optimiser's parameters) depends on the rule inputs only: changing every other input
+    changes no logit; after a BC step the extra branch's output is still exactly zero."""
+    import numpy as np
+    import v3_stage3 as S
+    torch = S._torch()
+    actor = S.make_actor(5)
+    g = np.random.default_rng(1)
+    X = g.normal(size=(128, S.DIM)).astype(np.float32)
+    Y = g.normal(size=(128, S.DIM)).astype(np.float32)
+    idx = list(S.RULE_IDX)
+    Y[:, idx] = X[:, idx]
+    ids = {id(p) for p in actor.bc_parameters()}
+    assert ids == {id(p) for p in actor.rule.parameters()} and not ids & {id(p) for p in actor.extra.parameters()}
+    opt = torch.optim.Adam(actor.bc_parameters(), lr=1e-2)
+    loss = torch.nn.functional.cross_entropy(actor(torch.as_tensor(X)), torch.as_tensor(g.integers(0, 6, 128)))
+    opt.zero_grad()
+    loss.backward()
+    opt.step()
+    with torch.no_grad():
+        assert torch.equal(actor(torch.as_tensor(X)), actor(torch.as_tensor(Y)))
+        assert float(actor.extra_logits(torch.as_tensor(Y)).abs().max()) == 0.0
+    print(f"  the BC actor reads only its {S.RULE_DIM} rule inputs; the extra branch stays exactly zero under BC")
+
+
+@check
 def test_actor_is_invariant_to_slot_order():
     import numpy as np
     import v3_stage3 as S
     torch = S._torch()
     actor = S.make_actor(3)
+    with torch.no_grad():                              # give the extra branch (zero at the start) some weight
+        for p in actor.extra.parameters():
+            p.add_(0.1 * torch.randn_like(p))
     g = np.random.default_rng(0)
     X = g.normal(size=(64, S.DIM)).astype(np.float32)
     s = X[:, S.S0:S.M0].reshape(64, S.N_SLOTS, S.SLOT_DIM)
