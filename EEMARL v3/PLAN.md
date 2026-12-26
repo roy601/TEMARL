@@ -1,0 +1,392 @@
+# EEMARL v3 plan
+
+Version 0.2, 2026-12-26. **Status: Stage 0 done (30 checks pass); Stage 1 done on development data (GO, section
+5.1); next: Stage 2.** Nothing is frozen. No evaluation run has been read by any v3 code.
+
+EEMARL = Encoder-Enhanced Multi-Agent Reinforcement Learning for Adaptive Honeypot Deception. Four fixed honeypots
+choose one of six responses per tick; only the responses adapt.
+
+## 1. Aim
+
+Win on all four endpoints (**E1, P1, depth, cost per engaged command**) on **CAM-LDS and CasinoLimit**, in one
+three-attack world, against:
+
+- **(a) the strongest deployable rule**, chosen on development data. The candidates are every deployable rule of
+  Stage 1 (fixed, presence, allowed and lookup rules, with their burn, summed and standing-decoy variants) plus Stage
+  2's `predicted` rule. One rule per dataset is chosen by E1 (section 8);
+- **(b) strict IPPO**, with the same inputs, budget, warm start and tuning.
+
+Each endpoint is decided by criteria frozen before the confirmation. A failed endpoint is reported as failed.
+
+**Development or independent evaluation.** Every CAM-LDS and CasinoLimit attack was analysed in earlier studies. On
+these datasets, v3's confirmation is a re-confirmation on **new draws** (new seeds and bundles), not on new attacks. The
+only independent test is a third dataset that stays sealed until v3 is frozen (section 4).
+
+## 2. Diagnosis: what the earlier results show
+
+| Endpoint | CAM-LDS (three-attack world) | CasinoLimit | Cause |
+|---|---|---|---|
+| E1 | Tuning confirmation: MAPPO_CF_silent − strict IPPO **+0.397**, short of the 0.5 minimum; MF3 −0.091 | Transfer: −0.096; best_fixed 21.21 vs strict IPPO 20.63 | The learners do not know what the next command is, where it executes, or whether its attacker is exposed |
+| P1 | PASS +0.058 (credit rule only). Even the best response leaks each goal command 10% of the time, so the world caps P1 at about 0.62 (MF1 0.619, MF4 0.631; dev data) | Undefined in the transfer world | Goal commands are missed while the attack is still unexposed, mostly at DMZ. At the first goal command a ridge probe from the history picks a response scoring 0.70, against 0.90 for the best (P1 study, dev data) |
+| Depth | PASS | +0.002 | CasinoLimit: both learners stop at the same simple policy |
+| Cost per engaged | **FAIL +0.112 (worse)**; counterfactual credit alone +0.183, central critic −0.071 | PASS −0.315 (credit rule only) | Counterfactual credit learns partner provision without knowing when a lure will need it (below) |
+
+Facts found while building Stage 0 (development score bundles of the frozen cells):
+
+- **High responses in idle zones.** strict IPPO's high responses meet an arriving command in 96% of cases
+  (`useful_high_share`; MF1 0.996, MF4 0.930). MAPPO_CF_silent's do so in 85%, and it engages lures 3.85 times per
+  bundle against strict IPPO's 1.92 (Stage 1, section 5.1). Its extra high responses act as lure partners: that is where
+  its P1 and E1 gain comes from, and also its cost.
+- **Announcements may cut that cost, but not consistently.** In multifront (opened, exploratory), MAPPO_CF with
+  announcements − MAPPO_CF_silent: cost per bundle −1.14 [−2.09, −0.19] on average, yet cheaper in only 2 of 5 folds;
+  E1 +0.11 (Holm p 0.07). A honeypot that hears a lure announced can provide a partner only when one is needed, so v3
+  tests announcements again as a component with its own ablation (section 6.5).
+- **Partner provision carries the team's P1.** P1-study factorial (privileged rules, MF1 select): provision raises P1
+  from 0.314 to 0.489 and E1 from 10.44 to 13.54, and cuts dead-end exposures from 0.342 to 0.061 per stream.
+- **CasinoLimit attackers are mostly exposed.** 63–64% of the frozen learners' streams end exposed (runs are long:
+  median 41 commands). The learners almost never lure (0.001–0.17 lure engagements per bundle). strict IPPO pays 47.4
+  cost per bundle against 23.7 (MAPPO_CF_silent) and 17.8 (IPPO_CF_strict) at similar E1 (Stage 1, no-goal world).
+
+## 3. World rules that stay fixed
+
+Efficacy 1.0, β 0.2, the payoff table, K = 2 high slots, dead-end exposure 0.4, partner capacity 1, one-tick hold, costs
+(high 0.5, low and lure 0.1, ordinary 0), cost charged for every executed response, recorded movement, goal_steps 1,
+three attacks per bundle with aligned starts (multifront).
+
+**Why.** Changing them changes the numbers without making the defence better, and a reviewer would see it first. The
+one world addition is CasinoLimit's goal (section 6.2). Without it, P1 does not exist there. With goal rule `none`, the
+CasinoLimit world is the frozen transfer world spec for spec (tested).
+
+## 4. Data, folds and seeds
+
+- **Development reads only TRAIN and SELECT runs.** v3 development scores the select runs of MF1 and MF4 (CAM-LDS) and
+  CL1 and CL4 (CasinoLimit). This is the tuning study's practice. `v3_setup.dev_bundles` has no evaluation split.
+- **Decisive confirmation folds: MF1, MF3, MF4 and CL1, CL3, CL4.** Their evaluation runs are never scored in v3
+  development. MF2, MF5, CL2 and CL5 are reported but do not decide, because their evaluation runs are the development
+  select runs.
+- **Seeds.** Development uses the learner seeds 10–19 (paired bundles). The confirmation uses new seeds, fixed in
+  CRITERIA_v3 before the run.
+- **Third dataset (independent test).** It is chosen against the requirement list R1–R9 before v3 is frozen, and stays
+  sealed until the confirmation is opened. Candidate: Windows-APT 2025 (36 Caldera scenarios, CC BY); whether its
+  command sequences can be recovered is not yet verified.
+
+## 5. Stages and gates
+
+| Stage | Work | Where | Gate to the next stage | Status |
+|---|---|---|---|---|
+| 0 | v3 world wiring, CasinoLimit goal, deployable burn posterior, rules, 30 checks (regression, leakage, goal) | any PC | All checks pass; frozen numbers reproduced exactly | **done** |
+| 1 | Headroom: every rule by information level on the learners' own development bundles | any PC (CPU, ~30 min) | Per endpoint and dataset: headroom ≥ 2 × minimum against each comparator (section 5.1) | **done (development data): GO, see 5.1** |
+| 2 | Encoder v3 on development folds, judged as a decision rule: the joint rule on its predictions (level `predicted`) in the Stage 1 harness | PC 1 (training), any PC (rules) | `predicted` − `lookup` ≥ +1.0 E1 on both datasets, and on CasinoLimit `predicted` ≥ the best deployable rule; held-out-scenario best-response accuracy above repeat_previous; ECE ≤ 0.15 on candidates | |
+| 3 | v3 actor inputs (decision features, deception memory); greedy rule on predictions; behaviour cloning | PC 1 | BC policy within 2% of its rule on every endpoint | |
+| 4 | MARL: MAPPO with counterfactual team credit, local cost, cost Lagrangian, announce-then-act; equal HPO for all learned arms | PC 1, ~1 day | Development pilot | |
+| 5 | Development pilot → power analysis → CRITERIA_v3 (minima, seeds, folds); **the study owner freezes it** | PC 1 | Frozen criteria | |
+| 6 | Confirmation on both datasets, opened once (**the study owner's decision**) | PC 1, 10–15 h per dataset | – | |
+| 7 | Third dataset, independent test | PC 1 | Dataset passes R1–R9 | |
+| 8 | THESIS_EVIDENCE and checklist update | any PC | – | |
+
+### 5.1 Stage 1 result (development data)
+
+The select runs of MF1 and MF4 (CAM-LDS) and of CL1 and CL4 (CasinoLimit) were scored on the frozen learners' own score
+bundles (seeds 10–19 × 240 bundles), paired by seed. All 47 rules ran in every world: the CAM-LDS world and the four
+CasinoLimit goal rules. Reports: `results/headroom/<dataset>_<goal>/HEADROOM.md`.
+
+Privileged rules see the simulator's present: the command about to execute, its zone, exposure and goal flags. They
+are references, not policies, and not proven upper bounds. Deployable rules use only what a defender can log.
+
+**Levels.** In the table, a dash means P1 is not defined.
+
+| World | Rule or learner | E1 | P1 | depth | cost/eng |
+|---|---|---|---|---|---|
+| CAM-LDS | best_fixed (fixed high_environment) | 4.64 | 0.004 | 3.35 | 2.054 |
+| | best deployable rule (joint:lookup_burn+low) | 9.51 | 0.197 | 5.61 | 0.945 |
+| | count lookup alone (joint:lookup) | 9.02 | 0.185 | 5.34 | 0.770 |
+| | strict IPPO C00 | 10.54 | 0.313 | 6.95 | 0.713 |
+| | MAPPO_CF_silent C10 | 11.05 | 0.376 | 8.84 | 0.714 |
+| | best privileged (joint:current_goal_burn) | 15.08 | 0.445 | 11.42 | 0.440 |
+| CL, goal privesc | best_fixed = best deployable (fixed low_network) | 18.68 | 0.011 | 7.44 | 0.734 |
+| | best privileged | 25.02 | 0.215 | 9.38 | 0.219 |
+| CL, goal arrival | best_fixed = best deployable (fixed low_network) | 19.02 | 0.239 | 7.40 | 0.718 |
+| | best privileged | 25.34 | 0.438 | 9.43 | 0.221 |
+| CL, no goal (frozen world) | best_fixed = best deployable (fixed low_network) | 20.80 | – | 7.95 | 1.007 |
+| | strict IPPO C00 | 20.21 | – | 7.90 | 0.784 |
+| | MAPPO_CF_silent C10 | 20.07 | – | 7.89 | 0.394 |
+| | IPPO_CF_strict C10 | 19.23 | – | 7.72 | 0.304 |
+| | best privileged | 25.71 | – | 9.52 | 0.221 |
+| CL, goal all | fixed low_network | 16.85 | 0.009 | 7.11 | 0.739 |
+| | best privileged | 21.53 | 0.077 | 8.81 | 0.213 |
+
+**Standing decoys (`+low`).** In this variant, every zone that a deployable rule leaves without a want answers
+low_network. That lets the rule answer the first command of an attack in a new zone. The effect, over the six base
+rules (+low − base):
+
+| World | E1 | P1 | cost per engaged |
+|---|---|---|---|
+| CAM-LDS | +0.32 to +0.35 | ≈ 0 | +0.24 to +0.29 |
+| CL privesc | +0.71 to +1.04 | +0.002 to +0.005 | +0.46 to +0.79 |
+| CL arrival | +1.61 to +3.27 | +0.08 to +0.18 | +0.43 to +0.76 |
+| CL no goal | +0.72 to +1.02 | – | +0.62 to +1.13 |
+
+With it, the best information rule (joint:lookup_sum+low) comes within 0.31–0.47 E1 of fixed low_network on
+CasinoLimit. In the no-goal world it beats the frozen learners on E1 (20.34 against 20.07–20.21). Still, **no deployable
+rule beats fixed low_network** in any CasinoLimit world. On CAM-LDS the best deployable rule becomes
+joint:lookup_burn+low (E1 9.51, P1 0.197, depth 5.61, cost 0.945), still below every learner.
+
+**Gate: GO on all four endpoints, on both datasets, against every comparator.** The privileged joint rule beats every
+comparator by at least twice the minimum. The frozen learners are compared in the frozen worlds only (CAM-LDS, and
+CasinoLimit without a goal); in CasinoLimit's goal worlds they were never trained.
+
+| Comparator | E1 | P1 | depth | cost per engaged |
+|---|---|---|---|---|
+| CAM-LDS, strict IPPO | +4.54 [4.32, 4.76] | +0.131 [0.109, 0.154] | +4.48 [3.98, 4.97] | −0.289 [−0.348, −0.231] |
+| CAM-LDS, MAPPO_CF_silent | +4.03 [3.85, 4.21] | +0.069 [0.056, 0.083] | +2.58 [2.45, 2.72] | −0.291 [−0.330, −0.252] |
+| CL privesc, fixed low_network | +6.34 [6.09, 6.59] | +0.204 [0.196, 0.212] | +1.94 [1.88, 2.00] | −0.515 [−0.522, −0.508] |
+| CL arrival, fixed low_network | +6.32 [6.08, 6.56] | +0.199 [0.188, 0.209] | +2.03 [1.97, 2.08] | −0.497 [−0.504, −0.491] |
+| CL no goal, fixed low_network | +4.91 [4.69, 5.12] | – | +1.57 [1.52, 1.62] | −0.786 [−0.796, −0.775] |
+| CL no goal, IPPO_CF_strict (lowest cost) | +6.48 [6.10, 6.86] | – | +1.79 [1.71, 1.88] | −0.083 [−0.148, −0.018] |
+
+**Where the headroom is.** Paired contrasts, independent / joint coordination. P1 is in brackets where it is defined.
+
+| Lever | CAM-LDS | CL privesc | CL arrival | CL no goal |
+|---|---|---|---|---|
+| Count-lookup prediction (lookup − allowed), E1 [P1] | +1.37 / +1.46 [+0.165 / +0.161] | +3.59 / +1.89 [+0.001 / −0.025] | +2.79 / +0.79 [+0.006 / −0.091] | +4.17 / +2.34 |
+| Perfect techniques (tech − lookup), E1 [P1] | +2.43 / +3.75 [+0.041 / +0.130] | −2.48 / +3.25 [+0.008 / +0.105] | −1.42 / +5.39 [−0.012 / +0.252] | −3.27 / +2.72 |
+| Coordination (joint − independent) at lookup, E1 [P1] | +0.73 [−0.003] | +2.34 [+0.029] | +2.14 [+0.043] | +3.21 |
+| Coordination at tech, E1 [P1] | +2.04 [+0.086] | +8.07 [+0.126] | +8.94 [+0.307] | +9.20 |
+| Zone alone (zone − allowed), E1 [P1] | +0.05 / +0.29 [0.000 / +0.001] | +0.25 / +0.44 [+0.004 / −0.021] | +0.62 / +1.01 [+0.062 / +0.042] | +0.22 / +0.55 |
+| Deployable burn (lookup_burn − lookup), cost [E1] | −0.108 / −0.071 [+0.05 / −0.07] | −0.189 / −0.265 [−0.30 / −0.65] | −0.178 / −0.272 [−0.32 / −0.60] | −0.332 / −0.479 [−0.30 / −0.77] |
+| Summed two-stream rule (lookup_sum − lookup), E1 | −0.20 / −0.06 | +1.37 / +0.62 | +1.10 / +0.51 | +1.52 / +0.71 |
+
+**Reading.**
+
+1. **Knowing the next command's techniques is the main lever on both datasets.** On CAM-LDS a first-order count lookup
+   of the next technique set, fitted on each fold's training runs, recovers about a third of the E1 gap between
+   "answer the last command" and "know the current command" (28–36%), and 55–80% of the P1 gap. The rest needs a
+   better predictor. The frozen learners already beat the count lookup on CAM-LDS by 1.5–2.0 E1 and 0.13–0.19 P1.
+2. **Coordination is worth much more on CasinoLimit, and on both datasets it grows with information.** With perfect
+   techniques, the joint rule adds +8 to +9 E1 on CasinoLimit against +2.0 on CAM-LDS. With the count lookup it adds
+   +2.1 to +3.2 against +0.7.
+3. **On CasinoLimit, the best answer to the current command is harmful without coordination.** independent:tech is
+   1.4–3.3 E1 below independent:lookup: unpartnered lures dead-end and expose the attacker. Partner provision turns the
+   same information into the largest gain measured.
+4. **The deployable burn posterior is a cost lever.** It is calibrated under every deployable rule (ECE ≤ 0.007) and cuts
+   cost per engaged by 0.07–0.48, at an E1 change of −0.8 to +0.05 under these simple threshold rules.
+5. **CasinoLimit P1 is lost mostly to exposure before the goal.** Under fixed low_network, joint:lookup and the best
+   privileged rule, 46–63% of the eligible attackers' goal commands meet an attacker who is already exposed (privesc;
+   53–54% under arrival). On CAM-LDS the share is 12–28%. Answering the first command in a new zone matters under the
+   arrival goal: zone knowledge alone adds +0.04 to +0.06 P1.
+6. **No deployable rule beats fixed low_network on CasinoLimit, and fixed low_network beats every frozen learner on E1**
+   (+0.59 to +1.57, no-goal world). On CAM-LDS no deployable rule reaches any learner.
+7. **The goal rule "all" makes P1 nearly impossible** (best privileged 0.077), so it stays a reference only.
+
+Notes on the levels:
+- In the no-goal world, the frozen `current_goal` level differs from `current` only by its two-stream rule. So on
+  CasinoLimit most of the measured "goal knowledge" E1 gain (+1.8 to +2.0) is the two-stream rule.
+- Under privileged burn rules the probe posterior is miscalibrated (ECE 0.10–0.17). The actions there reveal the
+  hidden exposure, so the probe's independence assumption fails. This is expected and does not affect deployable
+  actors, whose actions depend on logged history only.
+- Each re-run that added levels reproduced every earlier rule result exactly, over 100 jobs each: 2,700 of 2,700
+  results after adding lookup and the summed rule, 3,500 of 3,500 after adding standing decoys.
+
+## 6. Components
+
+Each component is judged by five questions: the problem the evidence shows, the mechanism, whether it is a meaningful
+cybersecurity scenario, its risks or unintended effects, and how to measure whether it helped.
+
+### 6.1 Burn posterior (Stage 0, done)
+
+- **Problem.** The actors never see exposure. An exposed attack can no longer be engaged, but responses keep being paid
+  for it.
+- **Mechanism.** For each attack, Bayes' rule on the decoy logs: was it engaged or not, under which executed response,
+  and with which techniques. The world model is declared (rho, β, dead-end rule). See `v3_knowledge.py`.
+- **Scenario.** Deception consoles log every decoy interaction. An attacker who stops interacting with a strong decoy is
+  evidence of detection.
+- **Risk.** The model is wrong when K or capacity blocks bind (rare: denial rate about 1%).
+- **Measure.** Calibration on development bundles: CAM-LDS Brier 0.049 against 0.153 for the base rate (ECE 0.023);
+  CasinoLimit 0.034 against 0.247 (ECE 0.011). Headroom: `allowed_burn − allowed`.
+
+### 6.2 CasinoLimit goal (Stage 0, done; rule to be confirmed)
+
+- **Problem.** P1 does not exist on CasinoLimit.
+- **Mechanism.** The target is Tushit Roy's mission rule: the last newly reached machine. The goal commands are, by
+  default, the privilege-escalation commands on that machine. `arrival` and `all` are alternatives. See `v3_goal.py`.
+- **Scenario.** In the CTF, an attacker escalates to root on the deepest machine it reaches. This is the same structure
+  as CAM-LDS, where the goal commands are those of the goal tactic in the target zone.
+- **Risk.** It is a synthetic definition. Under `privesc`, only 46 of the 101 usable attackers are eligible.
+- **Measure.** Stage 1 runs all three rules. The study owner chooses one before the freeze.
+
+### 6.3 Decision-aware encoder v3 (Stage 2)
+
+- **Problem.** The encoder is trained for F1, and the actor must learn on its own how F1 maps to engagement value.
+  On held-out scenarios the encoders' micro-F1 is 0.107–0.116, against 0.393 for repeat_previous (Kuwano protocol 1.3),
+  and they are confidently wrong there: predictions with q ≥ 0.9 are right only 25% of the time (ENCODER_EXTRA).
+- **Mechanism.**
+  - Inputs: techniques, tactics and the zone of each past command.
+  - Heads: next techniques, with a copy gate on the last command; next zone; best response (six classes); goal hazard.
+  - Training: pretrained on both datasets (union label space), with augmentation and temperature calibration.
+  - Selection: by decision value, not F1.
+- **Scenario.** These are SIEM-side predictors, past-only.
+- **Risk.** Overfitting 34 runs. Mitigations: only each fold's training runs, and a calibration check on its select
+  runs.
+- **Measure.**
+  - Best-response accuracy and zone accuracy against repeat_previous and the count lookup.
+  - ECE on positives.
+  - Stage 3: the greedy rule on these predictions against the privileged `tech` and `current` rules.
+
+### 6.4 Decision features and deception memory (Stage 3)
+
+- **Problem.** Same as 6.3, and the actor has no memory of its own engagements.
+- **Mechanism.** For each attack slot, the actor gets:
+  - P(next command in my zone);
+  - expected rho of each response, computed exactly under independent technique probabilities;
+  - exposure risk of each response;
+  - burn posterior;
+  - goal hazard;
+  - the last k own deployments and their outcomes.
+- **Scenario.** The defender owns its decoy catalogue and its logs.
+- **Risk.** If the predictions are wrong, the features are wrong too, so calibration is a gate.
+- **Measure.** Ablation of each feature group in the development pilot.
+
+### 6.5 Announce-then-act (Stage 4)
+
+- **Problem.** Silent agents over-provide lure partners, which is the cost failure in section 2.
+- **Mechanism.** Multifront's speaking order and 3-bit announcement, with the residual head starting at zero.
+- **Scenario.** Deception platforms orchestrate their decoys.
+- **Risk.** IPPO can also be given messages, so an `IPPO + comm` ablation is run.
+- **Measure.** Useful-high share, dead ends, cost per engaged.
+
+### 6.6 Decomposed credit and cost Lagrangian (Stage 4)
+
+- **Problem.** A cost is fully attributable to the honeypot that pays it. Yet the cost ramp starts at 0, and E1-first
+  checkpoint selection ignores cost.
+- **Mechanism.**
+  - Counterfactual credit for the team terms (engagement, depth, chain, exposure, goal loss); each honeypot's own cost
+    as a direct local term.
+  - A Lagrange multiplier on (cost − c*·engaged), adapted toward a target c* set from development.
+  - No cost ramp.
+- **Scenario.** A decoy budget per engagement.
+- **Risk.** The constraint can cost E1. An E1 guard applies in checkpoint selection. This is a different lever from the
+  failed P1 Lagrangian: cost is directly controlled, while P1 is bought only with a lot of E1.
+- **Measure.** cost per engaged at equal E1, and the multiplier's path.
+
+### 6.7 Warm start and constraint-aware selection (Stage 3–4)
+
+- **Problem.** PPO does not find the strong rules (partner provision, lure-when-free) and degraded a cloned rule
+  (CasinoLimit mission v1.1).
+- **Mechanism.**
+  - Behaviour cloning from the strongest deployable rule.
+  - A KL anchor that decays to 0.
+  - The BC checkpoint is a candidate in selection.
+  - Selection: highest E1 among checkpoints whose P1 and cost satisfy the guards on the select runs.
+- **Risk.** The learner may stay at the rule. Winning then needs coordination or anticipation that the rule lacks;
+  Stage 1 measures whether that exists.
+- **Measure.** Each endpoint against the BC start.
+
+### 6.8 Budget and tuning (Stage 4)
+
+- **Problem.** v1's hyperparameters were never tuned, and the best checkpoint was the final update in only 45 of 320
+  cells.
+- **Mechanism.** Longer training, learning-rate annealing, and equal HPO for every learned arm (the tuning study's
+  design).
+- **Measure.** Learning curves; whether the best update falls at the end.
+
+### 6.9 Evaluation robustness (Stage 5)
+
+- Threshold grid extended to 0.05–0.9 (125–186 of 320 encoder cells chose an edge).
+- Labeller noise sensitivity of 0%, 10% and 20%.
+- A centralised PPO comparator (one controller for all honeypots).
+
+## 7. Comparators and decision rule (draft; frozen in Stage 5)
+
+**Arms.**
+- EEMARL v3.
+- (a) The strongest deployable rule, chosen on development data.
+- (b) strict IPPO with the same inputs, budget, warm start and tuning.
+- (c) Centralised PPO, reported.
+- (d) The four adapted papers in the v3 world (own Holm family).
+- Ablations: IPPO + comm, no counterfactual credit, no Lagrangian, no BC, NoHistory.
+
+**Decision.** For each dataset, the four endpoints against (a) and (b): 8 tests, Holm-adjusted. An endpoint passes if
+all of the following hold:
+- the mean of the decisive fold means reaches its minimum;
+- Holm p < 0.05 with the better sign;
+- all three decisive folds have the better sign;
+- its guard holds (E1 → P1 loss ≤ 0.02; P1 and cost → E1 loss ≤ 5%).
+
+**Minima.** Set from the Stage 1 headroom and the Stage 5 pilot, so that each is at most half of the measured headroom
+and reachable with the planned seeds.
+
+**Not a comparator for cost.** The null policy has cost 0 by construction. The E1 guard excludes it.
+
+**Wording.** The method is "MAPPO with counterfactual credit", never plain MAPPO. A pass that comes only from the credit
+rule is reported as a result about the credit rule, not about MAPPO over IPPO. No claim of generalisation to unseen
+attack families.
+
+## 8. Decisions for the study owner
+
+1. **CasinoLimit goal rule**, before the freeze. Recommendation: `privesc`. It is the same definition as CAM-LDS
+   (commands of the goal tactic in the target zone).
+
+   | Rule | Eligible attackers | fixed low_network P1 | Best privileged P1 |
+   |---|---|---|---|
+   | `privesc` | 46 of 101 | 0.011 | 0.215 |
+   | `arrival` (the first command on the target) | 66 | 0.239 | 0.438 |
+   | `all` (reference only) | 66 | 0.009 | 0.077 |
+
+   `arrival` has more eligible attackers, but it mostly measures who answers the first command in a new zone.
+2. **Comparator (a).** Recommendation: one rule per dataset, chosen on development data by E1 (ties: P1, then cost), as
+   best_fixed was chosen.
+   - Today that rule is joint:lookup_burn+low on CAM-LDS and fixed low_network on CasinoLimit. Stage 2's `predicted`
+     rule joins the candidates.
+   - In addition, a Pareto check is reported: no deployable rule may beat EEMARL v3 on cost per engaged at equal or
+     better E1. A per-endpoint "strongest rule" would pick a different rule for each endpoint (for cost, present
+     low_network), so it is reported, not used to decide.
+3. **IPPO + comm.** Recommendation: a reported ablation that decides the wording. If it reaches EEMARL v3, the result
+   is about the announcement channel, not the central critic. The alternative is to make it a third decisive
+   comparator, which adds four tests per dataset.
+4. **Scope of shared logs for the actors.** Option one is that all honeypots share the decoy logs and history (a
+   deception console). Option two is own logs only (strict). The same scope applies to every arm, and the other scope is
+   run as an ablation.
+5. **Third dataset**, before the freeze.
+6. **The freeze of CRITERIA_v3 and the opening of the confirmation.**
+
+## 9. Risks and levers
+
+What each endpoint needs (Stage 1, development data), and the v3 lever for it.
+
+| Endpoint | CAM-LDS: beat strict IPPO (E1 10.54, P1 0.313, depth 6.95, cost 0.713) | CasinoLimit: beat fixed low_network (privesc: E1 18.68, P1 0.011, depth 7.44, cost 0.734) |
+|---|---|---|
+| E1 | Next-command prediction better than the count lookup, used with coordination. With perfect techniques, the joint rule is +3.7 above the joint lookup and +2.0 above independent | Prediction plus coordination with lure partners. The joint rule with perfect techniques is +1.3 above fixed low_network, and +3.6 knowing the current zone too. The frozen learners almost never lure (0.001–0.17 lure engagements per bundle). Standing low decoys and the summed two-stream rule are kept available to the actors |
+| P1 | Goal-hazard head and partner provision. Coordination adds +0.086 with perfect techniques and +0.138 knowing the current zone too. The world caps P1 at about 0.62 | Keep attackers unexposed until the goal: 46–63% of goal commands meet an exposed attacker. Levers: the burn posterior and exposure-aware responses; under `arrival`, the zone head and standing decoys |
+| depth | Follows E1: perfect techniques add +3.6 to +4.5 over the lookup | Coordination with perfect techniques adds +2.0 |
+| cost per engaged | Burn posterior (−0.07 to −0.135), local cost and the cost Lagrangian, announce-then-act (multifront: −1.14 per bundle on average, cheaper in 2 of 5 folds) | Burn posterior (−0.19 to −0.48), and answering only where attackers are. Against fixed low_network (0.734) this is easy; IPPO_CF_strict's 0.304 is the hardest reference |
+
+Risks, most serious first:
+
+1. **The encoder may not get close enough to perfect techniques.** On CasinoLimit the best information rule is still
+   0.3–0.5 E1 below fixed low_network. With perfect techniques and coordination it is above. So the CasinoLimit E1 and
+   depth wins depend on the Stage 2 gate. If `predicted` does not beat fixed low_network on development data, two
+   paths remain:
+   - a learner that optimises long-run dwell (the rules are myopic), warm-started at fixed low_network and selected
+     with the BC checkpoint as a candidate;
+   - reporting CasinoLimit E1 and depth as not passed.
+
+   The world is not adjusted.
+2. **Coordination needs shared intentions.** The joint rule is a centralised reference. Announce-then-act is the
+   deployable way to reach it, and strict IPPO has no channel by design. If IPPO + comm reaches v3's level, the result
+   is reported as one about communication, not the central critic.
+3. **CAM-LDS P1 against strict IPPO.** The privileged headroom (+0.131) and coordination with perfect techniques
+   (+0.086) leave room above the 0.03 minimum. But all three decisive folds must have the right sign, and MF3 was the
+   weak fold before (E1 −0.091 in the tuning confirmation).
+4. **The privileged references are neither upper bounds nor policies.** They show where value is, not that a learner
+   reaches it.
+5. **Development data are not new attacks.** Every CAM-LDS and CasinoLimit run was analysed before. Only the third
+   dataset is an independent test.
+
+## 10. Compute
+
+- Stage 1: about 15 minutes on any CPU.
+- Stages 2–4: about 1–2 days on PC 1.
+- Stage 6: about 10–15 hours per dataset with 12 workers (≈ 300 s per cell at the frozen budget; about 3 times that at
+  v3's longer budget).
+- In total, about 5–7 days of PC 1 time.
+- PC 1 holds the only copy of the earlier gitignored artifacts (.pt, .npz, sealed logits): back them up before Stage 2.
