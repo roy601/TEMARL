@@ -4,8 +4,9 @@ Version 0.7, 2026-12-27. **Status: Stage 0 done; Stage 1 done on development dat
 progress: first pass done, G1 passes on CAM-LDS and fails on CasinoLimit (section 5.2); audit done on PC 1 (section
 5.3); 62 checks pass. Stage 3 (CAM-LDS only) done on development data: 0.2 failed the gate on P1 (−3.7%, MF4); 0.3
 (rule branch + slot-order feature) PASSES (every endpoint within 0.14% of the teacher; section 5.4). Stage 4
-pilot (team inputs, the study owner's decision of 2026-12-27; 11 checks pass): PC 1 ran 20 of 60 cells, then became
-unavailable; all 60 cells are rerun on PC 2 from Stage 3 starts rebuilt there (section 5.5).** CasinoLimit goal rule: `privesc` (the study owner's decision, 2026-12-26).
+pilot (team inputs, the study owner's decision of 2026-12-27) done on PC 2, all 60 cells, development data: the
+counterfactual credit rule improves the start on all four endpoints, the central critic adds nothing to it, and E1
+stays below comparator (a) (section 5.5).** CasinoLimit goal rule: `privesc` (the study owner's decision, 2026-12-26).
 Nothing is frozen. No evaluation run has been read by any v3 code.
 
 EEMARL = Encoder-Enhanced Multi-Agent Reinforcement Learning for Adaptive Honeypot Deception. Four fixed honeypots
@@ -83,7 +84,7 @@ CasinoLimit world is the frozen transfer world spec for spec (tested).
 | 1 | Headroom: every rule by information level on the learners' own development bundles | any PC (CPU, ~30 min) | Per endpoint and dataset: headroom ≥ 2 × minimum against each comparator (section 5.1) | **done (development data): GO, see 5.1** |
 | 2 | Encoder v3 on development folds, judged as a decision rule: the joint rule on its predictions (level `predicted`) in the Stage 1 harness | any PC (CPU: minutes) | G1–G4 of section 5.2 | first pass done (encoder 0.2): G1 CAM-LDS pass, CasinoLimit fail; G2 pass; G3 fail; G4 pass |
 | 3 | v3 actor inputs (decision features, deception memory); greedy rule on predictions; behaviour cloning | PC 1 | BC policy within 2% of its rule on every endpoint | **done (development data, CAM-LDS): 0.3 PASS** (within 0.14% on every endpoint); 0.2 FAIL (P1 −3.7%); section 5.4 |
-| 4 | MARL: MAPPO with counterfactual team credit, local cost, cost Lagrangian, announce-then-act; equal HPO for all learned arms | PC 1, ~1 day | Development pilot | **pilot: 20/60 cells on PC 1; full rerun on PC 2 prepared (section 5.5)** |
+| 4 | MARL: MAPPO with counterfactual team credit, local cost, cost Lagrangian, announce-then-act; equal HPO for all learned arms | PC 1, ~1 day | Development pilot | **pilot done on PC 2 (60 cells): credit rule helps, central critic adds nothing, E1 < comparator (a) (section 5.5)** |
 | 5 | Development pilot → power analysis → CRITERIA_v3 (minima, seeds, folds); **the study owner freezes it** | PC 1 | Frozen criteria | |
 | 6 | Confirmation on both datasets, opened once (**the study owner's decision**) | PC 1, 10–15 h per dataset | – | |
 | 7 | Third dataset, independent test | PC 1 | Dataset passes R1–R9 | |
@@ -518,6 +519,61 @@ takes about 1–1.5 h on PC 1.
   - nothing in `results/stage3/` or `results/stage4/` is written.
 - Rebuild smoke and the start check pass on the dev PC. On 3 dev-PC Stage 3 cells the check gives same code, bundles,
   student and agreement, with different weights.
+
+**Pilot result (PC 2, 2026-12-27; development data, not an independent evaluation).**
+Files: `results/stage4_pc2/STAGE4.md`, `START_CHECK.json` and `EXTRA.md` (`v3_stage4_extra.py`; read from the saved
+cells only), from commit 7cde4972f. PC 2 environment: Python 3.13.15, torch 2.6.0+cu124, numpy 2.4.6; CPU, one thread
+per worker; 18.6–23.3 min per cell.
+
+- Start check (10 rebuilt starts):
+  - all 10 have the same code and score bundles as the committed Stage 3 cells;
+  - 8 of 10 have the same student score;
+  - the other 2 differ by at most 0.004 E1 and 0.0003 cost per engaged;
+  - every rebuilt start is within 0.64% of its teacher on every endpoint (largest: MF4 s12 P1; the gate allows 2%);
+  - all arms of a cell start from the same PC 2 start.
+- Second computer: `mappo_cf` on PC 2 − PC 1 is E1 −0.047 [−0.178, +0.085] (w0.25) and −0.017 [−0.171, +0.138]
+  (w0.125). Every other endpoint's interval includes 0.
+
+Levels (MF1, MF4 × seeds 10–14; 10 cells per row):
+
+| Arm | E1 | P1 | depth | cost per engaged |
+|---|---|---|---|---|
+| start (Stage 3 BC = `joint:predicted`) | 10.583 | 0.258 | 8.191 | 0.641 |
+| `mappo_cf` w0.25 / w0.125 | 10.782 / 10.840 | 0.287 / 0.307 | 8.463 / 8.685 | 0.650 / 0.614 |
+| `ippo` w0.25 / w0.125 | 10.590 / 10.604 | 0.258 / 0.264 | 8.198 / 8.250 | 0.644 / 0.640 |
+| `ippo_cf` w0.25 / w0.125 | 10.821 / 10.940 | 0.287 / 0.304 | 8.452 / 8.598 | 0.654 / 0.600 |
+| comparator (a) on these seeds (`joint:predicted+low`) | 11.069 | 0.260 | 8.512 | 0.841 |
+
+Paired differences at w0.125: mean of fold means [95% interval] (folds > 0); lower cost is better.
+
+| Contrast | E1 | P1 | depth | cost per engaged |
+|---|---|---|---|---|
+| `ippo_cf` − `ippo` (credit rule) | +0.336 [+0.255, +0.416] (2/2) | +0.040 [+0.032, +0.048] (2/2) | +0.348 [+0.246, +0.449] (2/2) | −0.040 [−0.049, −0.031] (0/2) |
+| `mappo_cf` − `ippo_cf` (central critic) | −0.100 [−0.210, +0.010] (0/2) | +0.002 [−0.014, +0.018] (1/2) | +0.087 [−0.093, +0.267] (2/2) | +0.014 [−0.006, +0.033] (2/2) |
+| `mappo_cf` − `ippo` | +0.236 [+0.109, +0.363] (2/2) | +0.042 [+0.026, +0.059] (2/2) | +0.435 [+0.302, +0.567] (2/2) | −0.026 [−0.040, −0.013] (0/2) |
+| `ippo_cf` − comparator (a) | −0.130 [−0.282, +0.023] (0/2) | +0.045 [+0.038, +0.051] (2/2) | +0.086 [−0.035, +0.208] (2/2) | −0.241 [−0.251, −0.230] (0/2) |
+| `mappo_cf` − comparator (a) | −0.229 [−0.401, −0.058] (0/2) | +0.047 [+0.032, +0.062] (2/2) | +0.173 [+0.051, +0.296] (2/2) | −0.227 [−0.242, −0.212] (0/2) |
+
+What the pilot answers (development data):
+- PPO improves the joint rule only with the counterfactual credit.
+  - Strict IPPO does not move from the start: E1 +0.007 / +0.021, and the chosen checkpoint is the start in 1 and 2
+    cells.
+  - At w0.125 its selection E1 even falls below the start's after update 102.
+- The central critic adds nothing on top of the credit rule.
+  - `mappo_cf` − `ippo` is positive on all four endpoints, but that gain is the credit rule, not MAPPO over IPPO.
+  - This is the same finding as the tuning study.
+- Comparator (a): P1 and cost are better, and depth is equal or better. E1 is still lower in both folds.
+  - The best arm (`ippo_cf` w0.125) is −0.13 E1.
+- The cost Lagrangian hardly binds: the largest λ is 1.3 in the credit arms, and cost per engaged stays ≤ 0.654.
+  - The cost advantage over (a) comes from the start, which is a cheaper rule.
+- Scale 0.125 is better than 0.25 for both credit arms.
+- Learning happens only after the KL anchor reaches 0 (update 86 of 170).
+  - `ippo_cf` w0.125 is still rising at the last two evaluations (+0.37 selection E1).
+  - So half of the frozen budget is spent close to the start.
+- Reference: the frozen MAPPO_CF_silent C10 has a higher P1 (0.381) than every Stage 4 arm (≤ 0.307). It uses other
+  inputs and spends its budget differently.
+- Open for the study owner: the next Stage 4 step (for example, an earlier release of the KL anchor at the same budget
+  for all arms).
 
 ## 6. Components
 
