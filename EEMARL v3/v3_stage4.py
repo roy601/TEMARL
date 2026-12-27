@@ -6,6 +6,13 @@ inputs), does PPO add E1, P1 or depth without giving back cost, and does MAPPO w
 strict IPPO with the same inputs, budget, warm start and values? CAM-LDS only, development folds MF1 and MF4, learner
 seeds 10-19, development data only (select runs; no evaluation run is read). Not a confirmation, not tuned.
 
+Version 0.2 (2026-12-27): one change from 0.1. The 0.1 pilot (PC 2, 60 cells, development data; PLAN 5.5) learned
+only after the KL anchor reached 0 (update 86 of 170), and its best arm (ippo_cf, scale 0.125) was still rising at the
+last two evaluations. 0.2 releases the anchor at a quarter of the budget (KL_DECAY 0.5 -> 0.25: coefficient 0 from
+update 44), with the same budget for every arm, and runs only the scale 0.125 (PILOT_SCALES; 0.125 was better than
+0.25 for both credit arms in 0.1). Everything else is 0.1's. 0.1's results stay in results/stage4 (PC 1, partial) and
+results/stage4_pc2 (PC 2); 0.2 writes to results/stage4_v02 (or results/stage4_<tag> through v3_stage4_rebuild.py).
+
 Inputs. Team scope (the study owner's decision of 2026-12-27): every honeypot sees the deception console of Stage 3
 (v3_stage3.Features, scope "team": every zone's want, the shared attack log, the shared decoy log). Announce-then-act
 is not used here (it becomes an ablation). The actor is Stage 3's BCActor: logits = rule(x[RULE_IDX]) + extra(x).
@@ -40,10 +47,10 @@ Warm start (PLAN 6.7). The actor starts as Stage 3's bc_team_joint actor of the 
 PC 1; weights checked against its SHA-256). Its logits are nearly deterministic (development MF4 s10: logit margin
 median 29, 1% quantile 11.7; max probability 1.0000), so PPO would never sample another response. The rule branch's
 last layer is therefore multiplied by a warm-start scale (a power of two: logits exactly x scale, greedy actions and
-ties unchanged). The pilot runs two scales for every arm (WARM_SCALES): 0.25 (mean max probability 0.986; in a local
+ties unchanged). The 0.1 pilot ran two scales for every arm (WARM_SCALES): 0.25 (mean max probability 0.986; in a local
 40-update check on MF4 s10, 1.4% of rollout decisions differed from the rule and the greedy policy hardly moved) and
 0.125 (12% at the start; in a 10-update check the policy sharpened again, entropy 0.48 -> 0.21). Choosing between
-them is tuning (PLAN 6.8), not part of this pilot. A KL anchor to the start policy, KL(start || policy), has coefficient KL_START
+them was the 0.1 pilot's question; 0.2 runs 0.125 only. A KL anchor to the start policy, KL(start || policy), has coefficient KL_START
 falling linearly to 0 at KL_DECAY of the budget. The critic is trained alone for CRITIC_WARMUP updates first (the actor
 is frozen while a new critic would give noise advantages). Learning rates fall linearly to 0. Entropy coefficient
 constant (v.1's end value; the frozen 0.05 start would flatten the BC policy).
@@ -60,11 +67,13 @@ its states are a cache: results do not depend on it). Live.begin empties the tre
 the other bundles mid-episode; here the tree is compacted before any bundle starts (compact: only the states the live
 bundles hold are kept, renumbered) and evaluation uses a second predictor with the same weights.
 
-Pilot design: 3 arms x 2 warm-start scales x 2 development folds x 5 seeds (PILOT_SEEDS) = 60 cells.
+Pilot design (0.2): 3 arms x 1 warm-start scale (PILOT_SCALES) x 2 development folds x 5 seeds (PILOT_SEEDS) = 30
+cells (0.1: 2 scales, 60 cells).
 
-  python v3_stage4.py --workers 12                 the pilot into results/stage4/cells/ (resumes)
+  python v3_stage4.py --workers 12                 the pilot into results/stage4_v02/cells/ (resumes; needs the Stage 3
+                                                   actors in results/stage3; elsewhere use v3_stage4_rebuild.py)
   python v3_stage4.py --smoke                      tiny cells (own tiny BC start) into a temporary folder, deleted
-  python v3_stage4.py --report                     results/stage4/STAGE4.md and STAGE4.json (no simulation)
+  python v3_stage4.py --report                     results/stage4_v02/STAGE4.md and STAGE4.json (no simulation)
 """
 from __future__ import annotations
 
@@ -84,9 +93,9 @@ import numpy as np
 
 import v3_setup as V  # noqa: E402  first
 
-VERSION = "EEMARL v3 stage 4 0.1 (2026-12-27)"
+VERSION = "EEMARL v3 stage 4 0.2 (2026-12-27)"
 HERE = V.HERE
-OUT = V.RESULTS / "stage4"
+OUT = V.RESULTS / "stage4_v02"                      # 0.1: results/stage4 (PC 1) and results/stage4_pc2
 DATASET = "camlds"
 SCOPE, TEACHER = "team", "joint:predicted"
 START_ARM = "bc_team_joint"                          # Stage 3 arm whose actors are the warm start
@@ -118,15 +127,17 @@ MAIN, COMPARATOR, ATTRIBUTION = "mappo_cf", "ippo", "ippo_cf"
 # ── values (fixed before any Stage 4 result; not tuned) ──────────────────────────────────────────────────────────
 BUDGET = 696_320                                     # joint ticks: the frozen learners' budget (170 updates)
 WARM_SCALES = (0.25, 0.125)                          # rule branch's last layer at the start (powers of two: exact)
+PILOT_SCALES = (0.125,)                              # 0.2 runs this one (0.1: both WARM_SCALES)
 PILOT_SEEDS = (10, 11, 12, 13, 14)
-KL_START, KL_DECAY = 1.0, 0.5                        # anchor coefficient, falls to 0 at this share of the budget
+KL_START, KL_DECAY = 1.0, 0.25                       # anchor coefficient, falls to 0 at this share of the budget
+                                                     # (0.1: 0.5, i.e. 0 from update 86; 0.2: 0 from update 44)
 CRITIC_WARMUP = 10                                   # updates with the actor frozen
 C_TARGET = 0.65                                      # cost per engaged command (Stage 3 BC start: 0.636, dev data)
 LAMBDA_LR, LAMBDA_MAX = 1.0, 10.0
 P1_GUARD = 0.02                                      # PLAN 7: E1 -> P1 loss at most 0.02
 ROLLOUT_SEED = 930_000                               # + cell seed: response sampling (multifront's value)
 COMPACT_AT = 10_000                                  # encoder states kept before a compaction (memory)
-SMOKE = {"budget": 4 * 16 * 3, "scales": (0.25,), "hp": {"n_envs": 4, "rollout_len": 16, "ppo_epochs": 2, "n_evals": 2},
+SMOKE = {"budget": 4 * 16 * 3, "scales": (0.125,), "hp": {"n_envs": 4, "rollout_len": 16, "ppo_epochs": 2, "n_evals": 2},
          "critic_warmup": 1, "select_bundles": 8, "score_bundles": 24, "seeds": (10,), "folds": ("MF1",)}
 # score_bundles: the Stage 3 smoke's own number, so that the smoke start must reproduce its Stage 3 smoke score
 
@@ -173,6 +184,12 @@ def check_scale(scale):
     if not (scale > 0 and math.frexp(float(scale))[0] == 0.5):
         raise ValueError(f"warm-start scale {scale}: must be a power of two (exact scaling)")
     return float(scale)
+
+
+def kl_coef_at(ticks, budget):
+    """KL anchor coefficient before an update that starts after `ticks` joint ticks: KL_START, falling linearly to 0 at
+    KL_DECAY x budget."""
+    return KL_START * max(0.0, 1.0 - ticks / (KL_DECAY * budget))
 
 
 def values_of(hp, budget, critic_warmup, scale):
@@ -622,7 +639,7 @@ def train_cell(arm_name, scale, fold, seed, out_dir, smoke=False, start_root=STA
         for o in (opt_a, opt_c):
             for g in o.param_groups:
                 g["lr"] = hp["lr"] * (1.0 - frac)
-        kl_coef = KL_START * max(0.0, 1.0 - ticks / (KL_DECAY * budget))
+        kl_coef = kl_coef_at(ticks, budget)
         t1 = time.time()
         critic.eval()
         b, cf, finished = collect(actor, vec, T, arm.central, arm.credit == "cf", lam, gen, hp["gamma"])
@@ -768,7 +785,7 @@ def report(root=OUT, folds=None, seeds=None, arms=None, scales=None):
     folds = tuple(folds or w.dev_folds)
     seeds = tuple(seeds or PILOT_SEEDS)
     arms = tuple(arms or ARMS)
-    scales = tuple(check_scale(x) for x in (scales or WARM_SCALES))
+    scales = tuple(check_scale(x) for x in (scales or PILOT_SCALES))
     now = code_identity()
     out = {"version": VERSION, "written": time.strftime("%Y-%m-%dT%H:%M:%S"), "folds": folds, "seeds": seeds,
            "scales": scales, "arms": {}, "contrasts": {}, "problems": []}
@@ -931,7 +948,7 @@ def main(argv=None):
     for f in a.folds or ():
         if f not in w.dev_folds:
             raise SystemExit(f"Stage 4 uses the development folds {w.dev_folds} only")
-    scales = tuple(a.scales or WARM_SCALES)
+    scales = tuple(a.scales or PILOT_SCALES)
     run_all(a.arms, scales, tuple(a.folds or w.dev_folds), tuple(a.seeds or PILOT_SEEDS), a.workers, OUT)
     o = report(OUT, scales=scales)
     print(f"STAGE4 report written; problems: {o['problems'] or 'none'}")

@@ -1,12 +1,13 @@
 # EEMARL v3 plan
 
-Version 0.7, 2026-12-27. **Status: Stage 0 done; Stage 1 done on development data (GO, section 5.1); Stage 2 in
+Version 0.8, 2026-12-27. **Status: Stage 0 done; Stage 1 done on development data (GO, section 5.1); Stage 2 in
 progress: first pass done, G1 passes on CAM-LDS and fails on CasinoLimit (section 5.2); audit done on PC 1 (section
 5.3); 62 checks pass. Stage 3 (CAM-LDS only) done on development data: 0.2 failed the gate on P1 (−3.7%, MF4); 0.3
 (rule branch + slot-order feature) PASSES (every endpoint within 0.14% of the teacher; section 5.4). Stage 4
 pilot (team inputs, the study owner's decision of 2026-12-27) done on PC 2, all 60 cells, development data: the
 counterfactual credit rule improves the start on all four endpoints, the central critic adds nothing to it, and E1
-stays below comparator (a) (section 5.5).** CasinoLimit goal rule: `privesc` (the study owner's decision, 2026-12-26).
+stays below comparator (a) (section 5.5). Stage 4 0.2 pilot code ready (earlier release of the KL anchor; section 5.6),
+not run.** CasinoLimit goal rule: `privesc` (the study owner's decision, 2026-12-26).
 Nothing is frozen. No evaluation run has been read by any v3 code.
 
 EEMARL = Encoder-Enhanced Multi-Agent Reinforcement Learning for Adaptive Honeypot Deception. Four fixed honeypots
@@ -84,7 +85,7 @@ CasinoLimit world is the frozen transfer world spec for spec (tested).
 | 1 | Headroom: every rule by information level on the learners' own development bundles | any PC (CPU, ~30 min) | Per endpoint and dataset: headroom ≥ 2 × minimum against each comparator (section 5.1) | **done (development data): GO, see 5.1** |
 | 2 | Encoder v3 on development folds, judged as a decision rule: the joint rule on its predictions (level `predicted`) in the Stage 1 harness | any PC (CPU: minutes) | G1–G4 of section 5.2 | first pass done (encoder 0.2): G1 CAM-LDS pass, CasinoLimit fail; G2 pass; G3 fail; G4 pass |
 | 3 | v3 actor inputs (decision features, deception memory); greedy rule on predictions; behaviour cloning | PC 1 | BC policy within 2% of its rule on every endpoint | **done (development data, CAM-LDS): 0.3 PASS** (within 0.14% on every endpoint); 0.2 FAIL (P1 −3.7%); section 5.4 |
-| 4 | MARL: MAPPO with counterfactual team credit, local cost, cost Lagrangian, announce-then-act; equal HPO for all learned arms | PC 1, ~1 day | Development pilot | **pilot done on PC 2 (60 cells): credit rule helps, central critic adds nothing, E1 < comparator (a) (section 5.5)** |
+| 4 | MARL: MAPPO with counterfactual team credit, local cost, cost Lagrangian, announce-then-act; equal HPO for all learned arms | PC 1, ~1 day | Development pilot | **0.1 pilot done on PC 2 (60 cells): credit rule helps, central critic adds nothing, E1 < comparator (a) (section 5.5); 0.2 pilot code ready, not run (section 5.6)** |
 | 5 | Development pilot → power analysis → CRITERIA_v3 (minima, seeds, folds); **the study owner freezes it** | PC 1 | Frozen criteria | |
 | 6 | Confirmation on both datasets, opened once (**the study owner's decision**) | PC 1, 10–15 h per dataset | – | |
 | 7 | Third dataset, independent test | PC 1 | Dataset passes R1–R9 | |
@@ -533,6 +534,15 @@ per worker; 18.6–23.3 min per cell.
   - all arms of a cell start from the same PC 2 start.
 - Second computer: `mappo_cf` on PC 2 − PC 1 is E1 −0.047 [−0.178, +0.085] (w0.25) and −0.017 [−0.171, +0.138]
   (w0.125). Every other endpoint's interval includes 0.
+- Same computer, repeated (2026-12-27): the 0.1 pilot ran a second time on PC 2 with the same code. This was by
+  mistake: it was meant to be 0.2, which had not been pushed yet.
+  - The run rebuilt the starts again and ran all 60 cells (`results/stage4_pc2_repeat/`; it was committed as
+    `stage4_v02_pc2` in 7099bfbfb and then renamed).
+  - The 10 rebuilt starts have identical weights.
+  - All 60 cells are bit-identical: final weights, scores, selection curves and diagnostics. Only the timings
+    differ.
+  - So Stage 3 and Stage 4 are deterministic on one computer, and two computers differ only through floating-point
+    differences in training.
 
 Levels (MF1, MF4 × seeds 10–14; 10 cells per row):
 
@@ -572,8 +582,55 @@ What the pilot answers (development data):
   - So half of the frozen budget is spent close to the start.
 - Reference: the frozen MAPPO_CF_silent C10 has a higher P1 (0.381) than every Stage 4 arm (≤ 0.307). It uses other
   inputs and spends its budget differently.
-- Open for the study owner: the next Stage 4 step (for example, an earlier release of the KL anchor at the same budget
-  for all arms).
+- Next step: the study owner chose 0.2 on 2026-12-27, an earlier release of the KL anchor (section 5.6).
+
+### 5.6 Stage 4 0.2 pilot: earlier release of the KL anchor (CAM-LDS, team inputs; design, not run)
+
+`v3_stage4.py` 0.2, `test_stage4.py` (12 checks pass), `v3_stage4_rebuild.py` 0.2, `Run-Stage4-Rebuild.ps1`.
+Development data only. The study owner chose this step on 2026-12-27, after the 0.1 result.
+
+**Why.**
+- In 0.1 the policy moved only after the KL anchor reached 0 (update 86 of 170), so half of the budget was spent
+  close to the start.
+- The best arm (`ippo_cf` w0.125) was still rising at the last two evaluations.
+- 0.2 asks whether more learning time at the same budget closes the E1 gap to comparator (a) (−0.13 for the best arm).
+
+**One change from 0.1.**
+- The KL anchor coefficient falls from 1 to 0 at a quarter of the budget instead of half (`KL_DECAY` 0.5 → 0.25).
+  It is 0 from update 44.
+- Only the warm-start scale 0.125 runs, because it was better than 0.25 for both credit arms in 0.1. This is a reduction
+  of the design, not a new value.
+- Everything else is 0.1's: inputs, arms, reward, cost Lagrangian, budget (696,320 joint ticks), learning rates,
+  entropy, critic warm-up, selection rule and score bundles.
+
+**Size and run.**
+- 3 arms (`mappo_cf`, `ippo`, `ippo_cf`) × scale 0.125 × MF1, MF4 × seeds 10–14 = 30 cells.
+- PC 2: `.\Run-Stage4-Rebuild.ps1 -Tag pc2_v02 -StartTag pc2`.
+  - Unknown parameters now stop the script. With `-StartTag`, missing starts stop it too, instead of being
+    retrained.
+  - It uses 0.1's PC 2 starts (`results/stage3_pc2`, kept, not retrained), so each 0.2 cell has the same start as its
+    0.1 cell.
+  - Cells and report go to `results/stage4_pc2_v02/`.
+  - `v3_stage4.py` itself now writes to `results/stage4_v02/`, so 0.1's folders are not written.
+- About 20–25 min per cell, so roughly 1 h with 20 workers.
+
+**What it answers (development data).**
+- For each arm, 0.2 − 0.1: same start, same seeds, same score bundles. `v3_stage4_extra.py --root stage4_pc2_v02
+  --previous stage4_pc2` checks this before taking the differences.
+- The same contrasts as 0.1 inside 0.2:
+  - `ippo_cf` − `ippo` (credit rule);
+  - `mappo_cf` − `ippo_cf` (central critic);
+  - each arm − comparator (a).
+- Whether strict IPPO still does not move.
+- Whether the earlier release costs P1 or cost per engaged. The selection guards keep the chosen policy within
+  P1 − 0.02 of the start and the cost limit on the selection bundles.
+
+**Local checks** (dev PC):
+- `test_stage4.py` passes 12 of 12. The new check covers the KL schedule: 1 → 0 at 0.25 of the budget, 0 from update
+  44, and a cell uses exactly this schedule.
+- The Stage 4 smoke and the rebuild smoke pass.
+- `v3_stage4_extra.py` reproduces 0.1's `EXTRA` numbers exactly. On a copy of the 0.1 cells, its previous-version
+  comparison gives 0 differences and 10 of 10 matching starts and bundles.
 
 ## 6. Components
 

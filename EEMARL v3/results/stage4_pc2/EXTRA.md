@@ -1,6 +1,6 @@
-# Stage 4 pilot: extra numbers (development data)
+# Stage 4 pilot: extra numbers (`results/stage4_pc2`; development data)
 
-EEMARL v3 stage 4 extra 0.1 (2026-12-27); written 2026-12-27T20:46:58. CAM-LDS, folds MF1, MF4, seeds 10-14; read from saved cells only. Paired differences: mean of fold means [95% interval] (folds with the difference > 0); for cost per engaged, lower is better.
+EEMARL v3 stage 4 extra 0.2 (2026-12-27); written 2026-12-27T20:54:54. CAM-LDS, folds MF1, MF4, seeds 10-14; read from saved cells only. Paired differences: mean of fold means [95% interval] (folds with the difference > 0); for cost per engaged, lower is better.
 
 ## 1. ippo_cf - comparator (a) (`joint:predicted+low`)
 
@@ -9,7 +9,7 @@ EEMARL v3 stage 4 extra 0.1 (2026-12-27); written 2026-12-27T20:46:58. CAM-LDS, 
 | ippo_cf w0.25 - comparator (a) | -0.249 [-0.455, -0.043] (0/2) | +0.027 [+0.012, +0.042] (2/2) | -0.060 [-0.244, +0.124] (0/2) | -0.187 [-0.197, -0.176] (0/2) |
 | ippo_cf w0.125 - comparator (a) | -0.130 [-0.282, +0.023] (0/2) | +0.045 [+0.038, +0.051] (2/2) | +0.086 [-0.035, +0.208] (2/2) | -0.241 [-0.251, -0.230] (0/2) |
 
-## 2. Second computer: mappo_cf on PC 2 (rebuilt starts) vs PC 1
+## 2. Second computer: mappo_cf in `stage4_pc2` (PC 2, rebuilt starts) vs `stage4` (PC 1)
 
 | Arm | computer | E1 | P1 | depth | cost per engaged |
 |---|---|---|---|---|---|
@@ -31,7 +31,7 @@ mappo_cf w0.25: same score bundles True; start score equal in 8 of 10 cells; tor
 
 mappo_cf w0.125: same score bundles True; start score equal in 8 of 10 cells; torch PC 1 ['2.4.1+cu124'], PC 2 ['2.6.0+cu124'].
 
-## 3. Selection curves (PC 2)
+## 3. Selection curves
 
 Mean change of selection E1 from the start at each evaluation (120 selection bundles per cell, 10 cells).
 

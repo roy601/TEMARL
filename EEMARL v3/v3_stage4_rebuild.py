@@ -17,9 +17,18 @@ Jobs are ordered seed first (every arm and scale of a seed before the next seed)
 arm with the same seeds. Finished cells are kept: run it again to continue.
 
   python v3_stage4_rebuild.py --smoke             tiny cells in a temporary folder (routing check, ~2 min)
-  python v3_stage4_rebuild.py --workers 20        rebuild + 3 arms x 2 scales x 2 folds x 5 seeds = 60 cells + report
+  python v3_stage4_rebuild.py --workers 20        rebuild + the pilot's cells (v3_stage4.PILOT_SCALES) + report
   python v3_stage4_rebuild.py --report            start check + report only (no simulation)
-  --tag pc2                                       folder names results/stage3_<tag>, results/stage4_<tag> (default pc2)
+  --tag pc2                                       cells and report in results/stage4_<tag> (default pc2)
+  --start-tag pc2                                 starts in results/stage3_<start-tag> (default: the tag); finished
+                                                  starts with the same Stage 3 code and an actor.pt are kept
+
+History. 0.1 (Stage 4 0.1, 2026-12-27): tag pc2, 60 cells; repeated on PC 2 with the same code (by mistake, as tag
+v02_pc2; folder renamed results/stage4_pc2_repeat): every start and every cell bit-identical. 0.2 (Stage 4 0.2): the
+same starts, new cells:
+  python v3_stage4_rebuild.py --workers 20 --tag pc2_v02 --start-tag pc2    3 arms x scale 0.125 x 2 folds x 5 seeds
+With --start-tag different from --tag, every start must already be there (actor.pt and result.json with the current
+Stage 3 code): the script stops instead of retraining them.
 """
 from __future__ import annotations
 
@@ -40,15 +49,16 @@ import v3_setup as V
 import v3_stage3 as S3
 import v3_stage4 as S4
 
-VERSION = "EEMARL v3 stage 4 rebuild 0.1 (2026-12-27)"
+VERSION = "EEMARL v3 stage 4 rebuild 0.2 (2026-12-27)"
 DEFAULT_TAG = "pc2"
 COMMITTED_STAGE3 = V.RESULTS / "stage3"
 
 
-def roots(tag):
-    if not tag or any(c in tag for c in "\\/:. "):
-        raise SystemExit(f"bad tag {tag!r}: letters, digits, - and _ only")
-    return V.RESULTS / f"stage3_{tag}", V.RESULTS / f"stage4_{tag}"
+def roots(tag, start_tag=None):
+    for x in (tag, start_tag or tag):
+        if not x or any(c in x for c in "\\/:. "):
+            raise SystemExit(f"bad tag {x!r}: letters, digits, - and _ only")
+    return V.RESULTS / f"stage3_{start_tag or tag}", V.RESULTS / f"stage4_{tag}"
 
 
 def start_root(root3):
@@ -201,21 +211,35 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--workers", type=int, default=6)
     ap.add_argument("--tag", default=DEFAULT_TAG)
+    ap.add_argument("--start-tag", default=None)
     ap.add_argument("--smoke", action="store_true")
     ap.add_argument("--report", action="store_true")
     a = ap.parse_args(argv)
     V.load(S4.DATASET)
     S4._torch()
-    arms, scales = list(S4.ARMS), tuple(S4.WARM_SCALES)
+    arms, scales = list(S4.ARMS), tuple(S4.PILOT_SCALES)
     folds, seeds = tuple(V.world().dev_folds), tuple(S4.PILOT_SEEDS)
     if a.smoke:
         smoke(arms)
         return 0
-    root3, root4 = roots(a.tag)
+    root3, root4 = roots(a.tag, a.start_tag)
     env = environment()
+    if a.start_tag and a.start_tag != a.tag:
+        now, missing = S3.code_identity(), []
+        for f in folds:
+            for s in seeds:
+                d = S3.cell_dir(root3, S4.START_ARM, f, s)
+                ok = (d / "actor.pt").exists() and (d / "result.json").exists() and json.loads(
+                    (d / "result.json").read_text(encoding="utf-8")).get("code") == now
+                if not ok:
+                    missing.append(f"{f} s{s}")
+        if missing:
+            raise SystemExit(f"--start-tag {a.start_tag}: starts missing or written with other Stage 3 code in {root3} "
+                             f"({', '.join(missing)}); they would be retrained. Stopped.")
     if not a.report:
         t0 = time.time()
-        print(f"{VERSION}: start -> {root3}, cells -> {root4}; python {env['python']}, torch {env['torch']}", flush=True)
+        print(f"{VERSION}; {S4.VERSION} (KL anchor 0 at {S4.KL_DECAY} of the budget, scales {scales}): start -> "
+              f"{root3}, cells -> {root4}; python {env['python']}, torch {env['torch']}", flush=True)
         rebuild_start(folds, seeds, a.workers, root3)
         check = check_start(root3, folds, seeds)
         write_check(root4, check, env)

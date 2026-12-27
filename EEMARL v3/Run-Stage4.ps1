@@ -2,10 +2,11 @@
 # development data only: no evaluation run is read). CPU only (one thread per worker). Runs on PC 1: the warm starts
 # are Stage 3's actor.pt files (results\stage3\cells\bc_team_joint\<fold>\s<seed>\actor.pt), which exist only there.
 #   1. Stage 4 selftest (test_stage4.py: fork, shadow, compaction, Lagrangian, credit, critics, warm start,
-#      critic warm-up, selection, determinism)                                                      ~10 s
+#      critic warm-up, KL anchor schedule, selection, determinism)                               ~10 s
 #   2. Stage 4 smoke (tiny cells from a tiny BC start, temporary folder)                             ~10 s
-#   3. 3 arms (mappo_cf, ippo, ippo_cf) x 2 development folds (MF1, MF4) x 10 seeds = 60 cells      ~16 min per cell
-#   4. report -> results\stage4\STAGE4.md, STAGE4.json
+#   3. Stage 4 0.2: 3 arms (mappo_cf, ippo, ippo_cf) x scale 0.125 x 2 development folds (MF1, MF4) x 5 seeds = 30
+#      cells (0.1: 2 scales, 60 cells, in results\stage4 and results\stage4_pc2)                     ~20-25 min per cell
+#   4. report -> results\stage4_v02\STAGE4.md, STAGE4.json
 # The computer is kept awake while the script runs. Finished cells are kept: if it stops, run it again.
 #   .\Run-Stage4.ps1                workers = min(20, logical processors - 2, free memory / 1.5 GB)
 #   .\Run-Stage4.ps1 -Workers 8
@@ -39,8 +40,8 @@ try {
     if ($LASTEXITCODE -ne 0) { throw "Stage 4 smoke failed" }
     & $Py v3_stage4.py --workers $Workers
     if ($LASTEXITCODE -ne 0) { throw "Stage 4 run failed" }
-    Write-Host ("STAGE 4 DONE in {0:N1} min: results\stage4\STAGE4.md" -f ((Get-Date) - $t0).TotalMinutes)
-    Write-Host 'Commit: git add "EEMARL v3/results/stage4" "EEMARL v3/results/SELFTEST_STAGE4.json"'
+    Write-Host ("STAGE 4 DONE in {0:N1} min: results\stage4_v02\STAGE4.md" -f ((Get-Date) - $t0).TotalMinutes)
+    Write-Host 'Commit: git add "EEMARL v3/results/stage4_v02" "EEMARL v3/results/SELFTEST_STAGE4.json"'
 }
 finally {
     [void][V3S4.Power]::SetThreadExecutionState([uint32]"0x80000000")  # ES_CONTINUOUS: normal sleep again

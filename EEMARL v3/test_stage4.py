@@ -21,6 +21,8 @@ What is checked
                 of two are refused; the start policy reproduces its Stage 3 score
   update        while the critic warms up the actor does not change; afterwards it does, and the KL anchor is 0 at
                 the start
+  anchor        the KL anchor coefficient falls linearly from KL_START to 0 at KL_DECAY of the budget (0.2: 0 from
+                update 44 of 170) and stays 0; a cell's updates use exactly this schedule
   selection     the selection rule (guards, ties, the start always admissible)
   cell          a smoke-size cell is deterministic; it trains on training runs only and selects and scores on select
                 runs only
@@ -368,6 +370,24 @@ def test_critic_warmup_freezes_the_actor():
 
 
 @check
+def test_kl_anchor_schedule():
+    import v3_stage4 as S4
+    B, hp = S4.BUDGET, S4.hp_of()
+    per = hp["n_envs"] * hp["rollout_len"]
+    n_upd = B // per
+    assert n_upd == 170 and n_upd * per == B
+    assert S4.kl_coef_at(0, B) == S4.KL_START
+    assert abs(S4.kl_coef_at(S4.KL_DECAY * B / 2, B) - S4.KL_START / 2) < 1e-12
+    assert S4.kl_coef_at(S4.KL_DECAY * B, B) == 0.0 and S4.kl_coef_at(B, B) == 0.0
+    coefs = [S4.kl_coef_at((u - 1) * per, B) for u in range(1, n_upd + 1)]
+    assert all(a >= b for a, b in zip(coefs, coefs[1:])), "not falling"
+    first_zero = next(u for u, c in zip(range(1, n_upd + 1), coefs) if c == 0.0)
+    assert all(c == 0.0 for c in coefs[first_zero - 1:])
+    assert (S4.KL_DECAY, first_zero) == (0.25, 44), (S4.KL_DECAY, first_zero)
+    print(f"  KL anchor {S4.KL_START} -> 0 at {S4.KL_DECAY} of the budget: 0 from update {first_zero} of {n_upd}")
+
+
+@check
 def test_selection_rule():
     import v3_stage4 as S4
     G, C = S4.P1_GUARD, S4.C_TARGET
@@ -410,6 +430,10 @@ def test_cell_is_deterministic_and_uses_development_runs_only():
     for b in V.dev_bundles(f, 10, 8) + V.dev_bundles(f, 10 + V.SCORE_OFFSET, 8):
         assert b.key["split"] == "select"
     assert r1["diagnostics"][0]["actor_trained"] is False and r1["diagnostics"][-1]["actor_trained"] is True
+    per = S4.SMOKE["hp"]["n_envs"] * S4.SMOKE["hp"]["rollout_len"]
+    assert [d["kl_coef"] for d in r1["diagnostics"]] == [S4.kl_coef_at(d["ticks"] - per, S4.SMOKE["budget"])
+                                                         for d in r1["diagnostics"]]
+    assert r1["values"]["kl_decay"] == S4.KL_DECAY
     print(f"  two smoke cells identical (weights {r1['weights_sha256'][:12]}); start = its Stage 3 score; training "
           "runs only for training; select runs for selection and scoring")
 
