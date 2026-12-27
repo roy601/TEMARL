@@ -1,10 +1,11 @@
 # EEMARL v3 plan
 
-Version 0.6, 2026-12-27. **Status: Stage 0 done; Stage 1 done on development data (GO, section 5.1); Stage 2 in
+Version 0.7, 2026-12-27. **Status: Stage 0 done; Stage 1 done on development data (GO, section 5.1); Stage 2 in
 progress: first pass done, G1 passes on CAM-LDS and fails on CasinoLimit (section 5.2); audit done on PC 1 (section
 5.3); 62 checks pass. Stage 3 (CAM-LDS only) done on development data: 0.2 failed the gate on P1 (−3.7%, MF4); 0.3
 (rule branch + slot-order feature) PASSES (every endpoint within 0.14% of the teacher; section 5.4). Stage 4
-pilot code ready (team inputs, the study owner's decision of 2026-12-27; 11 checks pass), not run (section 5.5).** CasinoLimit goal rule: `privesc` (the study owner's decision, 2026-12-26).
+pilot (team inputs, the study owner's decision of 2026-12-27; 11 checks pass): PC 1 ran 20 of 60 cells, then became
+unavailable; all 60 cells are rerun on PC 2 from Stage 3 starts rebuilt there (section 5.5).** CasinoLimit goal rule: `privesc` (the study owner's decision, 2026-12-26).
 Nothing is frozen. No evaluation run has been read by any v3 code.
 
 EEMARL = Encoder-Enhanced Multi-Agent Reinforcement Learning for Adaptive Honeypot Deception. Four fixed honeypots
@@ -82,7 +83,7 @@ CasinoLimit world is the frozen transfer world spec for spec (tested).
 | 1 | Headroom: every rule by information level on the learners' own development bundles | any PC (CPU, ~30 min) | Per endpoint and dataset: headroom ≥ 2 × minimum against each comparator (section 5.1) | **done (development data): GO, see 5.1** |
 | 2 | Encoder v3 on development folds, judged as a decision rule: the joint rule on its predictions (level `predicted`) in the Stage 1 harness | any PC (CPU: minutes) | G1–G4 of section 5.2 | first pass done (encoder 0.2): G1 CAM-LDS pass, CasinoLimit fail; G2 pass; G3 fail; G4 pass |
 | 3 | v3 actor inputs (decision features, deception memory); greedy rule on predictions; behaviour cloning | PC 1 | BC policy within 2% of its rule on every endpoint | **done (development data, CAM-LDS): 0.3 PASS** (within 0.14% on every endpoint); 0.2 FAIL (P1 −3.7%); section 5.4 |
-| 4 | MARL: MAPPO with counterfactual team credit, local cost, cost Lagrangian, announce-then-act; equal HPO for all learned arms | PC 1, ~1 day | Development pilot | **pilot code ready (team inputs; section 5.5), not run** |
+| 4 | MARL: MAPPO with counterfactual team credit, local cost, cost Lagrangian, announce-then-act; equal HPO for all learned arms | PC 1, ~1 day | Development pilot | **pilot: 20/60 cells on PC 1; full rerun on PC 2 prepared (section 5.5)** |
 | 5 | Development pilot → power analysis → CRITERIA_v3 (minima, seeds, folds); **the study owner freezes it** | PC 1 | Frozen criteria | |
 | 6 | Confirmation on both datasets, opened once (**the study owner's decision**) | PC 1, 10–15 h per dataset | – | |
 | 7 | Third dataset, independent test | PC 1 | Dataset passes R1–R9 | |
@@ -430,7 +431,7 @@ Reading (development data):
 4. **Reproducibility.** BC training is deterministic on one computer, not across computers. The `actor.pt` files of
    this run (PC 1) are the Stage 4 start.
 
-### 5.5 Stage 4 development pilot (CAM-LDS, team inputs; design, not run)
+### 5.5 Stage 4 development pilot (CAM-LDS, team inputs)
 
 `v3_stage4.py`, `test_stage4.py` (11 checks pass), `Run-Stage4.ps1`. Development data only. Values fixed before any
 Stage 4 result and not tuned.
@@ -498,6 +499,25 @@ takes about 1–1.5 h on PC 1.
 - A meaningful way is selective standing decoys: a low response in an idle zone only where an attacker is likely to
   arrive. The features hold P(stay) and the goal hazard. A fixed `+low` rule pays for every idle zone.
 - With c* = 0.65 the Lagrangian also limits this, so a win on cost against (b) requires the cost not to rise.
+
+**Run (2026-12-27).**
+- PC 1 ran the first 20 cells (`mappo_cf`, both scales) and stopped before the `ippo` arms; it is not available any
+  more. These 20 cells stay in `results/stage4/` (23–24 min per cell). They are kept as a second-computer record of
+  `mappo_cf`, not mixed into the comparison.
+- Git does not keep the Stage 3 `actor.pt` files, so the starts must be retrained on PC 2.
+  - Retraining on another computer gives the same scores but not the same weights.
+  - Measured on 3 cells (dev PC vs PC 1, Stage 3 0.3): same code, same score bundles, same student summary and
+    agreement, different `weights_sha256`.
+  - Arms trained from two computers' starts would therefore not share a start. So all 60 cells are rerun on one
+    computer.
+- `v3_stage4_rebuild.py` / `Run-Stage4-Rebuild.ps1` (PC 2):
+  - retrains the `bc_team_joint` starts of seeds 10–14 with the unchanged Stage 3 code into `results/stage3_pc2/`;
+  - compares them with the committed Stage 3 cells (`results/stage4_pc2/START_CHECK.json`);
+  - runs the 60 cells with the unchanged Stage 4 code into `results/stage4_pc2/`, seed first, so a run that stops
+    early leaves every arm with the same seeds;
+  - nothing in `results/stage3/` or `results/stage4/` is written.
+- Rebuild smoke and the start check pass on the dev PC. On 3 dev-PC Stage 3 cells the check gives same code, bundles,
+  student and agreement, with different weights.
 
 ## 6. Components
 
