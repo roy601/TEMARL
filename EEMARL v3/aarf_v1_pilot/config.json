@@ -1,0 +1,12 @@
+{
+ "version": "role-network-v1-algorithms-0.1",
+ "folds": ["S2", "S3"], "seeds": [0, 1, 2],
+ "arms": ["v1_MAPPO", "v1_MAPPO_CF", "v1_IPPO", "v1_IPPO_CF"],
+ "budget": 524288, "k": 2, "trap_ticks": 6, "request_ttl": 3,
+ "goal_loss_penalty": 5.0,
+ "select_repeats": 2, "report_repeats": 4,
+ "checkpoint": "trained checkpoints only: E1 first, P1 second, earliest check third",
+ "gate": {"E1": 0.5, "P1": 0.03, "depth": 0.5, "cost_per_engaged_relative": 0.05},
+ "gate_reference": "each fixed nonordinary response (1..5), local_greedy, matched protocol without handoffs and without endpoint requests",
+ "scope": "development validation attacks, same paired draws; no new independent test"
+}
