@@ -21,9 +21,10 @@ What is checked
                 of two are refused; the start policy reproduces its Stage 3 score
   update        while the critic warms up the actor does not change; afterwards it does, and the KL anchor is 0 at
                 the start
-  anchor        the KL anchor coefficient falls linearly from KL_START to 0 at KL_DECAY of the budget (0.2: 0 from
-                update 44 of 170) and stays 0; a cell's updates use exactly this schedule
-  selection     the selection rule (guards, ties, the start always admissible)
+  anchor        the KL anchor coefficient falls linearly from KL_START to 0 at KL_DECAY of the budget (0.3: 0 from
+                update 44 of 340, as 0.2's 44 of 170) and stays 0; a cell's updates use exactly this schedule
+  configs       each arm's hyperparameters are the frozen tuning study's C00 / C10 (0.3)
+  selection     the selection rule (guards, ties, the start always admissible; 0.3: cap = the start's cost)
   cell          a smoke-size cell is deterministic; it trains on training runs only and selects and scores on select
                 runs only
 """
@@ -88,7 +89,7 @@ def test_fork_is_an_independent_copy():
     w = V.world()
     ad = w.MA.FrontAdapter(w.cfg, w.crules)
     sh = w.MA.FrontAdapter(w.cfg, w.crules)
-    F = S.Features(ad.env, w.cfg, w.dev_folds[0], S4.TEACHER, S4.SCOPE)
+    F = S4.make_features(ad.env, w.cfg, w.dev_folds[0])
     g_ = np.random.default_rng(5)
     n = 0
     for b in _bundles():
@@ -161,7 +162,7 @@ def test_compaction_changes_no_feature():
         R.use_predictor(f, P)
         try:
             ad = w.MA.FrontAdapter(w.cfg, w.crules)
-            F = S.Features(ad.env, w.cfg, f, S4.TEACHER, S4.SCOPE)
+            F = S4.make_features(ad.env, w.cfg, f)
         finally:
             R.use_predictor(f, keep)
         xs = []
@@ -199,7 +200,7 @@ def test_parallel_bundles_with_compaction_give_the_same_rollout():
     import v3_stage3 as S
     import v3_stage4 as S4
     torch = S4._torch()
-    actor = S4.warm(S.make_actor(3), 0.25)
+    actor = S4.warm(S4.make_actor(3), 0.25)
     old = S4.COMPACT_AT
     res = []
     try:
@@ -225,7 +226,7 @@ def test_lagrangian_changes_only_the_reward():
     import numpy as np
     import v3_stage3 as S
     import v3_stage4 as S4
-    actor = S4.warm(S.make_actor(4), 0.125)
+    actor = S4.warm(S4.make_actor(4), 0.125)
     lam = 0.7
     b0, _, _ = S4.collect(actor, _vec(3), 40, False, False, 0.0, _gen(), 0.99)
     b1, _, _ = S4.collect(actor, _vec(3), 40, False, False, lam, _gen(), 0.99)
@@ -302,7 +303,7 @@ def test_critic_inputs():
     import v3_stage4 as S4
     w = V.world()
     ad = w.MA.FrontAdapter(w.cfg, w.crules)
-    F = S.Features(ad.env, w.cfg, w.dev_folds[0], S4.TEACHER, S4.SCOPE)
+    F = S4.make_features(ad.env, w.cfg, w.dev_folds[0])
     b = _bundles(4)[0]
     ad.reset(b)
     F.begin()
@@ -321,7 +322,7 @@ def test_warm_start_scales_logits_exactly():
     import v3_stage3 as S
     import v3_stage4 as S4
     torch = S4._torch()
-    a = S.make_actor(9)
+    a = S4.make_actor(9)
     g = np.random.default_rng(2)
     X = torch.as_tensor(g.normal(size=(256, S.DIM)).astype(np.float32))
     with torch.no_grad():
@@ -350,7 +351,7 @@ def test_critic_warmup_freezes_the_actor():
     import v3_stage4 as S4
     torch = S4._torch()
     w = V.world()
-    actor = S4.warm(S.make_actor(5), 0.25)
+    actor = S4.warm(S4.make_actor(5), 0.25)
     start = copy.deepcopy(actor)
     hp = dict(S4.hp_of(), ppo_epochs=2)
     for train_actor in (False, True):
@@ -375,7 +376,7 @@ def test_kl_anchor_schedule():
     B, hp = S4.BUDGET, S4.hp_of()
     per = hp["n_envs"] * hp["rollout_len"]
     n_upd = B // per
-    assert n_upd == 170 and n_upd * per == B
+    assert n_upd == 340 and n_upd * per == B
     assert S4.kl_coef_at(0, B) == S4.KL_START
     assert abs(S4.kl_coef_at(S4.KL_DECAY * B / 2, B) - S4.KL_START / 2) < 1e-12
     assert S4.kl_coef_at(S4.KL_DECAY * B, B) == 0.0 and S4.kl_coef_at(B, B) == 0.0
@@ -383,8 +384,24 @@ def test_kl_anchor_schedule():
     assert all(a >= b for a, b in zip(coefs, coefs[1:])), "not falling"
     first_zero = next(u for u, c in zip(range(1, n_upd + 1), coefs) if c == 0.0)
     assert all(c == 0.0 for c in coefs[first_zero - 1:])
-    assert (S4.KL_DECAY, first_zero) == (0.25, 44), (S4.KL_DECAY, first_zero)
+    assert (S4.KL_DECAY, first_zero) == (0.125, 44), (S4.KL_DECAY, first_zero)    # 0.2: 0.25 of 170, also 44
     print(f"  KL anchor {S4.KL_START} -> 0 at {S4.KL_DECAY} of the budget: 0 from update {first_zero} of {n_upd}")
+
+
+@check
+def test_tuned_configurations():
+    import json
+    import v3_stage4 as S4
+    cfg = json.loads((HERE.parent / "EEMARL v2 pilot (exploratory)" / "tuning_study" / "configs.json")
+                     .read_text(encoding="utf-8"))["configs"]
+    for k in ("C00", "C10"):
+        assert cfg[k] == S4.CONFIGS[k], (k, cfg[k], S4.CONFIGS[k])
+    for arm, c in S4.ARM_CONFIG.items():
+        hp = S4.hp_of(arm=arm)
+        assert all(hp[k] == v for k, v in cfg[c].items()), arm
+    assert S4.ARM_CONFIG == {"mappo_cf": "C10", "ippo": "C00", "ippo_cf": "C10"}
+    assert S4.hp_of() == S4.hp_of(arm="ippo")
+    print("  configurations = the frozen tuning study's C00 / C10; mappo_cf C10, ippo C00, ippo_cf C10")
 
 
 @check
@@ -400,6 +417,16 @@ def test_selection_rule():
     assert k == 1 and ok == [True, True, False], (k, ok)       # start above C_TARGET: its own cost is the cap
     k, _ = S4.choose([c(10.0, 0.3, 0.6, 0), c(9.0, 0.4, 0.5, 1)])
     assert k == 0
+    # 0.3: c_target = the start's cost, so the cap is the start's cost
+    st = c(10.0, 0.30, 0.70, 0)
+    k, ok = S4.choose([st, c(10.5, 0.30, 0.70 + 1e-9, 1), c(10.4, 0.30, 0.69, 2)], S4.c_target_of(st))
+    assert ok == [True, False, True] and k == 2, (k, ok)
+    for bad in (None, 0.0, float("nan")):
+        try:
+            S4.c_target_of(c(10.0, 0.3, bad, 0))
+        except RuntimeError:
+            continue
+        raise AssertionError(f"c_target_of accepted {bad}")
     print("  P1 and cost guards, E1 then P1, earliest of ties, the start always admissible")
 
 
@@ -413,7 +440,7 @@ def test_cell_is_deterministic_and_uses_development_runs_only():
     train = {r for ids in w.MF.parts(w.MF.fold_index(f))["train"].values() for r in ids}
     with tempfile.TemporaryDirectory(prefix="v3_stage4_test_") as tmp:
         tmp = Path(tmp)
-        S.run_cell(S4.START_ARM, f, 10, tmp / "start" / f / "s10", smoke=True)
+        S4.SB().run_cell(f, 10, tmp / "start" / f / "s10", smoke=True)
         r1 = S4.train_cell("mappo_cf", 0.25, f, 10, tmp / "a", smoke=True, start_root=tmp / "start")
         r2 = S4.train_cell("mappo_cf", 0.25, f, 10, tmp / "b", smoke=True, start_root=tmp / "start")
         r3 = S4.train_cell("ippo", 0.125, f, 10, tmp / "c", smoke=True, start_root=tmp / "start")
@@ -434,6 +461,9 @@ def test_cell_is_deterministic_and_uses_development_runs_only():
     assert [d["kl_coef"] for d in r1["diagnostics"]] == [S4.kl_coef_at(d["ticks"] - per, S4.SMOKE["budget"])
                                                          for d in r1["diagnostics"]]
     assert r1["values"]["kl_decay"] == S4.KL_DECAY
+    assert r1["values"]["c_target"] == S4.c_target_of(r1["curve"][0]) == r3["values"]["c_target"]
+    assert r1["values"]["config"] == "C10" and r3["values"]["config"] == "C00"
+    assert r1["values"]["hp"]["lr"] == 1e-3 and r3["values"]["hp"]["lr"] == 5e-4
     print(f"  two smoke cells identical (weights {r1['weights_sha256'][:12]}); start = its Stage 3 score; training "
           "runs only for training; select runs for selection and scoring")
 

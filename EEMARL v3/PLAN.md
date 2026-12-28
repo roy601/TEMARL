@@ -1,13 +1,16 @@
 # EEMARL v3 plan
 
-Version 0.8, 2026-12-27. **Status: Stage 0 done; Stage 1 done on development data (GO, section 5.1); Stage 2 in
+Version 0.9, 2026-12-28. **Status: Stage 0 done; Stage 1 done on development data (GO, section 5.1); Stage 2 in
 progress: first pass done, G1 passes on CAM-LDS and fails on CasinoLimit (section 5.2); audit done on PC 1 (section
 5.3); 62 checks pass. Stage 3 (CAM-LDS only) done on development data: 0.2 failed the gate on P1 (−3.7%, MF4); 0.3
 (rule branch + slot-order feature) PASSES (every endpoint within 0.14% of the teacher; section 5.4). Stage 4
 pilot (team inputs, the study owner's decision of 2026-12-27) done on PC 2, all 60 cells, development data: the
 counterfactual credit rule improves the start on all four endpoints, the central critic adds nothing to it, and E1
 stays below comparator (a) (section 5.5). Stage 4 0.2 pilot (KL anchor released at a quarter of the
-budget) done on PC 2: small, not significant gains over 0.1; `ippo_cf` now ties comparator (a) on E1 (section 5.6).** CasinoLimit goal rule: `privesc` (the study owner's decision, 2026-12-26).
+budget) done on PC 2: small, not significant gains over 0.1; `ippo_cf` now ties comparator (a) on E1 (section 5.6).
+Comparator (a) decided 2026-12-28: `joint:predicted_burn` with standing decoys in DMZ, LAN and User (Stage 1
+addendum). Stage 4 0.3 (BC start of (a), tuned configurations, c* = the start's cost, budget x2) built, not yet run
+(section 5.7).** CasinoLimit goal rule: `privesc` (the study owner's decision, 2026-12-26).
 Nothing is frozen. No evaluation run has been read by any v3 code.
 
 EEMARL = Encoder-Enhanced Multi-Agent Reinforcement Learning for Adaptive Honeypot Deception. Four fixed honeypots
@@ -670,6 +673,72 @@ What 0.2 shows (development data):
 - The selection curves of both credit arms are still rising at the last evaluation (`ippo_cf` +0.42).
 - These seeds and folds have now been used for two pilot choices. A further choice on them is selection on
   development data and must be labelled as such.
+
+### 5.7 Stage 4 0.3: start from comparator (a), tuned configurations, longer training (CAM-LDS, development data)
+
+**The study owner's decisions (2026-12-28), after the 0.2 pilot.**
+1. A pass means PLAN 7 with the provisional minima unchanged (E1 +0.5, depth +0.5, P1 +0.03, cost per engaged −5%;
+   the frozen tuning-study minima). They are not lowered after seeing a pilot.
+2. Comparator (a) = `joint:predicted_burn+low[DMZ,LAN,User]` (below).
+3. Stage 4 0.3 with the four changes below, for every arm.
+
+**Why.** Checks on the 0.2 cells and the rules (development data, seeds 10–14 unless stated):
+- Comparator (a)'s E1 advantage over the start is all standing decoys (+0.48 over `joint:predicted`). The learners
+  never learn them: the start has none.
+- Measured gains of the 0.2 learners over their start: `mappo_cf` E1 +0.33, P1 +0.050, depth +0.51, cost −4.2%;
+  `ippo_cf` +0.44, +0.048, +0.48, −5.5%. With the start equal to (a), beating (a) means a gain of at least the
+  minimum, so the gap is E1 (+0.17 short for `mappo_cf`) and a little cost.
+- The selection curves were still rising at the end: per 17 updates over the last evaluations, `mappo_cf` +0.03 and
+  `ippo_cf` +0.06 E1. The final update was chosen in 3 and 4 of 10 cells.
+- The tuning study's tuned configurations were never used in Stage 4. On the same bundles, the frozen
+  MAPPO_CF_silent C10 is above IPPO_CF_strict C10 on all four endpoints (E1 +0.51, P1 +0.052, depth +0.86, cost
+  −0.07). On the opened held-out test of the tuning study, E1 and depth were equal and cost was lower.
+- The central critic adds little with team inputs: explained variance 0.42 (central) against 0.36 (local) after the
+  anchor. The value part of the counterfactual credit (mean |2.78|) is larger than the team part (|1.83|).
+- Guards and λ do not bind: 6 and 3 of 100 checkpoints were inadmissible (cost guard only), and the chosen
+  checkpoint was the best one in every cell.
+- With c* = 0.65, a start with standing decoys (cost about 0.70) would at once raise λ and remove them.
+
+**Stage 1 addendum: standing decoys by zone** (`v3_stage3b.py --addendum`, `results/standing_zones/`; seeds 10–19,
+MF1 and MF4). Every subset of zones over `joint:predicted` and `joint:predicted_burn`. Both regression checks pass
+in all 20 jobs: the empty subset equals the base rule and all four zones equal '+low', exactly as in Stage 2.
+
+| Rule (seeds 10–19) | E1 | P1 | depth | cost per engaged |
+|---|---|---|---|---|
+| `joint:predicted` (Stage 3's start) | 10.666 | 0.257 | 8.205 | 0.636 |
+| `joint:predicted_burn+low` (standing in all four zones; (a) under the 8.2 draft rule) | 11.105 | 0.255 | 8.511 | 0.790 |
+| `joint:predicted_burn+low[DMZ,LAN,User]` (comparator (a)) | 11.105 | 0.255 | 8.511 | 0.699 |
+
+- A standing decoy in Admin never adds E1, P1 or depth (all equal to three decimals on both seed halves) and costs
+  about +0.09 per engaged command. The rule without it is therefore the stronger comparator: the same E1, P1 and
+  depth, and the lowest cost among the tied rules.
+- The subsets were searched on development data (16 per base rule). This makes comparator (a) stronger, not weaker.
+
+**The four changes (0.3, every arm the same).**
+
+| # | Change | Reason | Source |
+|---|---|---|---|
+| 1 | Warm start = Stage 3b's BC clone of comparator (a) (`v3_stage3b.py`; Stage 3's gate, within 2%) | the standing decoys are in the start | PLAN 6.7 |
+| 2 | Each arm's tuned configuration: C10 for `mappo_cf` and `ippo_cf`, C00 for strict IPPO | larger learning gain | the frozen tuning study, PLAN 6.8 |
+| 3 | c* = the start's cost per engaged on the cell's selection bundles; the same value caps selection | the decoys are not removed | PLAN 6.6 |
+| 4 | Budget x2 (340 updates); the KL anchor is released after the same 174,080 ticks as in 0.2 (update 44) | the curves were still rising | PLAN 6.8 |
+
+- Stage 3b: v3_stage3.py is unchanged. The features are Stage 3's on the base rule's wants (here with the burn
+  level). The rule branch also reads the own zone (60 inputs instead of 56), because standing decoys in some zones
+  only depend on it. A hand decoder that reads only these 60 inputs gives exactly the teacher's action (tested).
+- Stage 3b gate checked on the dev PC (`results/stage3b_devpc/`, 10 cells, development data): **PASS**, E1 11.066 against
+  the teacher's 11.067 (−0.01%), P1, depth and cost equal to three decimals, agreement 0.9995. PC 2 trains its own
+  starts (weights differ between computers), and its run checks the gate again.
+- Comparator (b) is strict IPPO from the same start, so beating (a) and beating (b) are close: strict IPPO hardly
+  moves from its start.
+- The report adds whether each mean difference reaches its provisional minimum against (a) and (b).
+- Compute (PC 2, 15 workers): Stage 3b about 5–10 minutes; 30 cells about 3 hours (C10 cells about 85 minutes,
+  C00 cells about 55 minutes).
+- Risk: no arm has yet gained +0.5 E1 over its start (largest +0.44). If 0.3 does not reach the E1 minimum, the
+  remaining lever is a critic with training-only privileged inputs (the next command). Otherwise the result is
+  reported as it is. If `mappo_cf` does not beat `ippo_cf`, a pass is about the credit rule (section 7 wording).
+- These seeds and folds have now been used for three pilot choices. The decision needs new seeds and the decisive
+  folds (MF1, MF3, MF4) after a freeze.
 
 ## 6. Components
 

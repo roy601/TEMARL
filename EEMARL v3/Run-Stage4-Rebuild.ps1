@@ -1,3 +1,4 @@
+# HISTORY (Stage 4 0.1 / 0.2 on PC 2): v3_stage4.py is now 0.3; v3_stage4_rebuild.py refuses it. Use Run-Stage4-v03.ps1.
 # EEMARL v3 Stage 4 on a computer without PC 1's Stage 3 actors (written for PC 2, 2026-12-27; development data only).
 # Retrains the Stage 3 start (bc_team_joint, seeds 10-14, unchanged Stage 3 code) on this computer (kept if it is
 # already there), checks it against the committed Stage 3 results, then runs all 3 arms (mappo_cf, ippo, ippo_cf) x the

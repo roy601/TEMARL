@@ -6,6 +6,19 @@ inputs), does PPO add E1, P1 or depth without giving back cost, and does MAPPO w
 strict IPPO with the same inputs, budget, warm start and values? CAM-LDS only, development folds MF1 and MF4, learner
 seeds 10-19, development data only (select runs; no evaluation run is read). Not a confirmation, not tuned.
 
+Version 0.3 (2026-12-28; the study owner's decision after the 0.2 pilot, PLAN 5.7). Four changes from 0.2, the same
+for every arm:
+  1. warm start = Stage 3b's BC clone of comparator (a), `joint:predicted_burn` with standing low_network decoys in DMZ,
+     LAN and User (v3_stage3b.A_NAME; PLAN 6.7 "BC from the strongest deployable rule"). The actor's inputs are Stage
+     3's team features on that rule's wants; its rule branch also reads the own zone (v3_stage3b.RULE_IDX_B).
+  2. each arm's tuned hyperparameters from the frozen tuning study (PLAN 6.8): C10 for the credit arms (tuned for
+     MAPPO_CF_silent and IPPO_CF_strict), C00 for strict IPPO (its tuned choice; = v.1's values).
+  3. cost target c* = the start's cost per engaged command on the cell's selection bundles (0.65 would make the
+     Lagrangian remove the standing decoys at once); the selection cap is the same value.
+  4. budget x2 (340 updates; the 0.2 curves were still rising), with the KL anchor released after the same 174,080
+     ticks as in 0.2 (KL_DECAY 0.125 of the doubled budget).
+0.2's results stay in results/stage4_v02 and results/stage4_pc2_v02; 0.3 writes to results/stage4_v03 (or --out).
+
 Version 0.2 (2026-12-27): one change from 0.1. The 0.1 pilot (PC 2, 60 cells, development data; PLAN 5.5) learned
 only after the KL anchor reached 0 (update 86 of 170), and its best arm (ippo_cf, scale 0.125) was still rising at the
 last two evaluations. 0.2 releases the anchor at a quarter of the budget (KL_DECAY 0.5 -> 0.25: coefficient 0 from
@@ -67,13 +80,14 @@ its states are a cache: results do not depend on it). Live.begin empties the tre
 the other bundles mid-episode; here the tree is compacted before any bundle starts (compact: only the states the live
 bundles hold are kept, renumbered) and evaluation uses a second predictor with the same weights.
 
-Pilot design (0.2): 3 arms x 1 warm-start scale (PILOT_SCALES) x 2 development folds x 5 seeds (PILOT_SEEDS) = 30
-cells (0.1: 2 scales, 60 cells).
+Pilot design (0.2 and 0.3): 3 arms x 1 warm-start scale (PILOT_SCALES) x 2 development folds x 5 seeds (PILOT_SEEDS)
+= 30 cells (0.1: 2 scales, 60 cells).
 
-  python v3_stage4.py --workers 12                 the pilot into results/stage4_v02/cells/ (resumes; needs the Stage 3
-                                                   actors in results/stage3; elsewhere use v3_stage4_rebuild.py)
+  python v3_stage4.py --workers 12 [--out DIR --start-root DIR]
+                                                   the pilot into results/stage4_v03/cells/ (resumes; needs the Stage
+                                                   3b actors, default results/stage3b; PC 2: Run-Stage4-v03.ps1)
   python v3_stage4.py --smoke                      tiny cells (own tiny BC start) into a temporary folder, deleted
-  python v3_stage4.py --report                     results/stage4_v02/STAGE4.md and STAGE4.json (no simulation)
+  python v3_stage4.py --report [--out DIR]         STAGE4.md and STAGE4.json (no simulation)
 """
 from __future__ import annotations
 
@@ -93,13 +107,14 @@ import numpy as np
 
 import v3_setup as V  # noqa: E402  first
 
-VERSION = "EEMARL v3 stage 4 0.2 (2026-12-27)"
+VERSION = "EEMARL v3 stage 4 0.3 (2026-12-28)"
 HERE = V.HERE
-OUT = V.RESULTS / "stage4_v02"                      # 0.1: results/stage4 (PC 1) and results/stage4_pc2
+OUT = V.RESULTS / "stage4_v03"                      # 0.1: stage4, stage4_pc2; 0.2: stage4_v02, stage4_pc2_v02
 DATASET = "camlds"
-SCOPE, TEACHER = "team", "joint:predicted"
-START_ARM = "bc_team_joint"                          # Stage 3 arm whose actors are the warm start
-START_ROOT = V.RESULTS / "stage3" / "cells" / START_ARM
+SCOPE = "team"
+TEACHER = "joint:predicted_burn+low[DMZ,LAN,User]"   # = v3_stage3b.A_NAME (checked at import of SB())
+START_ARM = "bc_team_a"                              # Stage 3b arm whose actors are the warm start
+START_ROOT = V.RESULTS / "stage3b" / "cells" / START_ARM
 METRICS = ("E1", "P1", "depth", "cost_per_engaged")
 BETTER = {"E1": 1, "P1": 1, "depth": 1, "cost_per_engaged": -1}
 
@@ -123,16 +138,25 @@ ARMS = {a.name: a for a in (Arm("mappo_cf", "central", "cf"),     # EEMARL v3
                             Arm("ippo", "local", "gae"),          # comparator (b): strict IPPO
                             Arm("ippo_cf", "local", "cf"))}       # attribution: the credit rule without the critic
 MAIN, COMPARATOR, ATTRIBUTION = "mappo_cf", "ippo", "ippo_cf"
+# the frozen tuning study's configurations (EEMARL v2 pilot/tuning_study/configs.json) and its tuned choices
+CONFIGS = {"C00": {"lr": 5e-4, "ppo_epochs": 10, "clip": 0.2, "entropy_coef": 0.01, "gae_lambda": 0.95,
+                   "critic_hidden": 128},
+           "C10": {"lr": 1e-3, "ppo_epochs": 15, "clip": 0.3, "entropy_coef": 0.02, "gae_lambda": 0.9,
+                   "critic_hidden": 128}}
+ARM_CONFIG = {"mappo_cf": "C10", "ippo": "C00", "ippo_cf": "C10"}   # MAPPO_CF_silent C10, strict IPPO C00,
+                                                                    # IPPO_CF_strict C10
 
 # ── values (fixed before any Stage 4 result; not tuned) ──────────────────────────────────────────────────────────
-BUDGET = 696_320                                     # joint ticks: the frozen learners' budget (170 updates)
+BUDGET = 1_392_640                                   # joint ticks: 2 x the frozen learners' budget (340 updates)
 WARM_SCALES = (0.25, 0.125)                          # rule branch's last layer at the start (powers of two: exact)
 PILOT_SCALES = (0.125,)                              # 0.2 runs this one (0.1: both WARM_SCALES)
 PILOT_SEEDS = (10, 11, 12, 13, 14)
-KL_START, KL_DECAY = 1.0, 0.25                       # anchor coefficient, falls to 0 at this share of the budget
-                                                     # (0.1: 0.5, i.e. 0 from update 86; 0.2: 0 from update 44)
+KL_START, KL_DECAY = 1.0, 0.125                      # anchor coefficient, falls to 0 at this share of the budget
+                                                     # (0.1: 0.5 of 170 updates; 0.2: 0.25 of 170, 0 from update 44;
+                                                     # 0.3: 0.125 of 340, the same 174,080 ticks, 0 from update 44)
 CRITIC_WARMUP = 10                                   # updates with the actor frozen
-C_TARGET = 0.65                                      # cost per engaged command (Stage 3 BC start: 0.636, dev data)
+C_TARGET = 0.65                                      # 0.1/0.2 cost target; 0.3 cells use the start's own cost
+                                                     # (c_target_of); kept as the default of collect() for tests
 LAMBDA_LR, LAMBDA_MAX = 1.0, 10.0
 P1_GUARD = 0.02                                      # PLAN 7: E1 -> P1 loss at most 0.02
 ROLLOUT_SEED = 930_000                               # + cell seed: response sampling (multifront's value)
@@ -160,16 +184,37 @@ def S3():
     return v3_stage3
 
 
+def SB():
+    import v3_stage3b
+    if v3_stage3b.A_NAME != TEACHER or v3_stage3b.ARM != START_ARM:
+        raise RuntimeError("v3_stage3b's comparator (a) or arm differs from this file's TEACHER / START_ARM")
+    return v3_stage3b
+
+
+def make_features(env, cfg, fold):
+    return SB().make_features(env, cfg, fold)
+
+
+def make_actor(seed):
+    return SB().make_actor(seed)
+
+
 def code_identity():
-    """Stage 3's identity (v3 + v3_stage3.py) + this file. Refuses to continue if this file changed while running."""
+    """Stage 3b's identity (v3 + v3_stage3.py + v3_stage3b.py) + this file. Refuses to continue if this file changed
+    while running."""
     if _sha_file(Path(__file__)) != _LOADED:
         raise RuntimeError("v3_stage4.py changed while this process was running. Restart it.")
-    return V.world().paths.fingerprint({"stage3": S3().code_identity(), "stage4": _LOADED, "version": VERSION})
+    return V.world().paths.fingerprint({"stage3b": SB().code_identity(), "stage4": _LOADED, "version": VERSION})
 
 
-def hp_of(smoke=False):
-    """v.1's hyperparameters (multifront's C00), as the frozen learners; the smoke shrinks the rollouts only."""
+def hp_of(smoke=False, arm=None):
+    """v.1's hyperparameters (multifront's C00) with the arm's tuned configuration (ARM_CONFIG; arm None: C00); the
+    smoke shrinks the rollouts only."""
     hp = dict(V.world().C.trainer.HP)
+    for k, v in CONFIGS["C00"].items():               # v.1's values are C00 (checked)
+        if hp[k] != v:
+            raise RuntimeError(f"v.1's {k} = {hp[k]} is not C00's {v}")
+    hp.update(CONFIGS[ARM_CONFIG[arm]] if arm else CONFIGS["C00"])
     if smoke:
         hp.update(SMOKE["hp"])
     return hp
@@ -192,9 +237,11 @@ def kl_coef_at(ticks, budget):
     return KL_START * max(0.0, 1.0 - ticks / (KL_DECAY * budget))
 
 
-def values_of(hp, budget, critic_warmup, scale):
-    return {"budget_ticks": int(budget), "hp": dict(hp), "warm_scale": float(scale), "kl_start": KL_START,
-            "kl_decay": KL_DECAY, "critic_warmup": int(critic_warmup), "c_target": C_TARGET, "lambda_lr": LAMBDA_LR,
+def values_of(hp, budget, critic_warmup, scale, c_target, config):
+    return {"budget_ticks": int(budget), "hp": dict(hp), "config": config, "warm_scale": float(scale),
+            "kl_start": KL_START, "kl_decay": KL_DECAY, "critic_warmup": int(critic_warmup),
+            "c_target": float(c_target), "c_target_rule": "the start's cost per engaged on the selection bundles",
+            "lambda_lr": LAMBDA_LR,
             "lambda_max": LAMBDA_MAX, "p1_guard": P1_GUARD, "rollout_seed": ROLLOUT_SEED, "compact_at": COMPACT_AT,
             "entropy": "constant hp['entropy_coef']", "lr": "linear to 0", "cost_ramp": "none",
             "goal_loss_penalty": float(V.world().C.GOAL_LOSS_PENALTY), "scope": SCOPE, "teacher": TEACHER}
@@ -283,7 +330,7 @@ class Vec:
         R.use_predictor(fold, predictor)
         try:
             self.envs = [w.MA.FrontAdapter(w.cfg, w.crules) for _ in range(n)]
-            self.feats = [s3.Features(e.env, w.cfg, fold, TEACHER, SCOPE) for e in self.envs]
+            self.feats = [make_features(e.env, w.cfg, fold) for e in self.envs]
         finally:
             R.use_predictor(fold, keep)
         if any(f.rule.live.P is not predictor for f in self.feats):
@@ -320,7 +367,7 @@ def sample(probs, u):
     return torch.clamp((c < u.unsqueeze(-1)).sum(-1), max=probs.shape[-1] - 1)
 
 
-def collect(actor, vec, T, central, need_cf, lam, gen, gamma):
+def collect(actor, vec, T, central, need_cf, lam, gen, gamma, c_target=C_TARGET):
     """T joint ticks of every bundle with the current actor (sampled responses). Returns the arrays of the update."""
     torch = _torch()
     s3, w = S3(), V.world()
@@ -371,12 +418,12 @@ def collect(actor, vec, T, central, need_cf, lam, gen, gamma):
                         continue
                     sh = vec.shadows[i].shadow_from(ad)
                     r_cf, d_cf, info_cf, _ = sh.step(alt)
-                    team_cf = r_cf + float(info_cf["cost"]) + lam * C_TARGET * engaged_of(info_cf)
+                    team_cf = r_cf + float(info_cf["cost"]) + lam * c_target * engaged_of(info_cf)
                     state_cf = w.MA.attack_state(sh.env)
                     pending.append((i, [team_cf, state_cf, bool(d_cf), sh, info_cf]))
             r, d, info, _ = ad.step(a)
             cost, eng = float(info["cost"]), engaged_of(info)
-            team = r + cost + lam * C_TARGET * eng
+            team = r + cost + lam * c_target * eng
             b["team"][t, k], b["cost"][t, k], b["engaged"][t, k] = team, cost, eng
             b["rew"][t, k] = team - (1.0 + lam) * cost
             b["exe"][t, k] = info["executed"]
@@ -512,21 +559,21 @@ def ppo_update(actor, start, critic, opt_a, opt_c, vnorm, b, adv, ret, old_value
 
 # ── warm start, evaluation and selection ─────────────────────────────────────────────────────────────────────────
 def load_start(fold, seed, root=START_ROOT):
-    """Stage 3's actor of (fold, seed) with its result; checks its weights and its code identity."""
+    """Stage 3b's actor of (fold, seed) with its result; checks its weights and its code identity."""
     torch = _torch()
-    s3 = S3()
+    s3 = SB()
     d = Path(root) / fold / f"s{seed}"
     res = json.loads((d / "result.json").read_text(encoding="utf-8"))
     if res.get("arm") != START_ARM or res.get("fold") != fold or int(res.get("seed")) != int(seed):
         raise RuntimeError(f"{d}: not the {START_ARM} cell of {fold} s{seed}")
     if res.get("code") != s3.code_identity():
-        raise RuntimeError(f"{d}: Stage 3 result written with other code")
+        raise RuntimeError(f"{d}: Stage 3b result written with other code")
     if not (d / "actor.pt").exists():
-        raise FileNotFoundError(f"{d / 'actor.pt'}: the Stage 3 actors are on PC 1 only (gitignored)")
+        raise FileNotFoundError(f"{d / 'actor.pt'}: the Stage 3b actors are gitignored; train them on this PC")
     actor = s3.make_actor(seed)
     actor.load_state_dict(torch.load(d / "actor.pt", weights_only=True))
     if s3.weights_sha(actor) != res["weights_sha256"]:
-        raise RuntimeError(f"{d / 'actor.pt'}: weights differ from the Stage 3 result")
+        raise RuntimeError(f"{d / 'actor.pt'}: weights differ from the Stage 3b result")
     return actor, res, d
 
 
@@ -546,12 +593,12 @@ def evaluate(actor, bundles, fold):
     """Greedy actor on bundles through v3_headroom.play (the Stage 3 path). -> (summary, agreement counts, goals)."""
     import v3_headroom as HR
     import v3_rules as R
-    w, s3 = V.world(), S3()
+    w = V.world()
     HR._R = R
     holder = {}
 
     def make(env):
-        holder["p"] = s3.BCPolicy(env, w.cfg, fold, TEACHER, SCOPE, actor)
+        holder["p"] = SB().BCPolicy(env, w.cfg, fold, actor)
         return holder["p"]
 
     rows, _, goals = HR.play(make, bundles, fold)
@@ -565,13 +612,13 @@ def val(s, m):
     return x["value"] if isinstance(x, dict) else x
 
 
-def choose(curve):
+def choose(curve, c_target=C_TARGET):
     """Selection rule (PLAN 6.7). curve: [{'update', 'E1', 'P1', 'cost_per_engaged', ...}], curve[0] = the start.
-    -> (index of the chosen entry, admissible flags)."""
+    Cost cap: max(c_target, the start's cost) (0.3: c_target is the start's cost). -> (index chosen, admissible)."""
     s = curve[0]
     num = lambda x, none: none if x is None else x
     p1_min = num(s["P1"], -np.inf) - P1_GUARD
-    c_max = max(C_TARGET, num(s["cost_per_engaged"], 0.0))
+    c_max = max(c_target, num(s["cost_per_engaged"], 0.0))
     ok = [k == 0 or (num(c["P1"], -np.inf) >= p1_min and num(c["cost_per_engaged"], np.inf) <= c_max)
           for k, c in enumerate(curve)]
     best, key = 0, None
@@ -582,6 +629,14 @@ def choose(curve):
         if key is None or kk > key:
             best, key = k, kk
     return best, ok
+
+
+def c_target_of(start_point):
+    """0.3's cost target: the start's cost per engaged command on the cell's selection bundles."""
+    c = start_point["cost_per_engaged"]
+    if c is None or not np.isfinite(c) or c <= 0:
+        raise RuntimeError(f"the start has no cost per engaged command ({c})")
+    return float(c)
 
 
 def point(update, ticks, summary, agree):
@@ -595,13 +650,13 @@ def eval_updates(n_upd, n_evals):
 
 # ── one cell ─────────────────────────────────────────────────────────────────────────────────────────────────────
 def train_cell(arm_name, scale, fold, seed, out_dir, smoke=False, start_root=START_ROOT, heartbeat=None):
-    """Train one cell from its Stage 3 start, select a checkpoint and score it with the start."""
+    """Train one cell from its Stage 3b start, select a checkpoint and score it with the start."""
     import v3_rules as R
     torch = _torch()
     t0 = time.time()
-    w, s3 = V.world(), S3()
+    w, s3 = V.world(), SB()
     arm = ARMS[arm_name]
-    hp = hp_of(smoke)
+    hp = hp_of(smoke, arm_name)
     budget = SMOKE["budget"] if smoke else BUDGET
     warmup = SMOKE["critic_warmup"] if smoke else CRITIC_WARMUP
     T, NE = hp["rollout_len"], hp["n_envs"]
@@ -631,6 +686,7 @@ def train_cell(arm_name, scale, fold, seed, out_dir, smoke=False, start_root=STA
     hb(phase="start_eval", update=0)
     s0, ag0, _ = evaluate(actor, select, fold)
     curve = [point(0, 0, s0, ag0)]
+    c_target = c_target_of(curve[0])
     states = [copy.deepcopy(actor.state_dict())]
     evals = set(eval_updates(n_upd, hp["n_evals"]))
     lam, ticks, diag = 0.0, 0, []
@@ -642,7 +698,7 @@ def train_cell(arm_name, scale, fold, seed, out_dir, smoke=False, start_root=STA
         kl_coef = kl_coef_at(ticks, budget)
         t1 = time.time()
         critic.eval()
-        b, cf, finished = collect(actor, vec, T, arm.central, arm.credit == "cf", lam, gen, hp["gamma"])
+        b, cf, finished = collect(actor, vec, T, arm.central, arm.credit == "cf", lam, gen, hp["gamma"], c_target)
         t2 = time.time()
         adv, ret, old, info = advantages(arm.credit, b, cf, critic, vnorm, hp, lam)
         ev = float(1.0 - np.var(ret - old) / max(np.var(ret), 1e-12))
@@ -653,7 +709,7 @@ def train_cell(arm_name, scale, fold, seed, out_dir, smoke=False, start_root=STA
         cpe = cost / eng if eng > 0 else None
         lam_used = lam
         if cpe is not None:
-            lam = float(np.clip(lam + LAMBDA_LR * (cpe - C_TARGET), 0.0, LAMBDA_MAX))
+            lam = float(np.clip(lam + LAMBDA_LR * (cpe - c_target), 0.0, LAMBDA_MAX))
         freq = lambda v: (np.bincount(v.reshape(-1), minlength=6) / v.size).tolist()
         diag.append({"update": upd, "ticks": ticks, "lambda": lam_used, "kl_coef": kl_coef, "lr": hp["lr"] * (1 - frac),
                      "actor_trained": upd > warmup, **d, "explained_variance": ev,
@@ -668,7 +724,7 @@ def train_cell(arm_name, scale, fold, seed, out_dir, smoke=False, start_root=STA
             s, ag, _ = evaluate(actor, select, fold)
             curve.append(point(upd, ticks, s, ag))
             states.append(copy.deepcopy(actor.state_dict()))
-    chosen, ok = choose(curve)
+    chosen, ok = choose(curve, c_target)
     for c, flag in zip(curve, ok):
         c["admissible"] = bool(flag)
     actor.load_state_dict(states[chosen])
@@ -679,7 +735,7 @@ def train_cell(arm_name, scale, fold, seed, out_dir, smoke=False, start_root=STA
     torch.save(actor.state_dict(), out_dir / "actor.pt")
     problems = []
     if json.loads(json.dumps(st_sum)) != start_res["student"]:
-        problems.append("the start's score differs from its Stage 3 result")
+        problems.append("the start's score differs from its Stage 3b result")
     res = {"version": VERSION, "arm": arm_name, "arm_spec": asdict(arm), "warm_scale": float(scale), "fold": fold,
            "seed": int(seed),
            "smoke": bool(smoke), "chosen_update": curve[chosen]["update"], "chosen_is_start": chosen == 0,
@@ -697,7 +753,8 @@ def train_cell(arm_name, scale, fold, seed, out_dir, smoke=False, start_root=STA
                                                                  for x in score])},
            "training_runs": sorted({r for rr in vec.runs for r in rr}), "code": code_identity(),
            "encoders": R.encoder_ids(), "torch": torch.__version__, "numpy": np.__version__,
-           "values": values_of(hp, budget, warmup, scale), "seconds": time.time() - t0}
+           "values": values_of(hp, budget, warmup, scale, c_target, ARM_CONFIG[arm_name]),
+           "seconds": time.time() - t0}
     (out_dir / "result.json").write_text(json.dumps(res, indent=1), encoding="utf-8")
     return res
 
@@ -744,39 +801,43 @@ def run_all(arms, scales, folds, seeds, workers, root, smoke=False, start_root=S
         for k, j in enumerate(jobs, 1):
             show(k, _job(j))
         return
+    jobs.sort(key=lambda j: (j[3], j[2], j[0]))       # seed first: a run that stops early keeps whole seeds
+    from concurrent.futures import as_completed
     with ProcessPoolExecutor(max_workers=workers, initializer=_init_worker) as ex:
-        for k, r in enumerate(ex.map(_job, jobs), 1):
-            show(k, r)
+        futs = [ex.submit(_job, j) for j in jobs]
+        for k, fu in enumerate(as_completed(futs), 1):
+            show(k, fu.result())
 
 
 # ── report ───────────────────────────────────────────────────────────────────────────────────────────────────────
+MINIMUM = {"E1": (0.5, False), "depth": (0.5, False), "P1": (0.03, False), "cost_per_engaged": (0.05, True)}
+# provisional minima (the frozen tuning-study minima, v3_headroom.MINIMUM; relative = share of the comparator's level)
+
+
 def comparator_a(folds, seeds):
-    """PLAN 8.2's draft comparator (a): among Stage 1's deployable rules (and Stage 2's predicted rule), the one with the
-    highest E1 level on the same score bundles (ties: P1, then cost). Reference only until the study owner decides."""
+    """Comparator (a), the study owner's decision of 2026-12-28: TEACHER (v3_stage3b.A_NAME), scored on the same score
+    bundles by the Stage 1 zone-standing addendum (results/standing_zones/jobs)."""
     import v3_headroom as HR
-    import v3_rules as R
-    jobs = {"stage1": V.RESULTS / "headroom" / "camlds_camlds" / "jobs", "stage2": V.RESULTS / "stage2" /
-            "camlds_camlds" / "jobs"}
+    d = V.RESULTS / "standing_zones" / "jobs"
     per, keys = {}, {}
-    for src, d in jobs.items():
-        for f in folds:
-            for s in seeds:
-                p = d / f"{f}_s{s}.json"
-                if not p.exists():
-                    return None
-                job = json.loads(p.read_text(encoding="utf-8"))
-                keys.setdefault((f, s), set()).add(job.get("bundle_keys_sha256"))
-                for name, rec in job["rules"].items():
-                    if R.is_deployable(name):
-                        per.setdefault(name, {}).setdefault(f, {})[s] = rec["summary"]
-    lv = {}
-    for name, x in per.items():
-        if all(len(x.get(f, {})) == len(seeds) for f in folds):
-            lv[name] = {m: HR.level(x, m) for m in METRICS}
-    if not lv:
+    for f in folds:
+        for s in seeds:
+            p = d / f"{f}_s{s}.json"
+            if not p.exists():
+                return None
+            job = json.loads(p.read_text(encoding="utf-8"))
+            keys[(f, s)] = {job.get("bundle_keys_sha256")}
+            per.setdefault(f, {})[s] = job["rules"][TEACHER]["summary"]
+    return {"rule": TEACHER, "levels": {m: HR.level(per, m) for m in METRICS}, "summaries": per, "bundle_keys": keys}
+
+
+def reaches_minimum(contrast, m, ref_level):
+    """Whether a paired difference (arm - comparator) reaches the provisional minimum with the better sign."""
+    if not contrast or contrast.get("mean") is None or ref_level is None:
         return None
-    best = max(lv, key=lambda k: (lv[k]["E1"], lv[k]["P1"] or -1, -(lv[k]["cost_per_engaged"] or 9)))
-    return {"rule": best, "levels": lv[best], "summaries": per[best], "candidates": len(lv), "bundle_keys": keys}
+    x, rel = MINIMUM[m]
+    need = x * abs(ref_level) if rel else x
+    return bool(BETTER[m] * contrast["mean"] >= need)
 
 
 def report(root=OUT, folds=None, seeds=None, arms=None, scales=None):
@@ -835,11 +896,22 @@ def report(root=OUT, folds=None, seeds=None, arms=None, scales=None):
             ka, kb = f"{a_} {n}", f"{b_} {n}"
             if ka in per and kb in per:
                 out["contrasts"][f"{ka} - {kb}"] = {m: HR.contrast(per[ka], per[kb], m) for m in METRICS}
-        if ca and f"{MAIN} {n}" in per:
-            out["contrasts"][f"{MAIN} {n} - comparator (a)"] = {m: HR.contrast(per[f"{MAIN} {n}"], ca["summaries"], m)
-                                                                for m in METRICS}
+        for a_ in (MAIN, ATTRIBUTION, COMPARATOR):
+            if ca and f"{a_} {n}" in per:
+                out["contrasts"][f"{a_} {n} - comparator (a)"] = {m: HR.contrast(per[f"{a_} {n}"], ca["summaries"], m)
+                                                                  for m in METRICS}
     if ca:
-        out["comparator_a"] = {"rule": ca["rule"], "levels": ca["levels"], "candidates": ca["candidates"]}
+        out["comparator_a"] = {"rule": ca["rule"], "levels": ca["levels"]}
+    # provisional minima against (a) and (b) (development data; the decisive test is the confirmation)
+    out["minimum"] = {}
+    for k, c in out["contrasts"].items():
+        if k.endswith("comparator (a)") and ca:
+            ref = ca["levels"]
+        elif k.split(" - ")[1].startswith(COMPARATOR + " ") and f"{COMPARATOR} {scale_name(scales[0])}" in out["arms"]:
+            ref = out["arms"][k.split(" - ")[1]]["levels"]
+        else:
+            continue
+        out["minimum"][k] = {m: reaches_minimum(c[m], m, ref[m]) for m in METRICS}
     try:
         lv = HR.learner_values(DATASET, "camlds", folds, seeds)
         out["learners"] = {f"{k[0]}/{k[1]}" if isinstance(k, tuple) else str(k): {m: HR.level(v, m) for m in METRICS}
@@ -864,15 +936,17 @@ def _ci(c):
 
 
 def write_md(o, path):
-    L = ["# Stage 4: multi-agent PPO from the behaviour-cloned joint rule (development pilot)", "",
+    L = ["# Stage 4: multi-agent PPO from the behaviour-cloned comparator (a) (development pilot)", "",
          f"{o['version']}; written {o['written']}. CAM-LDS, team inputs, folds {', '.join(o['folds'])}, seeds "
          f"{o['seeds'][0]}-{o['seeds'][-1]}, the learners' own score bundles (select runs, 240 per seed). "
-         "Development data, not an independent evaluation; values not tuned. `w` = warm-start scale of the BC logits.",
+         "Development data, not an independent evaluation. Each arm uses its tuned configuration from the frozen "
+         "tuning study (" + ", ".join(f"{a} {c}" for a, c in ARM_CONFIG.items()) + "). `w` = warm-start scale of the "
+         "BC logits.",
          "", "| Arm | Cells | E1 | P1 | depth | cost per engaged | chosen = start | chosen = last update | final λ | minutes |",
          "|---|---|---|---|---|---|---|---|---|---|"]
     if o.get("start_levels"):
         s = o["start_levels"]
-        L.append("| start (Stage 3 BC = joint:predicted) | – | " + " | ".join(_f(s[m]) for m in METRICS) + " | – | – | – | – |")
+        L.append(f"| start (Stage 3b BC = {TEACHER}) | – | " + " | ".join(_f(s[m]) for m in METRICS) + " | – | – | – | – |")
     for a, r in o["arms"].items():
         L.append(f"| {a} | {r['cells']} | " + " | ".join(_f(r["levels"][m]) for m in METRICS) +
                  f" | {r['chosen_is_start']} | {r['chosen_last_update']} | {_f(r['final_lambda_mean'], 2)} | "
@@ -885,9 +959,16 @@ def write_md(o, path):
         L.append(f"| {k} | " + " | ".join(_ci(r[m]) for m in METRICS) + " |")
     if o.get("comparator_a"):
         c = o["comparator_a"]
-        L += ["", f"Comparator (a), PLAN 8.2 draft rule (highest E1 of {c['candidates']} deployable rules on the same "
-              f"bundles; not yet the study owner's decision): `{c['rule']}`: " +
-              ", ".join(f"{m} {_f(c['levels'][m])}" for m in METRICS) + "."]
+        L += ["", f"Comparator (a) (the study owner's decision of 2026-12-28; scored on the same bundles by the Stage 1 "
+              f"zone-standing addendum): `{c['rule']}`: " + ", ".join(f"{m} {_f(c['levels'][m])}" for m in METRICS) + "."]
+    if o.get("minimum"):
+        L += ["", "Provisional minima (E1 +0.5, depth +0.5, P1 +0.03, cost per engaged −5% of the comparator; the frozen "
+              "tuning-study minima): does the mean difference reach it with the better sign? (development data; the "
+              "decision needs Holm, the decisive folds and the confirmation)", "",
+              "| Contrast | E1 | P1 | depth | cost per engaged |", "|---|---|---|---|---|"]
+        yn = lambda v: "–" if v is None else ("yes" if v else "no")
+        for k, r in o["minimum"].items():
+            L.append(f"| {k} | " + " | ".join(yn(r[m]) for m in METRICS) + " |")
     if o.get("learners"):
         L += ["", "Frozen learners on the same bundles (reference; other inputs and budget use):", "",
               "| Learner | E1 | P1 | depth | cost per engaged |", "|---|---|---|---|---|"]
@@ -899,13 +980,12 @@ def write_md(o, path):
 
 # ── smoke ────────────────────────────────────────────────────────────────────────────────────────────────────────
 def smoke(arms, scales, folds, seeds):
-    """Tiny cells from a tiny BC start (Stage 3's smoke cell), in a temporary folder that is deleted afterwards."""
-    s3 = S3()
+    """Tiny cells from a tiny BC start (Stage 3b's smoke cell), in a temporary folder that is deleted afterwards."""
     tmp = Path(tempfile.mkdtemp(prefix="v3_stage4_smoke_"))
     try:
         for f in folds:
             for s in seeds:
-                s3.run_cell(START_ARM, f, s, tmp / "start" / f / f"s{s}", smoke=True)
+                SB().run_cell(f, s, tmp / "start" / f / f"s{s}", smoke=True)
         run_all(arms, scales, folds, seeds, 1, tmp, smoke=True, start_root=tmp / "start")
         for arm in arms:
             for sc in scales:
@@ -931,7 +1011,11 @@ def main(argv=None):
     ap.add_argument("--seeds", nargs="*", type=int, default=None)
     ap.add_argument("--smoke", action="store_true")
     ap.add_argument("--report", action="store_true")
+    ap.add_argument("--out", default=None, help="results folder (default results/stage4_v03)")
+    ap.add_argument("--start-root", default=None, help="Stage 3b cells of the start (default results/stage3b/...)")
     a = ap.parse_args(argv)
+    out = Path(a.out) if a.out else OUT
+    start_root = Path(a.start_root) if a.start_root else START_ROOT
     V.load(DATASET)
     _torch()
     for arm in a.arms:
@@ -939,7 +1023,7 @@ def main(argv=None):
             raise SystemExit(f"unknown arm {arm}; arms: {list(ARMS)}")
     w = V.world()
     if a.report:
-        o = report(OUT, a.folds, a.seeds, scales=a.scales)
+        o = report(out, a.folds, a.seeds, scales=a.scales)
         print(f"STAGE4 report written; problems: {o['problems'] or 'none'}")
         return 0
     if a.smoke:
@@ -949,8 +1033,9 @@ def main(argv=None):
         if f not in w.dev_folds:
             raise SystemExit(f"Stage 4 uses the development folds {w.dev_folds} only")
     scales = tuple(a.scales or PILOT_SCALES)
-    run_all(a.arms, scales, tuple(a.folds or w.dev_folds), tuple(a.seeds or PILOT_SEEDS), a.workers, OUT)
-    o = report(OUT, scales=scales)
+    run_all(a.arms, scales, tuple(a.folds or w.dev_folds), tuple(a.seeds or PILOT_SEEDS), a.workers, out,
+            start_root=start_root)
+    o = report(out, scales=scales)
     print(f"STAGE4 report written; problems: {o['problems'] or 'none'}")
     return 0
 

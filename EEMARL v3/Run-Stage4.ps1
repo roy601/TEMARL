@@ -1,3 +1,5 @@
+# HISTORY (Stage 4 0.1 / 0.2 on PC 1): the current v3_stage4.py is 0.3, which starts from Stage 3b; run 0.3 with
+# Run-Stage4-v03.ps1. This script now stops at its selftest/smoke step.
 # EEMARL v3 Stage 4: multi-agent PPO from the behaviour-cloned joint rule (CAM-LDS, team inputs, development pilot;
 # development data only: no evaluation run is read). CPU only (one thread per worker). Runs on PC 1: the warm starts
 # are Stage 3's actor.pt files (results\stage3\cells\bc_team_joint\<fold>\s<seed>\actor.pt), which exist only there.

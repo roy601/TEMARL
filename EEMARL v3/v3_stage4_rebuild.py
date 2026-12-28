@@ -215,6 +215,9 @@ def main(argv=None):
     ap.add_argument("--smoke", action="store_true")
     ap.add_argument("--report", action="store_true")
     a = ap.parse_args(argv)
+    if S4.START_ARM != "bc_team_joint":
+        raise SystemExit(f"{S4.VERSION} starts from Stage 3b ({S4.START_ARM}); this rebuild script is for Stage 4 0.1 "
+                         "and 0.2 (Stage 3 starts) only. Use Run-Stage4-v03.ps1.")
     V.load(S4.DATASET)
     S4._torch()
     arms, scales = list(S4.ARMS), tuple(S4.PILOT_SCALES)
