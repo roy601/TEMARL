@@ -1014,8 +1014,10 @@ def main(argv=None):
     ap.add_argument("--out", default=None, help="results folder (default results/stage4_v03)")
     ap.add_argument("--start-root", default=None, help="Stage 3b cells of the start (default results/stage3b/...)")
     a = ap.parse_args(argv)
-    out = Path(a.out) if a.out else OUT
-    start_root = Path(a.start_root) if a.start_root else START_ROOT
+    # relative paths are relative to this folder: importing v3_setup changes the working folder (to EEMARL v.1)
+    here = lambda x: x if x.is_absolute() else (HERE / x)
+    out = here(Path(a.out)) if a.out else OUT
+    start_root = here(Path(a.start_root)) if a.start_root else START_ROOT
     V.load(DATASET)
     _torch()
     for arm in a.arms:
