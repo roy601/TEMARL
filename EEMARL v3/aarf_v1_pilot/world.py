@@ -67,11 +67,12 @@ class Session:
 
 
 class Network:
-    def __init__(self,bank,cfg=None,handoffs=True,messages=True):
+    def __init__(self,bank,cfg=None,handoffs=True,messages=True,legacy_offers=False):
         if [E.POSITIONS[z] for z in E.AGENT_ZONE]!=['DMZ','LAN','User','Admin']:
             raise RuntimeError('Zone order differs from declared topology')
         self.bank=bank;self.cfg=cells.config()[0] if cfg is None else cfg
         self.handoffs,self.messages=handoffs,messages
+        self.legacy_offers=legacy_offers  # audit-only reproduction of v0.1; never the training default
         self.scorer=__import__('eemarl.envs.env',fromlist=['EEMARLEnv']).EEMARLEnv(self.cfg)
         self.rules=cells.config()[1];self.costs=action_costs(self.rules)
     def __getstate__(self):return dict(self.__dict__,bank=None)
@@ -143,6 +144,15 @@ class Network:
         g=self.global_state(x)
         return np.stack([np.r_[g,h[i],np.eye(A)[i]] for i in range(A)]).astype(np.float32)
     def _native_agent(self,s):return E.ZONE_AGENT.get(int(s.spec.positions[s.t]))
+    def _request(self,s,source,role):
+        edges=COLLECT_EDGES if role==2 else TRAP_EDGES
+        candidates=sorted(dest for sender,dest in edges if sender==source)
+        if candidates:
+            import hashlib
+            idx=int(hashlib.sha256(s.spec.run_id.encode()).hexdigest()[:8],16)%len(candidates)
+            self.requests[s.spec.run_id]={'source':source,'dest':candidates[idx],'role':role,
+                                         'until':self.tick+CFG['request_ttl']}
+
     def step(self,actions):
         if self.done:raise RuntimeError('Finished episode')
         proposed=validated_actions(actions);a=proposed.copy()
@@ -198,16 +208,21 @@ class Network:
             if engaged and not exposed and not s.done and t+1<s.spec.horizon and ag is not None:
                 if stage_before==0 and d==2 and ready[ag] and ag in TRAP and ag not in occupied:
                     s.stage=1;s.owner=ag;s.trap_left=CFG['trap_ticks'];occupied.add(ag)
+                    # A confirmed trap can request a receiver immediately. Notification
+                    # is control-plane work, not another successful payload engagement.
+                    if not self.legacy_offers:self._request(s,ag,2)
                 if d in (1,3,4) and s.stage!=2:
-                    role=2 if s.stage==1 else 1
-                    edges=COLLECT_EDGES if role==2 else TRAP_EDGES
-                    candidates=sorted(dest for source,dest in edges if source==ag)
-                    if candidates:
-                        # Static routing, no hidden occupancy/goal/draw-based destination selection.
-                        import hashlib
-                        idx=int(hashlib.sha256(s.spec.run_id.encode()).hexdigest()[:8],16)%len(candidates)
-                        self.requests[s.spec.run_id]={'source':ag,'dest':candidates[idx],'role':role,
-                                                     'until':self.tick+CFG['request_ttl']}
+                    if self.legacy_offers:self._request(s,ag,2 if s.stage==1 else 1)
+                    elif s.stage==0:self._request(s,ag,1)
+            # An accepted trap handoff is an observed capture too, even when its
+            # current payload does not engage. Advertise only after this step.
+            if not self.legacy_offers and s.stage==1 and s.spec.run_id in transfers and not s.burned and not s.done and t+1<s.spec.horizon:
+                self._request(s,s.owner,2)
+            # While an observed trap is live, a lure ATTEMPT can refresh its offer;
+            # the next payload's compatibility/draw must not suppress communication.
+            if (not self.legacy_offers and s.stage==1 and s.trap_left>0 and not s.burned and not s.done and
+                    t+1<s.spec.horizon and ag==s.owner and d in (3,4)):
+                self._request(s,ag,2)
             if stage_before==1 and s.stage==1:s.trap_left-=1
             r=float(engaged)
             if self.cfg.reward=='proposal':
@@ -225,6 +240,13 @@ class Network:
             events.append({'run':s.spec.run_id,'index':t,'agent':ag,'stage':stage_before,
                 'virtual':virtual,'engaged':engaged,'exposed':exposed,'lost':lost,'transferred':s.spec.run_id in transfers,
                 'native_node':native,'executed_node':node,'physical_route':route})
+        # Withdraw offers for closed/expired virtual sessions before the next
+        # observation. Never inspect next command/next recorded zone to do this.
+        for s in self.ss:
+            offer=self.requests.get(s.spec.run_id)
+            if not self.legacy_offers and offer and (s.done or (offer['role']==2 and
+                    (s.stage!=1 or s.owner!=offer['source'] or s.trap_left<=0))):
+                self.requests.pop(s.spec.run_id,None)
         self.last=a;self.tick+=1;self.ticks+=1;self.commands+=len(events)
         self.cost+=cost;self.reward+=reward;self.events.extend(events)
         self.trace.append({'tick':self.tick-1,'proposed':proposed.tolist(),'executed':a.tolist(),

@@ -10,7 +10,7 @@ from torch import nn
 from role_common import A,H,NT,HP,CFG,E,M,T,Source,cells,build_actor,runs,plan,assert_same
 from world import Bank,Network,LOCAL,GDIM,D
 from learning import Learners,collect,update,cf_credit,torch_save,checked_load
-from audit import actions
+from audit import actions,metric_checks,GATE_REFERENCES
 import topology as TOPO
 
 
@@ -53,6 +53,101 @@ class Tests(unittest.TestCase):
         self.assertEqual(len(plan()),24)
         self.assertEqual(HP,T.HP)
         self.assertEqual(E.N_ACTIONS,6)
+
+    def test_original_gate_thresholds_and_references_are_unchanged(self):
+        self.assertEqual(CFG['gate'],{'E1':.5,'P1':.03,'depth':.5,'cost_per_engaged_relative':.05})
+        self.assertEqual(GATE_REFERENCES,('fixed_1','fixed_2','fixed_3','fixed_4','fixed_5',
+                                       'local_greedy','no_handoffs','no_requests'))
+        base={'E1':0.,'P1':0.,'depth':0.,'cost_per_engaged':1.}
+        candidate={'E1':.5,'P1':.03,'depth':.5,'cost_per_engaged':.95}
+        self.assertTrue(all(metric_checks(candidate,base).values()))
+        self.assertFalse(metric_checks(dict(candidate,E1=.491),base)['E1'])
+        self.assertFalse(metric_checks(dict(candidate,cost_per_engaged=.956),base)['cost_per_engaged'])
+
+    def test_protocol_sleeps_when_locally_idle_for_all_matched_ablation_rules(self):
+        e,_=network()
+        for kind in ('protocol','no_handoffs','no_requests'):
+            np.testing.assert_array_equal(actions(e.local(),kind,e.scorer),np.zeros(A,np.int64))
+
+    def test_trap_selects_lure_from_past_local_labels_only(self):
+        e,_=network();x=e.local();x[1,E.O_MYCOMP]=1;x[1,E.O_TECH]=1
+        class FileCompatible:
+            def response_score(inner,lab,d):return .9 if d==4 and 0 in lab else 0.
+        self.assertEqual(actions(x,'protocol',FileCompatible())[1],4)
+        before=actions(x,'protocol',FileCompatible())[1]
+        x[0,E.O_TECH:E.O_TECH+NT]=1
+        self.assertEqual(actions(x,'protocol',FileCompatible())[1],before)
+
+    def test_collection_offer_does_not_require_second_payload_success(self):
+        e,_=network()
+        class MissLure(Scorer):
+            def response_score(inner,lab,d):return 0. if d in (3,4) else super().response_score(lab,d)
+        e.scorer=MissLure()
+        for _ in range(2):e.step(np.array([0,2,0,0],np.int64))
+        self.assertEqual(e.ss[0].stage,1)
+        self.assertEqual(e.requests[e.ss[0].spec.run_id]['role'],2)
+        self.assertEqual(e.local()[3,E.O_WIRED],1.)
+        before=e.ss[0].engaged
+        e.step(np.array([0,3,0,5],np.int64))
+        self.assertEqual(e.ss[0].engaged,before)
+        self.assertEqual(e.requests[e.ss[0].spec.run_id]['until'],e.tick-1+CFG['request_ttl'])
+        self.assertFalse(e.trace[-1]['transfers'])  # cold receiver still cannot accept
+        e.step(np.array([0,3,0,5],np.int64))
+        self.assertEqual(e.ss[0].stage,2)
+        self.assertEqual(e.ss[0].owner,3)
+
+    def test_received_trap_handoff_advertises_collection_without_payload_success(self):
+        e,_=network()
+        e.requests[e.ss[0].spec.run_id]={'source':1,'dest':2,'role':1,'until':3}
+        e.last[2]=2
+        class MissTrap(Scorer):
+            def response_score(inner,lab,d):return 0. if d==2 else super().response_score(lab,d)
+        e.scorer=MissTrap();e.step(np.array([0,3,2,0],np.int64))
+        self.assertEqual(e.ss[0].stage,1)
+        self.assertEqual(e.ss[0].owner,2)
+        self.assertFalse(e.trace[-1]['streams'][0]['engaged'])
+        self.assertEqual(e.requests[e.ss[0].spec.run_id]['role'],2)
+
+    def test_expired_trap_withdraws_offer_before_next_actor_input(self):
+        e,_=network();s=e.ss[0];s.stage=1;s.owner=1;s.trap_left=1
+        e._request(s,1,2)
+        e.step(np.array([0,3,0,0],np.int64))
+        self.assertEqual(s.trap_left,0)
+        self.assertNotIn(s.spec.run_id,e.requests)
+        self.assertEqual(e.local()[3,E.O_WIRED],0.)
+
+    def test_completed_trap_withdraws_offer_before_next_actor_input(self):
+        e,_=network();s=e.ss[0];s.t=s.spec.horizon-1;s.stage=1;s.owner=1;s.trap_left=6
+        e._request(s,1,2);e.step(np.array([0,3,0,0],np.int64))
+        self.assertTrue(s.done);self.assertNotIn(s.spec.run_id,e.requests)
+
+    def test_legacy_offer_mode_retains_old_payload_dependency(self):
+        e,_=network();e.legacy_offers=True
+        for _ in range(2):e.step(np.array([0,2,0,0],np.int64))
+        self.assertEqual(e.ss[0].stage,1)
+        self.assertNotIn(e.ss[0].spec.run_id,e.requests)
+        e.step(np.array([0,3,0,0],np.int64))
+        self.assertEqual(e.requests[e.ss[0].spec.run_id]['role'],2)
+
+    def test_offer_observation_does_not_read_upcoming_recorded_zone(self):
+        e,_=network();s=e.ss[0];s.stage=1;s.owner=1;s.trap_left=3;e._request(s,1,2)
+        before=e.local().copy();positions=s.spec.positions.copy();positions[0]=E.AGENT_ZONE[3]
+        s.spec=dataclasses.replace(s.spec,positions=positions)
+        np.testing.assert_array_equal(before,e.local())
+
+    def test_closed_offer_does_not_displace_live_collector_at_unchanged_k(self):
+        e,_=network();live,closed=e.ss
+        live.stage=2;live.owner=1;e.last[1]=5
+        closed.offset=0;closed.stage=1;closed.owner=2;closed.trap_left=1;closed.t=closed.spec.horizon-1
+        e.requests[closed.spec.run_id]={'source':2,'dest':3,'role':2,'until':3}
+        e.step(np.array([0,5,3,5],np.int64))
+        self.assertTrue(closed.done)
+        a=actions(e.local(),'protocol',e.scorer)
+        self.assertEqual(a[3],0)
+        self.assertEqual(a[1],5)
+        e.step(a)
+        self.assertEqual(e.last[1],5)
+        self.assertEqual(live.stage,2)
 
     def test_original_shared_actor_and_critic_classes(self):
         model=DummyEncoder();n=Learners('v1_IPPO',0,'cpu',model)

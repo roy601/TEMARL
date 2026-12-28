@@ -1,5 +1,12 @@
 # Role-separated CAM-LDS pilot using the original v1 learning components
 
+**Current version: 0.2.** Original version 0.1 audit artifacts stay unchanged in
+`results/` (commit `d3069c17f`). New output is isolated in `results_v0_2/`.
+The original audit failed S3; no original full training was performed.
+Read [S3_FIX_REVIEW.md](S3_FIX_REVIEW.md) and
+[saved trace accounting](analysis_v0_2/TRACE_ACCOUNTING.md) for the measured failure
+and changes. The original gate thresholds and eight references are unchanged.
+
 Status: implementation and static review only on the development PC. **All selftests,
 numerical smoke tests, rule evaluations, training and replay verification run on PC2.**
 There is no local runtime PASS or measured runtime claim.
@@ -101,7 +108,11 @@ or MAPPO definition: **IPPO_CF is not an unaugmented independent-learning claim*
    response on that tick. This makes preparation a real decision.
 4. `high_environment` (2), when ready and successful in DMZ/LAN/User, creates a
    six-command temporary trap. A successful low warning or lure can create a
-   three-tick receiving request. Actual handoff additionally requires the source
+   three-tick receiving request. In version 0.2, a confirmed trap also creates a
+   collection offer immediately; an in-trap lure attempt can refresh it even if
+   that payload fails to engage. Closed/expired trap offers are withdrawn.
+   These control notifications are visible only at the next decision, not earlier.
+   Actual handoff additionally requires the source
    to execute `lure_credential`/`lure_file` (3/4) and the authorized receiver to
    be ready. Destinations use a static run-ID routing rule, not future positions.
 5. Trap receivers use response 2; collection receivers in LAN/Admin use
@@ -150,7 +161,14 @@ budget does not imply equal simulator compute or wall-clock time.
 ## Mandatory gate before training
 
 Selftests -> original encoder preflight -> device smoke/resume/full replay ->
-matched rule audit -> full audit replay -> coordination gate -> full training.
+exact reproduction of the original 1,080 audit episodes -> matched new rule audit
+-> full audit replay -> unchanged coordination gate -> full training.
+
+Before those stages, a standard-library-only accounting script checks the original
+60 compressed artifacts against their saved hashes and verifies all tick ledgers.
+Legacy replay then numerically verifies them on PC2 using an explicit audit-only
+old-offer/controller mode. This never overwrites original results. Training and
+all gate controls use the corrected control plane; legacy modes are diagnostics.
 
 On **each fold**, the distributed endpoint protocol must beat **each** of:
 every fixed response 1..5, local greedy, the same protocol without physical
@@ -167,6 +185,14 @@ against every possible uncoordinated policy. **If any gate fails, training is
 skipped, AUDIT.md explains the failure, and the audit can still be auto-pushed.**
 Do not relax the gate silently or label the world coordination-dependent for
 all metrics when it fails. A redesign can be versioned and audited separately.
+
+The corrected protocol sleeps when it has no local sighting, live service or
+incoming request. In a trap, it selects credential/file lure from **previous local
+labels only**, using unchanged published-project payoff compatibility and equal
+lure costs. No next-label, goal, exposure or global occupancy information is used.
+Matched no-handoff/no-request controls get the same controller changes. Additional
+idle fixed-low/greedy controls and offer/controller ablations are reported beside
+the eight unchanged acceptance references; they do not replace stronger controls.
 
 ## Twenty-four cells and saved artifacts
 
@@ -201,7 +227,7 @@ Update zero is logged but cannot be selected. Initial, final and selected polici
 are all saved and reported separately. Thus a shared initialization cannot silently
 replace training as happened in the earlier CAGE pilot.
 
-`results/` contains audit/verification records, manifest, all curves and PPO/response
+`results_v0_2/` contains audit/verification records, manifest, all curves and PPO/response
 diagnostics, per-cell JSON, compressed full tick traces, selected/initial/final
 actor+critic weights with ValueNorm, and matched rule comparisons on fresh report
 draws. Normal, notifications-off and handoffs-off replay rows are separate.

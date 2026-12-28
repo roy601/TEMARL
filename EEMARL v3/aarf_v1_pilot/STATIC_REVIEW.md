@@ -1,5 +1,20 @@
 # Review record before PC2 execution
 
+## Version 0.2 follow-up
+
+Original v0.1 PC2 results were pulled at `d3069c17f`. Saved-data accounting
+verified all 60 compressed artifacts / 1,080 episode trace hashes and tick ledgers.
+New source/JSON/PowerShell syntax and possible-undefined-name checks were performed
+without executing project tests or the simulator. Configuration comparison against
+that commit confirmed the original gates, references, budgets, K and draw settings.
+There are now **34 defined PC2 test cases**, plus exact legacy replay and four-arm
+device smoke/resume checks. These new runtime checks have **not** run locally.
+See `S3_FIX_REVIEW.md` for concrete failures, scoped fixes, ablations and limits.
+The corrected protocol is a rule-audit baseline; learned actors are **not** forced
+to follow it and receive no new supervised warm-start.
+
+Original review follows (24 acceptance tests referred to the initial v0.1 version).
+
 Only source/JSON parsing, PowerShell parsing, source inspection and Git scope/
 ignore checks have been performed on the development PC. No project import,
 selftest, rule audit, smoke run or training has been executed there. The 24

@@ -7,7 +7,7 @@ import unittest
 import sys
 from pathlib import Path
 
-from role_common import A,CFG,HP,HERE,REPO,OUT,M,T,cells,code_id,encoder,plan,dest,sha,setup,stack,write,bundles
+from role_common import A,CFG,HP,HERE,REPO,OUT,M,T,cells,code_id,encoder,plan,dest,sha,setup,stack,write,bundles,assert_same
 from world import Bank,D,LOCAL,GDIM
 from learning import Learners,Interrupted,train_cell,verify_cell,checked_load,aggregate,evaluate,save_rows
 import audit
@@ -16,6 +16,36 @@ import torch
 
 sys.path.append(str(REPO/'EEMARL v2 pilot (exploratory)'/'concurrent_training'))
 import pool
+
+
+def legacy_verify(device):
+    """Reproduce the frozen v0.1 controls without rewriting ANY original artifact."""
+    source=HERE/'results'
+    pin=json.loads((HERE/'analysis_v0_2'/'trace_accounting.json').read_text(encoding='utf-8'))
+    from inspect_saved import json_sha
+    if (json_sha(source/'AUDIT.json')!=pin['source_audit_canonical_sha256'] or
+            json_sha(source/'AUDIT_VERIFY.json')!=pin['source_verify_canonical_sha256']):
+        raise RuntimeError('Frozen original audit identity changed')
+    old=json.loads((source/'AUDIT.json').read_text(encoding='utf-8'))
+    enc=json.loads((source/'PREFLIGHT.json').read_text(encoding='utf-8'))['encoders']
+    episodes=0
+    for f in CFG['folds']:
+        for s in CFG['seeds']:
+            model,rec=encoder(f,s)
+            if rec['checkpoint_sha256']!=enc[f'{f}/s{s}']['sha256']:
+                raise RuntimeError('Original audit encoder changed: '+f+f'/s{s}')
+            bank=Bank(model);bs=bundles(f,s,CFG['select_repeats'])
+            for key,digest in sorted(old['hashes'].items()):
+                if not key.startswith(f'{f}/s{s}/'):continue
+                p=source/'audit_rows'/Path(key+'.json.gz')
+                if sha(p)!=digest:raise RuntimeError('Frozen original row changed: '+key)
+                saved=json.loads(gzip.decompress(p.read_bytes()))
+                assert_same(audit.play(bank,bs,key.split('/')[-1],legacy=True),saved,'original/'+key)
+                episodes+=len(saved)
+            print('ORIGINAL V0.1 FULL REPLAY PASS',f,s,flush=True)
+    if episodes!=pin['verified_episodes']:raise RuntimeError('Original replay coverage mismatch')
+    write(OUT/'LEGACY_VERIFY.json',{'passed':True,'code':code_id(),'episodes':episodes,
+        'source_audit_canonical_sha256':pin['source_audit_canonical_sha256'],'stack':stack(device)})
 
 
 def preflight(device):
@@ -73,10 +103,10 @@ def job(item):
 
 
 def run(device,workers):
-    for name in ('SELFTEST','SMOKE','AUDIT','AUDIT_VERIFY'):
+    for name in ('SELFTEST','SMOKE','LEGACY_VERIFY','AUDIT','AUDIT_VERIFY'):
         r=json.loads((OUT/f'{name}.json').read_text())
         if not r['passed'] or r['code']!=code_id():raise RuntimeError('Acceptance gate missing/failed/stale: '+name)
-        if name=='SMOKE' and r['stack']!=stack(device):raise RuntimeError('Smoke stack mismatch')
+        if name in ('SMOKE','LEGACY_VERIFY') and r['stack']!=stack(device):raise RuntimeError('Acceptance stack mismatch')
     preflight(device)
     manifest={'code':code_id(),'stack':stack(device),'plan':plan()}
     manifest=json.loads(json.dumps(manifest))
@@ -107,7 +137,8 @@ def verify(device,rerun):
     for f in CFG['folds']:
         for s in CFG['seeds']:
             model,_=encoder(f,s);bank=Bank(model);bs=bundles(f,s,CFG['report_repeats'],True)
-            for kind in ('fixed_1','local_greedy','protocol','no_handoffs'):
+            for kind in ('fixed_1','local_greedy','protocol','no_handoffs','idle_fixed_1','idle_local_greedy',
+                         'legacy_protocol','protocol_idle_only','protocol_legacy_offers'):
                 rows=audit.play(bank,bs,kind);p=OUT/'matched_rules'/f/f's{s}'/f'{kind}.json.gz'
                 p.parent.mkdir(parents=True,exist_ok=True);save_rows(p,rows)
                 controls[f'{f}/s{s}/{kind}']={'summary':aggregate(rows),'sha256':sha(p)}
@@ -143,7 +174,8 @@ def summary():
             for label in ('initial','final','selected'):
                 stats=[r['summary'] if label=='selected' else r['controls'][label]['summary'] for r in rr]
                 lines.append(line(f,a,label,stats))
-        for k in ('fixed_1','local_greedy','protocol','no_handoffs'):
+        for k in ('fixed_1','local_greedy','protocol','no_handoffs','idle_fixed_1','idle_local_greedy',
+                  'legacy_protocol','protocol_idle_only','protocol_legacy_offers'):
             lines.append(line(f,k,'matched rule',[controls[f'{ff}/s{s}/{k}']['summary'] for ff in fs for s in CFG['seeds']]))
     lines+=['','## Selected updates and compute','',
         '| Arm | Fold | Seed | Selected update | On-policy ticks | Commands | CF steps | Seconds |',
@@ -170,16 +202,22 @@ def summary():
 
 def main():
     p=argparse.ArgumentParser(description=__doc__)
-    p.add_argument('stage',choices=['selftest','preflight','smoke','audit','audit_verify','gate','run','verify','summary'])
+    p.add_argument('stage',choices=['selftest','preflight','smoke','legacy_verify','audit','audit_verify','gate','run','verify','summary'])
     p.add_argument('--device',choices=['cpu','cuda'],default='cuda');p.add_argument('--workers',type=int,default=4)
     p.add_argument('--rerun',action='store_true');a=p.parse_args();setup();OUT.mkdir(exist_ok=True)
     if a.stage=='selftest':
         suite=unittest.defaultTestLoader.discover(str(HERE),pattern='test_role.py')
-        r=unittest.TextTestRunner(verbosity=2).run(suite)
+        with (OUT/'SELFTEST_OUTPUT.txt').open('w',encoding='utf-8') as f:
+            class Tee:
+                def write(self,value):sys.stderr.write(value);f.write(value)
+                def flush(self):sys.stderr.flush();f.flush()
+                def isatty(self):return False
+            r=unittest.TextTestRunner(verbosity=2,stream=Tee()).run(suite)
         if not r.testsRun or not r.wasSuccessful():raise SystemExit(1)
         write(OUT/'SELFTEST.json',{'passed':True,'code':code_id(),'tests':r.testsRun})
     elif a.stage=='preflight':preflight(a.device)
     elif a.stage=='smoke':smoke(a.device)
+    elif a.stage=='legacy_verify':legacy_verify(a.device)
     elif a.stage=='audit':audit.run()
     elif a.stage=='audit_verify':audit.run(rerun=True)
     elif a.stage=='gate':
@@ -192,4 +230,11 @@ def main():
     elif a.stage=='summary':summary()
 
 
-if __name__=='__main__':main()
+if __name__=='__main__':
+    try:main()
+    except Exception:
+        import datetime,traceback
+        OUT.mkdir(parents=True,exist_ok=True)
+        (OUT/'LAST_ERROR.txt').write_text(datetime.datetime.now(datetime.timezone.utc).isoformat()+'\n'+
+            ' '.join(sys.argv)+'\n'+traceback.format_exc(),encoding='utf-8')
+        raise

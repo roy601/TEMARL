@@ -23,7 +23,7 @@ import torch
 sys.path.insert(0,str(HERE))
 M=T.M
 CFG=json.loads((HERE/'config.json').read_text(encoding='utf-8'))
-OUT=HERE/'results'
+OUT=HERE/CFG.get('results_dir','results')
 A,H,NT=E.N_AGENTS,M.H_DIM,E.NT
 HP=dict(T.HP)
 CFG.update(ticks=CFG['budget'],n_envs=HP['n_envs'],rollout=HP['rollout_len'],gamma=HP['gamma'])
@@ -52,7 +52,9 @@ def runs(fid,split):
 
 
 def code_id():
+    legacy=json.loads((HERE/'analysis_v0_2'/'trace_accounting.json').read_text(encoding='utf-8'))
     return paths.fingerprint({'files':{p.name:paths.sha_lf(p) for p in list(HERE.glob('*.py'))+[HERE/'topology.json']},
+        'legacy_evidence':{k:legacy[k] for k in ('source_code','source_audit_canonical_sha256','source_verify_canonical_sha256')},
         'config':CFG,'v1':paths.execution_code_identity(),'hp':HP,'base':cells.config()[0].to_dict(),
         'data':{f:{s:runs(f,s) for s in ('train','val')} for f in CFG['folds']}})
 
