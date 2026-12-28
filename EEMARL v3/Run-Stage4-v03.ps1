@@ -1,3 +1,5 @@
+# HISTORY (Stage 4 0.3, run on PC 2 2026-12-28 -> results\stage4_v03_pc2): v3_stage4.py is now 0.4; run it with
+# Run-Stage4-v04.ps1. This script stops unless v3_stage4.py is 0.3 (it would retrain 0.3's folder with other code).
 # EEMARL v3 Stage 4 0.3 (written for PC 2, 2026-12-28; development data only).
 # 1. Stage 3, 3b and 4 selftests (records -> results\stage4_v03_<Tag>\selftest; the committed SELFTEST_*.json are
 #    put back)                                                                                       ~1 min
@@ -27,6 +29,9 @@ if ($Tag -notmatch '^[A-Za-z0-9_-]+$') { throw "Tag: letters, digits, - and _ on
 Set-Location $Here
 $env:PYTHONDONTWRITEBYTECODE = "1"
 $env:PYTHONIOENCODING = "utf-8"
+if (-not (Select-String -Path "v3_stage4.py" -Pattern '^VERSION = "EEMARL v3 stage 4 0\.3 ' -Quiet)) {
+    throw "v3_stage4.py is not Stage 4 0.3: run the runner of its version (now Run-Stage4-v04.ps1)"
+}
 $Out = "results\stage4_v03_$Tag"
 $Starts = "results\stage3b_$Tag"
 

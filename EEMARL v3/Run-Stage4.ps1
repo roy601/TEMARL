@@ -1,5 +1,5 @@
-# HISTORY (Stage 4 0.1 / 0.2 on PC 1): the current v3_stage4.py is 0.3, which starts from Stage 3b; run 0.3 with
-# Run-Stage4-v03.ps1. This script now stops at its selftest/smoke step.
+# HISTORY (Stage 4 0.1 / 0.2 on PC 1): the current v3_stage4.py is 0.4, which starts from Stage 3b; run it with
+# Run-Stage4-v04.ps1. This script stops unless v3_stage4.py is 0.1 or 0.2.
 # EEMARL v3 Stage 4: multi-agent PPO from the behaviour-cloned joint rule (CAM-LDS, team inputs, development pilot;
 # development data only: no evaluation run is read). CPU only (one thread per worker). Runs on PC 1: the warm starts
 # are Stage 3's actor.pt files (results\stage3\cells\bc_team_joint\<fold>\s<seed>\actor.pt), which exist only there.
@@ -25,6 +25,9 @@ if ($Workers -le 0) {
 }
 Set-Location $Here
 $env:PYTHONDONTWRITEBYTECODE = "1"
+if (-not (Select-String -Path "v3_stage4.py" -Pattern '^VERSION = "EEMARL v3 stage 4 0\.[12] ' -Quiet)) {
+    throw "v3_stage4.py is not Stage 4 0.1 or 0.2: run the runner of its version (now Run-Stage4-v04.ps1)"
+}
 
 $starts = @(Get-ChildItem -Path "results\stage3\cells\bc_team_joint" -Recurse -Filter "actor.pt" -ErrorAction SilentlyContinue)
 if ($starts.Count -ne 20) {

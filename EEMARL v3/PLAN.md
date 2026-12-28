@@ -1,6 +1,6 @@
 # EEMARL v3 plan
 
-Version 0.9, 2026-12-28. **Status: Stage 0 done; Stage 1 done on development data (GO, section 5.1); Stage 2 in
+Version 0.10, 2026-12-28. **Status: Stage 0 done; Stage 1 done on development data (GO, section 5.1); Stage 2 in
 progress: first pass done, G1 passes on CAM-LDS and fails on CasinoLimit (section 5.2); audit done on PC 1 (section
 5.3); 62 checks pass. Stage 3 (CAM-LDS only) done on development data: 0.2 failed the gate on P1 (−3.7%, MF4); 0.3
 (rule branch + slot-order feature) PASSES (every endpoint within 0.14% of the teacher; section 5.4). Stage 4
@@ -9,8 +9,10 @@ counterfactual credit rule improves the start on all four endpoints, the central
 stays below comparator (a) (section 5.5). Stage 4 0.2 pilot (KL anchor released at a quarter of the
 budget) done on PC 2: small, not significant gains over 0.1; `ippo_cf` now ties comparator (a) on E1 (section 5.6).
 Comparator (a) decided 2026-12-28: `joint:predicted_burn` with standing decoys in DMZ, LAN and User (Stage 1
-addendum). Stage 4 0.3 (BC start of (a), tuned configurations, c* = the start's cost, budget x2) built, not yet run
-(section 5.7).** CasinoLimit goal rule: `privesc` (the study owner's decision, 2026-12-26).
+addendum). Stage 4 0.3 (BC start of (a), tuned configurations, c* = the start's cost, budget x2; section 5.7) done
+on PC 2: `mappo_cf` beats comparators (a) and (b) by the provisional minimum on P1, depth and cost, but not on E1
+(+0.25 against (a)), and the central critic still adds nothing over the credit rule. Stage 4 0.4 (0.3 with the
+budget x3) built, not yet run (section 5.8).** CasinoLimit goal rule: `privesc` (the study owner's decision, 2026-12-26).
 Nothing is frozen. No evaluation run has been read by any v3 code.
 
 EEMARL = Encoder-Enhanced Multi-Agent Reinforcement Learning for Adaptive Honeypot Deception. Four fixed honeypots
@@ -739,6 +741,85 @@ in all 20 jobs: the empty subset equals the base rule and all four zones equal '
   reported as it is. If `mappo_cf` does not beat `ippo_cf`, a pass is about the credit rule (section 7 wording).
 - These seeds and folds have now been used for three pilot choices. The decision needs new seeds and the decisive
   folds (MF1, MF3, MF4) after a freeze.
+
+### 5.8 Stage 4 0.3 result, and 0.4: three times the budget (CAM-LDS, development data)
+
+**0.3 result** (PC 2, 2026-12-28; 30 cells from PC 2's Stage 3b starts; `results/stage4_v03_pc2/STAGE4.md` and
+`EXTRA.md`). Development data, not an independent evaluation. The Stage 3b gate passed on PC 2 (agreement 0.9995).
+Problems: none.
+
+| Arm | E1 | P1 | depth | cost per engaged | chosen = start | chosen = last update |
+|---|---|---|---|---|---|---|
+| start (Stage 3b clone of (a); the rule itself: 11.067 / 0.258 / 8.504 / 0.701) | 11.066 | 0.258 | 8.504 | 0.701 | – | – |
+| `mappo_cf` | 11.319 | 0.326 | 9.049 | 0.586 | 1 | 3 |
+| `ippo` (comparator (b)) | 11.006 | 0.257 | 8.512 | 0.675 | 5 | 1 |
+| `ippo_cf` | 11.335 | 0.315 | 9.022 | 0.611 | 1 | 0 |
+
+Paired differences: mean of fold means [95% interval] (folds with the difference > 0; for cost, lower is better).
+"Minimum" asks whether the mean reaches the provisional minimum with the better sign (development data; the decision
+needs Holm, the decisive folds and the confirmation).
+
+| Contrast | E1 | P1 | depth | cost per engaged | Minimum reached |
+|---|---|---|---|---|---|
+| `mappo_cf` − (a) | +0.253 [+0.143, +0.362] (2/2) | +0.069 [+0.057, +0.081] (2/2) | +0.544 [+0.385, +0.704] (2/2) | −0.115 [−0.155, −0.075] (0/2) | P1, depth, cost; not E1 |
+| `mappo_cf` − `ippo` (b) | +0.313 [+0.165, +0.461] (2/2) | +0.069 [+0.058, +0.081] (2/2) | +0.537 [+0.378, +0.696] (2/2) | −0.090 [−0.132, −0.048] (0/2) | P1, depth, cost; not E1 |
+| `ippo_cf` − (a) | +0.268 [+0.125, +0.412] (2/2) | +0.057 [+0.035, +0.079] (2/2) | +0.518 [+0.283, +0.752] (2/2) | −0.090 [−0.128, −0.051] (0/2) | P1, depth, cost; not E1 |
+| `mappo_cf` − `ippo_cf` | −0.016 [−0.181, +0.150] (1/2) | +0.012 [−0.008, +0.032] (2/2) | +0.027 [−0.106, +0.160] (1/2) | −0.026 [−0.050, −0.001] (0/2) | – |
+
+- For the first time a learner is above comparator (a) on all four endpoints, in both folds. P1, depth and cost
+  reach the provisional minimum against (a) and (b); E1 reaches half of it.
+- The gain comes from the counterfactual credit rule: `mappo_cf` and `ippo_cf` are equal on E1, P1 and depth (cost
+  −0.026). Strict IPPO does not improve its start (E1 −0.060 [−0.128, +0.009]).
+- Selection curves (`EXTRA.md`): the mean change of selection E1 from the start is, for `mappo_cf`, +0.15 at update
+  102, +0.25 at 170 and +0.35 at 340; for `ippo_cf`, +0.33 at 340. The learning rate falls linearly to 0 (2.9e-6 at
+  update 340), so the last updates hardly learn. The last update was chosen in 3 of 10 `mappo_cf` cells.
+- Critic explained variance (mean over the last tenth of the updates): central 0.575 (`mappo_cf`), local 0.533
+  (`ippo_cf`), 0.351 (`ippo`).
+- Correction to the risk paragraph of 5.7. The central critic already sees most of the simulator's state during
+  training (`concurrent_training/adapter.py`, `_global`):
+  - for every attack, its true zone, the command executed last, the burned flag, the goal progress, the wired zone,
+    and whether it is active or done;
+  - every honeypot's last executed response, the compromised zones, the load and the time.
+
+  It does not see the command about to execute, or how many commands remain. The command about to execute already
+  enters the counterfactual credit's team term exactly, because the same tick is replayed. A critic that also sees
+  the remaining commands could still sharpen the credit's value part. This is untested and stays a later ablation. A
+  gain from it would have to be separated from centralisation by giving the same input to the local critic.
+
+**The study owner's decision (2026-12-28): 0.4 = 0.3 with the budget x3.** One change, the same for every arm:
+
+| | 0.3 | 0.4 |
+|---|---|---|
+| Budget | 1,392,640 joint ticks (340 updates) | 4,177,920 (1020 updates) |
+| KL anchor | 0 from update 44 (KL_DECAY 0.125) | 0 from update 44 (KL_DECAY 1/24: the same 174,080 ticks and coefficients) |
+| Critic warm-up | 10 updates | 10 updates |
+| Checkpoints | 10, every 34 updates | 10, every 102 updates |
+| Learning rate | linear to 0 over the budget | linear to 0 over the longer budget |
+
+- Everything else is 0.3's:
+  - the starts (`results/stage3b_pc2`, reused);
+  - the configurations, c* = the start's cost, and the selection rule;
+  - the folds, seeds, bundles, comparator (a) and the report.
+- `v3_stage4_extra.py` 0.3 adds the critic's explained variance. With `--previous stage4_v03_pc2`, it also gives
+  0.4 − 0.3 per arm, after checking that both used the same starts and bundles.
+- Why x3 and not x2. A rough extrapolation of the 0.3 selection curve (log and linear fits from update 68, with a
+  selection-to-score ratio of 0.70–0.79) gave `mappo_cf` − (a) on E1 of about +0.30 to +0.50 at x2 and +0.35 to
+  +0.75 at x3. This is not a prediction of the result; it only decided x3 over x2.
+- Checks: `test_stage4.py` passes 13/13, and the Stage 4 smoke passes on the dev PC. The anchor check now also
+  covers:
+  - the budget;
+  - the first 340 coefficients against 0.3's;
+  - the critic warm-up and the checkpoint spacing.
+- Runner: `Run-Stage4-v04.ps1`. The older runners stop unless `v3_stage4.py` is their own version, because otherwise
+  they would retrain their folders with other code.
+- Compute (PC 2, 15 workers): C10 cells take about 4 hours and C00 cells about 2.6 hours; the 30 cells take about
+  8 hours. Each result file grows to about 1.3 MB, about 40 MB in all.
+- Risks:
+  1. If E1 stays below +0.5, the result is reported as it is. The minima are not lowered (decision 1 of 5.7).
+  2. MF3 is a decisive confirmation fold that development never sees. Its E1 was −0.091 in the tuning confirmation.
+  3. If `mappo_cf` = `ippo_cf` again, a pass is about the credit rule, not about MAPPO over IPPO (section 7).
+  4. These seeds and folds have now been used for four pilot choices. The decision needs new seeds and the decisive
+     folds after a freeze.
 
 ## 6. Components
 

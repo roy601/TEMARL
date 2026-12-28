@@ -6,6 +6,14 @@ inputs), does PPO add E1, P1 or depth without giving back cost, and does MAPPO w
 strict IPPO with the same inputs, budget, warm start and values? CAM-LDS only, development folds MF1 and MF4, learner
 seeds 10-19, development data only (select runs; no evaluation run is read). Not a confirmation, not tuned.
 
+Version 0.4 (2026-12-28; the study owner's decision after the 0.3 pilot, PLAN 5.8). One change from 0.3, the same for
+every arm: budget x3 (1020 updates, 4,177,920 joint ticks). The 0.3 credit arms' selection E1 was still rising at the
+last checkpoint, and the learning rate falls linearly to 0, so the last updates hardly learn. The early phase is
+unchanged: the KL anchor is released after the same 174,080 ticks (KL_DECAY 1/24: 0 from update 44) and the critic
+warms up for the same 10 updates. There are still 10 checkpoints (n_evals), now every 102 updates. Everything else is
+0.3's: the starts (Stage 3b's clone of comparator (a)), the configurations, c* = the start's cost, the selection rule,
+folds, seeds and bundles. 0.3's results stay in results/stage4_v03_pc2; 0.4 writes to results/stage4_v04 (or --out).
+
 Version 0.3 (2026-12-28; the study owner's decision after the 0.2 pilot, PLAN 5.7). Four changes from 0.2, the same
 for every arm:
   1. warm start = Stage 3b's BC clone of comparator (a), `joint:predicted_burn` with standing low_network decoys in DMZ,
@@ -80,12 +88,12 @@ its states are a cache: results do not depend on it). Live.begin empties the tre
 the other bundles mid-episode; here the tree is compacted before any bundle starts (compact: only the states the live
 bundles hold are kept, renumbered) and evaluation uses a second predictor with the same weights.
 
-Pilot design (0.2 and 0.3): 3 arms x 1 warm-start scale (PILOT_SCALES) x 2 development folds x 5 seeds (PILOT_SEEDS)
+Pilot design (0.2-0.4): 3 arms x 1 warm-start scale (PILOT_SCALES) x 2 development folds x 5 seeds (PILOT_SEEDS)
 = 30 cells (0.1: 2 scales, 60 cells).
 
   python v3_stage4.py --workers 12 [--out DIR --start-root DIR]
-                                                   the pilot into results/stage4_v03/cells/ (resumes; needs the Stage
-                                                   3b actors, default results/stage3b; PC 2: Run-Stage4-v03.ps1)
+                                                   the pilot into results/stage4_v04/cells/ (resumes; needs the Stage
+                                                   3b actors, default results/stage3b; PC 2: Run-Stage4-v04.ps1)
   python v3_stage4.py --smoke                      tiny cells (own tiny BC start) into a temporary folder, deleted
   python v3_stage4.py --report [--out DIR]         STAGE4.md and STAGE4.json (no simulation)
 """
@@ -107,9 +115,10 @@ import numpy as np
 
 import v3_setup as V  # noqa: E402  first
 
-VERSION = "EEMARL v3 stage 4 0.3 (2026-12-28)"
+VERSION = "EEMARL v3 stage 4 0.4 (2026-12-28)"
 HERE = V.HERE
-OUT = V.RESULTS / "stage4_v03"                      # 0.1: stage4, stage4_pc2; 0.2: stage4_v02, stage4_pc2_v02
+OUT = V.RESULTS / "stage4_v04"                      # 0.1: stage4, stage4_pc2; 0.2: stage4_v02, stage4_pc2_v02;
+                                                    # 0.3: stage4_v03_pc2
 DATASET = "camlds"
 SCOPE = "team"
 TEACHER = "joint:predicted_burn+low[DMZ,LAN,User]"   # = v3_stage3b.A_NAME (checked at import of SB())
@@ -147,15 +156,17 @@ ARM_CONFIG = {"mappo_cf": "C10", "ippo": "C00", "ippo_cf": "C10"}   # MAPPO_CF_s
                                                                     # IPPO_CF_strict C10
 
 # ── values (fixed before any Stage 4 result; not tuned) ──────────────────────────────────────────────────────────
-BUDGET = 1_392_640                                   # joint ticks: 2 x the frozen learners' budget (340 updates)
+BUDGET = 4_177_920                                   # joint ticks: 1020 updates (0.4: x3 of 0.3's 1,392,640 = 340
+                                                     # updates; 0.1/0.2: 696,320 = 170, the frozen learners' budget)
 WARM_SCALES = (0.25, 0.125)                          # rule branch's last layer at the start (powers of two: exact)
-PILOT_SCALES = (0.125,)                              # 0.2 runs this one (0.1: both WARM_SCALES)
+PILOT_SCALES = (0.125,)                              # 0.2-0.4 run this one (0.1: both WARM_SCALES)
 PILOT_SEEDS = (10, 11, 12, 13, 14)
-KL_START, KL_DECAY = 1.0, 0.125                      # anchor coefficient, falls to 0 at this share of the budget
+KL_START, KL_DECAY = 1.0, 0.125 / 3                  # anchor coefficient, falls to 0 at this share of the budget
                                                      # (0.1: 0.5 of 170 updates; 0.2: 0.25 of 170, 0 from update 44;
-                                                     # 0.3: 0.125 of 340, the same 174,080 ticks, 0 from update 44)
+                                                     # 0.3: 0.125 of 340, the same 174,080 ticks, 0 from update 44;
+                                                     # 0.4: 1/24 of 1020, the same 174,080 ticks, 0 from update 44)
 CRITIC_WARMUP = 10                                   # updates with the actor frozen
-C_TARGET = 0.65                                      # 0.1/0.2 cost target; 0.3 cells use the start's own cost
+C_TARGET = 0.65                                      # 0.1/0.2 cost target; 0.3/0.4 cells use the start's own cost
                                                      # (c_target_of); kept as the default of collect() for tests
 LAMBDA_LR, LAMBDA_MAX = 1.0, 10.0
 P1_GUARD = 0.02                                      # PLAN 7: E1 -> P1 loss at most 0.02
@@ -1011,7 +1022,7 @@ def main(argv=None):
     ap.add_argument("--seeds", nargs="*", type=int, default=None)
     ap.add_argument("--smoke", action="store_true")
     ap.add_argument("--report", action="store_true")
-    ap.add_argument("--out", default=None, help="results folder (default results/stage4_v03)")
+    ap.add_argument("--out", default=None, help="results folder (default results/stage4_v04)")
     ap.add_argument("--start-root", default=None, help="Stage 3b cells of the start (default results/stage3b/...)")
     a = ap.parse_args(argv)
     # relative paths are relative to this folder: importing v3_setup changes the working folder (to EEMARL v.1)

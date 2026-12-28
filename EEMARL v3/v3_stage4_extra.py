@@ -5,12 +5,15 @@
      folds, seeds and score bundles;
   3. previous version (0.2): every arm and scale in --root - the same arm and scale in --previous, after checking that
      both started from the same start (weights and score) and were scored on the same bundles;
-  4. selection curves: mean change of selection E1 from the start at each evaluation, the largest lambda, and the share
-     of rollout decisions that differ from the rule at the last update, per arm and scale.
+  4. selection curves: mean change of selection E1 from the start at each evaluation, the largest lambda, the share
+     of rollout decisions that differ from the rule at the last update, and (0.3 of this file) the critic's explained
+     variance (mean over the last tenth of the updates), per arm and scale.
 Contrasts use v3_headroom.contrast (paired by fold and seed, as in the report). Development data only.
 
   python v3_stage4_extra.py                                          0.1: results/stage4_pc2 (+ PC 1's results/stage4)
   python v3_stage4_extra.py --root stage4_pc2_v02 --previous stage4_pc2                   0.2 vs 0.1 (PC 2, same starts)
+  python v3_stage4_extra.py --root stage4_v03_pc2                                  0.3 (its starts differ from 0.2's)
+  python v3_stage4_extra.py --root stage4_v04_pc2 --previous stage4_v03_pc2               0.4 vs 0.3 (PC 2, same starts)
 Writes EXTRA.md and EXTRA.json in the --root folder.
 """
 from __future__ import annotations
@@ -25,8 +28,8 @@ import numpy as np
 import v3_setup as V
 import v3_stage4 as S4
 
-VERSION = "EEMARL v3 stage 4 extra 0.2 (2026-12-27)"
-SCALES = (0.25, 0.125)                               # every scale a pilot has used (0.1: both; 0.2: 0.125)
+VERSION = "EEMARL v3 stage 4 extra 0.3 (2026-12-28)"  # 0.3: + the critic's explained variance in the curves
+SCALES = (0.25, 0.125)                               # every scale a pilot has used (0.1: both; 0.2-0.4: 0.125)
 METRICS = S4.METRICS
 
 
@@ -42,6 +45,17 @@ def cells(root, arm, scale, folds, seeds):
 
 def scores(c, which="chosen"):
     return {f: {s: r["score"][which] for s, r in v.items()} for f, v in c.items()}
+
+
+def explained_variance_last_tenth(flat):
+    """The critic's explained variance of its regression targets, mean over the last tenth of the updates of each cell
+    (0.3: the last 34 of 340), then over the cells."""
+    per = []
+    for r in flat:
+        d = r["diagnostics"]
+        k = max(1, -(-len(d) // 10))
+        per.append(np.mean([x["explained_variance"] for x in d[-k:]]))
+    return float(np.mean(per))
 
 
 def complete(c, folds, seeds):
@@ -127,6 +141,7 @@ def main(argv=None):
                 "max_lambda": float(max(max(d["lambda"] for d in r["diagnostics"]) for r in flat)),
                 "deviates_from_rule_last": float(np.mean([r["diagnostics"][-1]["deviates_from_rule"] for r in flat])),
                 "agreement_with_rule_last": float(np.mean([r["curve"][-1]["agreement_with_rule"] for r in flat])),
+                "explained_variance_last_tenth": explained_variance_last_tenth(flat),
                 "kl_coef_zero_from_update": next((d["update"] for d in flat[0]["diagnostics"] if d["kl_coef"] == 0),
                                                  None)}
     (root / "EXTRA.json").write_text(json.dumps(out, indent=1), encoding="utf-8")
@@ -193,11 +208,13 @@ def write_md(o, path):
     first = next(iter(o["curves"].values()))
     L += ["", f"## {next(sec)}. Selection curves", "",
           "Mean change of selection E1 from the start at each evaluation (120 selection bundles per cell, 10 cells).",
-          "", "| Arm | " + " | ".join(f"u{u}" for u in first["updates"]) + " | max λ | deviates from rule (last) |",
-          "|---|" + "---|" * (len(first["updates"]) + 2)]
+          "", "| Arm | " + " | ".join(f"u{u}" for u in first["updates"]) +
+          " | max λ | deviates from rule (last) | critic explained variance (last tenth) |",
+          "|---|" + "---|" * (len(first["updates"]) + 3)]
     for k, r in o["curves"].items():
+        ev = r.get("explained_variance_last_tenth")
         L.append(f"| {k} | " + " | ".join(f"{x:+.2f}" for x in r["select_E1_minus_start"]) +
-                 f" | {r['max_lambda']:.2f} | {r['deviates_from_rule_last']:.3f} |")
+                 f" | {r['max_lambda']:.2f} | {r['deviates_from_rule_last']:.3f} | {_f(ev)} |")
     kz = {r["kl_coef_zero_from_update"] for r in o["curves"].values()}
     L += ["", f"The KL anchor to the start reaches 0 at update {sorted(x for x in kz if x is not None)}.", "",
           "Problems: " + ("; ".join(o["problems"]) if o["problems"] else "none")]

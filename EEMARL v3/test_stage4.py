@@ -21,8 +21,10 @@ What is checked
                 of two are refused; the start policy reproduces its Stage 3 score
   update        while the critic warms up the actor does not change; afterwards it does, and the KL anchor is 0 at
                 the start
-  anchor        the KL anchor coefficient falls linearly from KL_START to 0 at KL_DECAY of the budget (0.3: 0 from
-                update 44 of 340, as 0.2's 44 of 170) and stays 0; a cell's updates use exactly this schedule
+  anchor        the KL anchor coefficient falls linearly from KL_START to 0 at KL_DECAY of the budget (0.4: 0 from
+                update 44 of 1020, the same 174,080 ticks and coefficients as 0.3's 44 of 340 and 0.2's 44 of 170)
+                and stays 0; a cell's updates use exactly this schedule; 0.4's budget is 3 x 0.3's, the critic
+                warm-up stays 10 updates and the 10 checkpoints fall every 102 updates
   configs       each arm's hyperparameters are the frozen tuning study's C00 / C10 (0.3)
   selection     the selection rule (guards, ties, the start always admissible; 0.3: cap = the start's cost)
   cell          a smoke-size cell is deterministic; it trains on training runs only and selects and scores on select
@@ -376,7 +378,7 @@ def test_kl_anchor_schedule():
     B, hp = S4.BUDGET, S4.hp_of()
     per = hp["n_envs"] * hp["rollout_len"]
     n_upd = B // per
-    assert n_upd == 340 and n_upd * per == B
+    assert n_upd == 1020 and n_upd * per == B and B == 3 * 1_392_640      # 0.4: x3 of 0.3's 340 updates
     assert S4.kl_coef_at(0, B) == S4.KL_START
     assert abs(S4.kl_coef_at(S4.KL_DECAY * B / 2, B) - S4.KL_START / 2) < 1e-12
     assert S4.kl_coef_at(S4.KL_DECAY * B, B) == 0.0 and S4.kl_coef_at(B, B) == 0.0
@@ -384,8 +386,16 @@ def test_kl_anchor_schedule():
     assert all(a >= b for a, b in zip(coefs, coefs[1:])), "not falling"
     first_zero = next(u for u, c in zip(range(1, n_upd + 1), coefs) if c == 0.0)
     assert all(c == 0.0 for c in coefs[first_zero - 1:])
-    assert (S4.KL_DECAY, first_zero) == (0.125, 44), (S4.KL_DECAY, first_zero)    # 0.2: 0.25 of 170, also 44
-    print(f"  KL anchor {S4.KL_START} -> 0 at {S4.KL_DECAY} of the budget: 0 from update {first_zero} of {n_upd}")
+    assert (S4.KL_DECAY, first_zero) == (0.125 / 3, 44), (S4.KL_DECAY, first_zero)   # 0.2 and 0.3: also 44
+    # the early phase is 0.3's: the anchor ends after the same 174,080 ticks, with the same coefficients
+    assert S4.KL_DECAY * B == 174_080
+    B3 = 1_392_640
+    assert coefs[:340] == [S4.KL_START * max(0.0, 1.0 - (u - 1) * per / (0.125 * B3)) for u in range(1, 341)]
+    assert S4.CRITIC_WARMUP == 10 and hp["n_evals"] == 10
+    assert S4.eval_updates(n_upd, hp["n_evals"]) == list(range(102, 1021, 102))
+    print(f"  budget {B:,} ticks = {n_upd} updates (3 x 0.3); KL anchor {S4.KL_START} -> 0 at {S4.KL_DECAY:.6f} of "
+          f"the budget: 0 from update {first_zero} (0.3's ticks); critic warm-up {S4.CRITIC_WARMUP}; checkpoints "
+          f"every {n_upd // hp['n_evals']} updates")
 
 
 @check
