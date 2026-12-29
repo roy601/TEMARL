@@ -947,17 +947,31 @@ decision of 64 bundles × 128 ticks with both branches' critic inputs. On a rand
 category) both branches are also played to the end four times with the same random draws (Monte Carlo), which gives
 the true difference that the critic's value part estimates.
 
-It runs on PC 2 (`v3_replay_check.py` 0.1, `Run-ReplayCheck.ps1`, about 1.5–2 hours, 4 cores; report
-`results/replay_check_pc2/REPLAY_CHECK.md`). Its selftest (the Monte Carlo play never changes the check rollout, and
-is deterministic) passes on the dev PC. Result: pending.
+**Result** (dev PC, 2026-12-29, `v3_replay_check.py` 0.1 with `--tag devpc --v03-tag pc2`: this PC's Stage 3b starts,
+equal in weights to the 0.3 cells' starts; `results/replay_check_devpc/REPLAY_CHECK.md`; selftest passes; problems:
+none). Development data (training bundles only). Update 340 (end of training; updates 44 and 170 give the same
+picture):
 
-Preliminary (dev PC, update 44 only, from a run that was stopped; the critic is still rough there): the code drops
-the value part in 41–54% of all decisions (shortcut 16–25%, equal attack state 26–29%). There the critic's inputs
-differ in 95–98% of cases (memory and global state; with equal attack states also the own-zone, zone and attack
-blocks in about 88%). The dropped part is 0.36–0.61 (mean absolute value) against a used credit of 1.26–1.81, and
-the used and the full credit correlate 0.93–0.99. In the first Monte Carlo samples the true difference was exactly 0
-in the shortcut cases: at the start the actor's extra branch is zero, so the actor ignores its memory and both futures
-are the same. Whether this holds after training is what the check measures.
+| Job | shortcut / equal / differs (share of all decisions) | Monte Carlo, shortcut: mean abs true diff; MSE critic vs 0 | equal: mean abs true diff; MSE critic vs 0 | differs: corr(critic, true); MSE critic vs 0 |
+|---|---|---|---|---|
+| `mappo_cf` MF1 | 0.201 / 0.247 / 0.116 | 0.021; 0.045 vs **0.004** | 0.416; 2.03 vs **1.75** | 0.68; **37.6** vs 79.1 |
+| `mappo_cf` MF4 | 0.205 / 0.254 / 0.128 | 0.015; 0.032 vs **0.004** | 0.357; 1.11 vs **1.09** | 0.57; **28.6** vs 44.9 |
+| `ippo_cf` MF1 | 0.160 / 0.251 / 0.122 | 0.013; 0.035 vs **0.003** | 0.443; 5.56 vs **2.66** | 0.33; **56.8** vs 71.4 |
+| `ippo_cf` MF4 | 0.179 / 0.269 / 0.128 | 0.082; 0.44 vs **0.40** | 0.316; 3.89 vs **1.07** | 0.39; **66.5** vs 84.8 |
+
+80 sampled decisions per category and job (differs: 78–80); MC noise (mean standard error) 0.01–0.24 for shortcut
+and equal, 0.6–0.9 for differs.
+
+- **Where the code drops the value part (shortcut and equal attack state, about 41–45% of all decisions), the true
+  difference is small** (mean absolute 0.01–0.08 and 0.32–0.44, against 4.2–6.0 where the attack states differ),
+  **and the critic does not predict it** (correlation −0.19 to +0.11). Dropping it (0) is closer to the truth than
+  the critic in all 8 job × category cases (equal for `mappo_cf` MF4 equal-state). The code's rule is a sound
+  variance reduction, not a bug. No training change is needed before Stage 4C.
+- Where the code uses the value part (attack states differ, 12–13% of decisions), the true difference is large and
+  the critic helps in every job. **The central critic predicts it much better than the local one** (correlation
+  0.57–0.68 against 0.33–0.39; MSE about half of 0's against about four fifths). So the central critic is better at
+  its job, but its job covers only an eighth of the decisions, which fits its small effect on the endpoints (cost).
+- The used and the full credit correlate 0.997 (`mappo_cf`) and 0.96 (`ippo_cf`).
 
 **Stage 4C: the central critic with own-zone actors** (`v3_stage4c.py` 0.1, built 2026-12-29, not yet run).
 

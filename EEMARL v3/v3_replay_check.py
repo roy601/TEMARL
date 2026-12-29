@@ -19,6 +19,7 @@ rollout (--selftest).
   python v3_replay_check.py --selftest                      isolation and determinism of the Monte Carlo play
   python v3_replay_check.py --workers 4 --tag pc2           mappo_cf, ippo_cf x MF1, MF4 (seed 10) -> results/replay_check_<tag>
   python v3_replay_check.py --report --tag pc2              REPLAY_CHECK.md / .json only
+  python v3_replay_check.py --tag devpc --v03-tag pc2       starts of results/stage3b_devpc, c* of results/stage4_v03_pc2
 Not a study arm: nothing here enters Stage 4's or 4C's results.
 """
 from __future__ import annotations
@@ -249,7 +250,7 @@ def summarise(rec, own, n_dec, critic, vnorm, hp, lam, central, gdim):
     return out
 
 
-def run_job(arm_name, fold, seed, tag, out_json, checks=CHECKS):
+def run_job(arm_name, fold, seed, tag, out_json, checks=CHECKS, v03_tag=None):
     torch = S4._torch()
     w = V.world()
     arm = S4.ARMS[arm_name]
@@ -257,7 +258,8 @@ def run_job(arm_name, fold, seed, tag, out_json, checks=CHECKS):
     T, NE = hp["rollout_len"], hp["n_envs"]
     budget, per = S4.BUDGET, T * NE
     n_upd = budget // per
-    r03 = json.loads((V.RESULTS / ("stage4_v03" + (f"_{tag}" if tag else "")) / "cells" / arm_name / "w0.125" / fold /
+    vt = tag if v03_tag is None else v03_tag
+    r03 = json.loads((V.RESULTS / ("stage4_v03" + (f"_{vt}" if vt else "")) / "cells" / arm_name / "w0.125" / fold /
                       f"s{seed}" / "result.json").read_text(encoding="utf-8"))
     c_target = float(r03["values"]["c_target"])
     start_root = V.RESULTS / ("stage3b" + (f"_{tag}" if tag else "")) / "cells" / "bc_team_a"
@@ -324,8 +326,8 @@ def _init_worker():
 
 
 def _job(job):
-    arm, fold, seed, tag, out = job
-    run_job(arm, fold, seed, tag, out)
+    arm, fold, seed, tag, out, vt = job
+    run_job(arm, fold, seed, tag, out, v03_tag=vt)
     return arm, fold
 
 
@@ -419,6 +421,7 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--workers", type=int, default=4)
     ap.add_argument("--tag", default="")
+    ap.add_argument("--v03-tag", default=None, help="tag of the 0.3 cells (c*, start check); default: --tag")
     ap.add_argument("--selftest", action="store_true")
     ap.add_argument("--report", action="store_true")
     a = ap.parse_args(argv)
@@ -432,7 +435,7 @@ def main(argv=None):
         return 0
     if not a.report:
         root.mkdir(parents=True, exist_ok=True)
-        jobs = [(arm, fold, SEED, a.tag, str(root / f"{arm}_{fold}_s{SEED}.json")) for arm, fold in JOBS]
+        jobs = [(arm, fold, SEED, a.tag, str(root / f"{arm}_{fold}_s{SEED}.json"), a.v03_tag) for arm, fold in JOBS]
         t0 = time.time()
         with ProcessPoolExecutor(max_workers=max(1, min(a.workers, len(jobs))), initializer=_init_worker) as ex:
             futs = [ex.submit(_job, j) for j in jobs]
