@@ -35,6 +35,11 @@ owner's decision). Nothing is frozen and no evaluation run has been read.
 | `Run-Stage4.ps1` | HISTORY: Stage 4 pilot on PC 1: checks the 20 Stage 3 actors, selftest, smoke, the pilot's cells (0.2: 30; 0.1 ran 60), report in `results/stage4_v02` (keeps the computer awake); stops unless `v3_stage4.py` is 0.1 or 0.2 |
 | `v3_stage4_rebuild.py` | Stage 4 on a computer without PC 1's Stage 3 actors: retrains the `bc_team_joint` starts of seeds 10-14 with the unchanged Stage 3 code into `results/stage3_<tag>/`, compares them with the committed Stage 3 cells (`START_CHECK.json`), runs every Stage 4 arm from them with the unchanged Stage 4 code into `results/stage4_<tag>/` (jobs seed first), report there |
 | `v3_stage4_extra.py` | Stage 4 pilot numbers the report does not hold (ippo_cf − comparator (a), PC 2 vs PC 1 `mappo_cf`, this version − the previous one per arm with a same-start check (0.2 − 0.1, 0.4 − 0.3), selection curves, since its 0.3 the critic's explained variance, and since its 0.4 `--pair NEW=OLD` (0.5 − 0.3) and the reproduction check); reads saved cells; writes `EXTRA.md`, `EXTRA.json` in the pilot's folder |
+| `v3_stage4c.py` | Stage 4C (2026-12-29, the study owner's option C): the central critic with own-zone actors. Every actor and the local critic read `v3_stage3.Features(scope="local")` (own zone, own decoy log, own memory); four arms `mappo`, `ippo`, `mappo_cf`, `ippo_cf` (GAE arms C00, counterfactual arms C10) from the same BC start (Stage 3's `bc_local_independent`, trained again with Stage 3's `run_cell` into `results/stage3_local_<tag>/`, gate: Stage 3's 2% + the rule's score = PC 1's); Stage 4 0.3's values through v3_stage4's own functions; report `STAGE4C.md` (central-critic and credit contrasts, diagnostics, references) |
+| `test_stage4c.py` | Stage 4C checks (7: own-zone features hide every other zone, fork + shadow = real step, arms/configurations/critic widths, the critic does not change the rollout, counterfactual credit = independent replay, start loader and gate, deterministic smoke cell of every arm); writes `results/SELFTEST_STAGE4C.json` |
+| `Run-Stage4C.ps1` | Stage 4C on PC 2 (after the 0.5 run): selftests (3, 4, 4C), Stage 3 and 4C smokes, the 10 own-zone starts (stops if their gate fails), 40 cells, report in `results/stage4c_<tag>` |
+| `v3_replay_check.py` | Replay check of the counterfactual credit's value part (PLAN.md 5.10; not a study arm): trains `mappo_cf` and `ippo_cf` as 0.3 cells (MF1, MF4, seed 10) and at updates 44, 170, 340 replays every non-ordinary decision with both branches' critic inputs, plus a Monte Carlo play of both branches to the end on a sample; `--selftest` (the play never changes the rollout; deterministic); report `results/replay_check_<tag>/REPLAY_CHECK.md` |
+| `Run-ReplayCheck.ps1` | The replay check on PC 2 (needs the 0.3 run's Stage 3b actors there; 4 cores, ~1.5-2 h) |
 | `Run-Stage4-Rebuild.ps1` | The same on PC 2: environment check, Stage 3 and Stage 4 selftests (records kept in `results/stage4_<tag>/selftest/`, the committed ones put back), both smokes, the run (keeps the computer awake) |
 | `v3_verify.py` | Result verifier: completeness of every run folder, bundle fingerprints, learner files, the analysis recomputed from the jobs, encoder weights, and a full replay of every job (no tolerance) |
 | `test_v3.py` | Checks in three groups (regression, leakage, goal, Stage 2 encoder and history levels, audit 4: future commands/zones/draws, independent = own proposals + the simulator's budget, own-log posterior); the rule checks use random stub weights; writes `results/SELFTEST.json` |
@@ -53,6 +58,7 @@ owner's decision). Nothing is frozen and no evaluation run has been read.
 | `results/stage3b_<tag>/`, `results/stage4_v03_<tag>/` | Stage 3b starts (gate `STAGE3B.md`) and the Stage 4 0.3 pilot from them (written by `Run-Stage4-v03.ps1`; PC 2: `stage3b_pc2`, `stage4_v03_pc2` with `EXTRA.md`) |
 | `results/stage4_v04_<tag>/` | The Stage 4 0.4 pilot from the same Stage 3b starts (written by `Run-Stage4-v04.ps1`; `STAGE4.md`, `EXTRA.md`, `cells/...`, `selftest/`) |
 | `results/stage4_v05_<tag>/` | The Stage 4 0.5 pilot from the same Stage 3b starts (written by `Run-Stage4-v05.ps1`; `cells/mappo_cf_priv/...`, the reproduction cells `cells/mappo_cf/w0.125/MF1/s10`, `MF4/s10`, `STAGE4.md`, `EXTRA.md`, `selftest/`) |
+| `results/stage3_local_<tag>/`, `results/stage4c_<tag>/` | Stage 4C: the own-zone BC starts (`cells/bc_local_independent/...`, `START_GATE.json`) and the 40 cells (`cells/<arm>/<fold>/s<seed>/`, `STAGE4C.md`, `STAGE4C.json`, `selftest/`), written by `Run-Stage4C.ps1` |
 | `results/stage4_pc2_v02/` | PC 2: the Stage 4 0.2 pilot from the same starts (same layout, with `EXTRA.md` incl. 0.2 − 0.1). `results/stage4_v02/` is `v3_stage4.py`'s own folder (a computer with PC 1's Stage 3 actors) |
 | `results/VERIFY.md`, `VERIFY.json`, `SELFTEST.json` | Result verification and selftest records |
 | `results/stage2_iterations/v0.1/` | Reports of encoder 0.1 (superseded by 0.2: longer training, novelty fallback) |
@@ -92,6 +98,12 @@ python v3_stage3b.py --addendum --workers 3                    # Stage 1 zone-st
 python v3_stage4_extra.py --root stage4_v03_pc2                # 0.3 extra numbers (curves, critic explained variance)
 .\Run-Stage4-v04.ps1 -Workers 15                               # HISTORY: PC 2, Stage 4 0.4 from the same starts (results/stage4_v04_pc2, EXTRA with 0.4 - 0.3)
 .\Run-Stage4-v05.ps1 -Workers 12                               # PC 2: Stage 4 0.5 (results/stage4_v05_pc2, EXTRA with 0.5 - 0.3 and the reproduction check)
+python test_stage4c.py                                         # Stage 4C checks
+python v3_stage4c.py --smoke                                   # Stage 4C smoke (tiny own-zone start + a tiny cell of every arm)
+python v3_stage4c.py --starts --workers 10 --tag pc2           # Stage 4C: the 10 own-zone BC starts (results/stage3_local_pc2) and their gate
+python v3_stage4c.py --workers 16 --tag pc2                    # Stage 4C: 40 cells (results/stage4c_pc2)
+.\Run-Stage4C.ps1 -Workers 16                                  # PC 2: everything of Stage 4C, after the 0.5 run
+.\Run-ReplayCheck.ps1                                           # PC 2: replay check of the value part (results/replay_check_pc2)
 ```
 
 ## What the checks show

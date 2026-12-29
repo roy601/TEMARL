@@ -910,6 +910,107 @@ three attack slots (the global state's slot order), `v3_stage4.privileged_block`
 - Compute (PC 2, 12 workers): about 1.5–2 hours. 0.3's C10 cells took 65–91 minutes, and the block adds about
   12 µs per call (under a minute per cell).
 
+### 5.10 Why `mappo_cf` = `ippo_cf`: the study owner's decision, the replay check, and Stage 4C (CAM-LDS, development data)
+
+**Question (2026-12-29).** Why does the central critic add nothing over the credit rule, and what would a fully
+independent `ippo_cf` look like? Code audit: no bug was found in the counterfactual branch (`mf_adapter.clone_env`,
+`shadow_from`, the order of the two steps, the critic's input after the branch). Two facts of the design:
+
+- The credit's team part comes from a replay of the tick in a copy of the simulator (the other honeypots' real
+  responses, the hidden state and the draws kept). The replay is centralised information, and `ippo_cf` gets it too. A
+  fully independent learner cannot keep it, so a fully independent `ippo_cf` is strict IPPO.
+- In Stage 4 every actor and every local critic reads the team console (`SCOPE = "team"`: every zone's want, the
+  shared attack log, the shared decoy log). So strict `ippo` is not an isolated learner either.
+
+**The study owner's decision (2026-12-29).**
+1. **The wording of option A is used now** (no new run for it):
+   - strict `ippo` = "parameter-shared IPPO with team observations and a local critic";
+   - `ippo_cf` = "local-critic PPO with simulator-based counterfactual credit";
+   - the development result: "On two development folds, with the counterfactual credit both learners reach similar
+     engagement and protection; the central critic lowers the cost per engaged command; the E1 gain of EEMARL v3 does
+     not reach the pre-set minimum of +0.5."
+   - Not written: "the critic has almost no work" (in 0.4 the value part enters 13.0% of `mappo_cf`'s and 14.6% of
+     `ippo_cf`'s decisions, and those may be the decisions that matter most), and "the console is the cause" (the
+     tuning study and v3 also differ in start, KL anchor, budget and reward details).
+2. **Option C is the next experiment: Stage 4C**, below.
+3. **Option B is dropped** (an isolated IPPO with its own network, its own view and no replay): it would change the
+   actor's information, the network sharing and the start at the same time.
+4. **First, a small replay check** of the value part that the code leaves out.
+
+**Replay check (dev PC, development data; a scratch script, not a study file).** The value part γ(V(s′) − V(s′_cf))
+is added only where the two branches' attack state differs (`mf_adapter.attack_state`: tick, zone, pending, burned,
+progress, done of every attack); it is 0 where the `same_attacks` shortcut applies and where the attack states are
+equal. The critic's inputs can still differ there (the honeypot's executed-response memory, the decoy log and the burn
+posterior, the global state). The check trains `mappo_cf` and `ippo_cf` exactly as a 0.3 cell (MF1 and MF4, seed 10,
+Stage 4's own functions, the cell's 0.3 cost target), and at updates 44, 170 and 340 replays every non-ordinary
+decision of 64 bundles × 128 ticks with both branches' critic inputs. On a random sample (about 80 decisions per
+category) both branches are also played to the end four times with the same random draws (Monte Carlo), which gives
+the true difference that the critic's value part estimates.
+
+It runs on PC 2 (`v3_replay_check.py` 0.1, `Run-ReplayCheck.ps1`, about 1.5–2 hours, 4 cores; report
+`results/replay_check_pc2/REPLAY_CHECK.md`). Its selftest (the Monte Carlo play never changes the check rollout, and
+is deterministic) passes on the dev PC. Result: pending.
+
+Preliminary (dev PC, update 44 only, from a run that was stopped; the critic is still rough there): the code drops
+the value part in 41–54% of all decisions (shortcut 16–25%, equal attack state 26–29%). There the critic's inputs
+differ in 95–98% of cases (memory and global state; with equal attack states also the own-zone, zone and attack
+blocks in about 88%). The dropped part is 0.36–0.61 (mean absolute value) against a used credit of 1.26–1.81, and
+the used and the full credit correlate 0.93–0.99. In the first Monte Carlo samples the true difference was exactly 0
+in the shortcut cases: at the start the actor's extra branch is zero, so the actor ignores its memory and both futures
+are the same. Whether this holds after training is what the check measures.
+
+**Stage 4C: the central critic with own-zone actors** (`v3_stage4c.py` 0.1, built 2026-12-29, not yet run).
+
+- Every actor sees its own zone only: `v3_stage3.Features(scope="local")`, i.e. the other zones' blocks hold only
+  their identity, the attack slots hold only attacks in its own view, the burn posterior reads its own decoy log, the
+  memory is its own. The local critic reads the same features. The central critic reads the simulator's global state
+  (329) and the same features (211).
+- Four arms, the same actor network in each:
+
+  | Arm | Critic | Credit | Configuration |
+  |---|---|---|---|
+  | `mappo` | central | GAE | C00 |
+  | `ippo` | local | GAE | C00 |
+  | `mappo_cf` | central | counterfactual | C10 |
+  | `ippo_cf` | local | counterfactual | C10 |
+
+- The questions are `mappo` − `ippo` and `mappo_cf` − `ippo_cf`: what the central critic adds when the actors see
+  their own zone only. Each pair has identical values. `ippo_cf` − `ippo` and `mappo_cf` − `mappo` (the credit rule)
+  are reported too; they also change the configuration (C10 against C00, the frozen tuning study's tuned choices, as
+  in Stage 4). Plain `mappo` is new: Stage 4 never ran it.
+- **Start:** the same in every arm, the strongest rule an own-zone actor runs exactly. That is Stage 3's control arm
+  `bc_local_independent` (teacher `independent:predicted`, local features). On PC 1 (`results/stage3`, seeds 10–14) its
+  student equals the rule on every endpoint: E1 9.673, P1 0.212, depth 7.660, cost per engaged 0.637. Comparator (a)
+  is a joint rule and cannot be cloned from own-zone features: Stage 3's `bc_local_joint` gives exactly the
+  independent rule.
+  - The starts are trained again on the run's computer, with Stage 3's own `run_cell`, into
+    `results/stage3_local_<tag>/`. `results/stage3/` holds PC 1's tracked cells and is not written.
+  - Gate: Stage 3's (within 2% of the rule on every endpoint), and the rule's score must equal PC 1's cell exactly.
+    The rule's score was identical across computers before: Stage 3 PC 2 = PC 1 in 10 of 10 cells, Stage 3b PC 2 = dev
+    PC in 10 of 10.
+- Everything else is Stage 4 0.3's and is v3_stage4's own code: collect with the counterfactual branch, advantages,
+  PPO update, warm start ×0.125, KL anchor 0 from update 44, critic warm-up 10, budget 1,392,640 ticks (340 updates),
+  10 checkpoints, c* = the start's cost per engaged, the cost Lagrangian, the selection rule, seeds 10–14, folds MF1 and
+  MF4, Stage 4's score bundles. `v3_stage4.py`, `v3_stage3.py` and `v3_stage3b.py` are not changed. Their code
+  identities are part of 4C's.
+- Report (`results/stage4c_<tag>/STAGE4C.md`): levels; the two central-critic contrasts with the provisional minima
+  (E1 +0.5, depth +0.5, P1 +0.03, cost −5%) against the local-critic arm; the two credit contrasts; each arm against
+  the start; training diagnostics (explained variance, share of decisions where the critic enters the credit, value
+  part, λ). References, descriptive only because the starts differ: comparator (a), and own zone − team console
+  against 0.3's cells.
+- What a result would mean. If the central critic now adds E1 or depth, its effect in Stage 4 was hidden by the team
+  console. If not, the central critic's role in this world is cost, with or without the console. Either way it is a
+  development result on two folds, not a confirmation.
+- Checks: `test_stage4c.py` passes 7/7 on the dev PC. They cover: the own-zone features hide every other zone on
+  states where the team console shows them; fork plus shadow step equals the real step with own-zone features; arms,
+  configurations and critic widths; the critic does not change the rollout (`mappo` = `ippo` and `mappo_cf` = `ippo_cf`
+  in actor inputs, responses, rewards and counterfactual gains); counterfactual credit equals an independent replay;
+  the start loader and the gate; a deterministic smoke cell of every arm. The Stage 3 and Stage 4C smokes pass.
+- Runner: `Run-Stage4C.ps1` (PC 2, after the 0.5 run has finished): selftests (3, 4, 4C), both smokes, the 10 starts
+  (about 5 minutes; stops if their gate fails), the 40 cells, the report.
+- Compute (PC 2, 16 workers): about 3–3.5 hours. In 0.3 the C10 cells took about 80 minutes and the C00 cells about
+  53 minutes each.
+
 ## 6. Components
 
 Each component is judged by five questions: the problem the evidence shows, the mechanism, whether it is a meaningful
