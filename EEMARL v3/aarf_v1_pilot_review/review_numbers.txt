@@ -1,0 +1,72 @@
+root: EEMARL v3/aarf_v1_pilot/results_v0_2
+SUMMARY.md overall lines reproduced exactly (4 decimals): 21 of 21
+report bundles per cell: [36]; paired across learners and matched rules
+learner report bundles with any handoff or collection command: initial 0/864, selected 0/864, final 0/864
+
+1. Mean episode return (the training reward, incl. the goal-loss penalty), report bundles;
+   overall = mean over the 6 cells, as in SUMMARY.md
+   policy                          overall       S2       S3    E1     P1   cost/eng  handoffs/bundle
+   rule protocol                    +13.08   +16.81    +9.35   12.11  0.558  0.762    1.56
+   rule fixed_1                     -10.97   -14.06    -7.88    2.33  0.000  1.675    0.00
+   rule idle_fixed_1                 -5.48    -6.89    -4.07    2.29  0.000  0.501    0.00
+   rule idle_local_greedy            -6.36    -7.76    -4.96    5.56  0.079  1.027    0.00
+   rule legacy_protocol              -8.30    -7.41    -9.19    5.79  0.296  1.645    0.87
+   rule local_greedy                -13.26   -16.01   -10.51    5.46  0.079  1.635    0.00
+   rule no_handoffs                 -13.21   -13.70   -12.73    3.24  0.097  2.210    0.00
+   rule protocol_idle_only          +13.06   +16.80    +9.31   12.11  0.558  0.763    1.56
+   rule protocol_legacy_offers       +1.26    +5.57    -3.06    6.58  0.319  0.981    0.87
+   v1_MAPPO initial                 -14.19   -17.33   -11.06    3.02  0.088  2.233    0.00
+   v1_MAPPO selected                 -0.37    -2.14    +1.39    3.84  0.090  0.295    0.00
+   v1_MAPPO final                    +0.69    -2.17    +3.56    4.03  0.111  0.272    0.00
+   v1_MAPPO_CF initial              -14.19   -17.33   -11.06    3.02  0.088  2.233    0.00
+   v1_MAPPO_CF selected              +0.27    -0.44    +0.98    4.00  0.100  0.334    0.00
+   v1_MAPPO_CF final                 +1.69    +0.73    +2.65    4.24  0.106  0.256    0.00
+   v1_IPPO initial                  -14.19   -17.33   -11.06    3.02  0.088  2.233    0.00
+   v1_IPPO selected                  -1.19    -1.36    -1.03    3.71  0.072  0.301    0.00
+   v1_IPPO final                     -0.48    -1.23    +0.28    3.82  0.086  0.278    0.00
+   v1_IPPO_CF initial               -14.19   -17.33   -11.06    3.02  0.088  2.233    0.00
+   v1_IPPO_CF selected               -7.12    -7.93    -6.31    3.22  0.030  1.151    0.00
+   v1_IPPO_CF final                  -7.58    -8.13    -7.04    3.17  0.028  1.150    0.00
+
+   protocol +13.08 | selected MAPPO -0.37, MAPPO_CF +0.27, IPPO -1.19, IPPO_CF -7.12 | initial (shared by all arms) -14.19 | uncoordinated matched rules (fixed_1, local_greedy, no_handoffs, idle_fixed_1, idle_local_greedy) -13.26 to -5.48
+   selected learners, per cell (24 cells): -13.43 to +6.06
+
+1d. Cell by cell, same bundles (fold x seed)
+   selected learner below the protocol in 24 of 24 cells; closest gap -1.92
+   final    learner below the protocol in 24 of 24 cells; closest gap -2.36
+   v1_MAPPO     selected above the best uncoordinated matched rule of the same cell in 6 of 6 cells
+   v1_MAPPO_CF  selected above the best uncoordinated matched rule of the same cell in 6 of 6 cells
+   v1_IPPO      selected above the best uncoordinated matched rule of the same cell in 6 of 6 cells
+   v1_IPPO_CF   selected above the best uncoordinated matched rule of the same cell in 1 of 6 cells
+
+1c. Mean episode return on the AUDIT bundles (other draws; compare rules with each other only)
+   protocol                  +17.45   E1 13.15  P1 0.620  cost/eng 0.726  handoffs/bundle 1.43
+   protocol_idle_only        +17.40   E1 13.13  P1 0.620  cost/eng 0.727  handoffs/bundle 1.43
+   protocol_legacy_offers     +5.95   E1  8.57  P1 0.389  cost/eng 0.886  handoffs/bundle 1.05
+   legacy_protocol            -0.93   E1  8.55  P1 0.375  cost/eng 1.302  handoffs/bundle 1.12
+   idle_fixed_1               -3.54   E1  2.64  P1 0.000  cost/eng 0.452  handoffs/bundle 0.00
+   idle_local_greedy          -3.72   E1  5.87  P1 0.130  cost/eng 0.984  handoffs/bundle 0.00
+   no_requests                -3.74   E1  4.03  P1 0.194  cost/eng 1.075  handoffs/bundle 0.00
+   fixed_4                    -7.24   E1  3.67  P1 0.139  cost/eng 1.346  handoffs/bundle 0.00
+   ordinary                   -8.83   E1  0.64  P1 0.000  cost/eng 0.000  handoffs/bundle 0.00
+   fixed_1                    -9.00   E1  2.69  P1 0.000  cost/eng 1.456  handoffs/bundle 0.00
+   local_greedy              -10.35   E1  5.93  P1 0.130  cost/eng 1.542  handoffs/bundle 0.00
+   fixed_3                   -10.52   E1  2.47  P1 0.000  cost/eng 1.590  handoffs/bundle 0.00
+   no_handoffs               -10.65   E1  4.04  P1 0.194  cost/eng 1.930  handoffs/bundle 0.00
+   fixed_5                   -23.78   E1  1.98  P1 0.000  cost/eng 5.065  handoffs/bundle 0.00
+   fixed_2                   -25.29   E1  2.38  P1 0.069  cost/eng 5.031  handoffs/bundle 0.00
+
+2-3. Training, per cell (min to max over the 6 cells of each arm)
+   arm           decisions  handoffs in training    high share, upd 1-5    high share, last 20
+   v1_MAPPO        2097152         20 to 37         23.16% to 25.16%     0.012% to 0.047%
+   v1_MAPPO_CF     2097152         17 to 31         19.90% to 20.81%     0.000% to 0.003%
+   v1_IPPO         2097152         22 to 35         23.06% to 25.79%     0.015% to 0.047%
+   v1_IPPO_CF      2097152         13 to 53         20.04% to 34.89%     0.001% to 0.160%
+
+   proposed action mix over the last 20 updates (responses 0..5), pooled over the 6 cells
+   v1_MAPPO     0: 74.9%  1: 11.4%  2:  0.0%  3:  5.9%  4:  7.7%  5:  0.0%
+   v1_MAPPO_CF  0: 81.1%  1:  8.1%  2:  0.0%  3:  2.3%  4:  8.4%  5:  0.0%
+   v1_IPPO      0: 69.8%  1: 13.0%  2:  0.0%  3:  8.2%  4:  9.1%  5:  0.0%
+   v1_IPPO_CF   0: 13.2%  1: 55.1%  2:  0.0%  3: 23.0%  4:  8.6%  5:  0.0%
+
+wrote review_numbers.json
