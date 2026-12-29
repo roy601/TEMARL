@@ -17,15 +17,19 @@ What is checked
                 honeypot pays its own cost; the value part is asked only where the attacks differ
   critics       the local critic sees exactly the honeypot's actor features; the central one adds only the simulator's
                 global state
+  privileged    (0.5) the privileged block holds, for every attack, exactly the command the simulator executes next
+                (techniques, zone), its target, goal flag and the commands left (independent recount); finished
+                attacks are 0; the privileged arm's rollout (actor inputs, responses, rewards, credit) is
+                mappo_cf's, and its critic rows are mappo_cf's with the block inserted; a local privileged critic is
+                refused
   warm start    logits exactly x the scale (each pilot scale), greedy actions unchanged; scales that are not powers
                 of two are refused; the start policy reproduces its Stage 3 score
   update        while the critic warms up the actor does not change; afterwards it does, and the KL anchor is 0 at
                 the start
-  anchor        the KL anchor coefficient falls linearly from KL_START to 0 at KL_DECAY of the budget (0.4: 0 from
-                update 44 of 1020, the same 174,080 ticks and coefficients as 0.3's 44 of 340 and 0.2's 44 of 170)
-                and stays 0; a cell's updates use exactly this schedule; 0.4's budget is 3 x 0.3's, the critic
-                warm-up stays 10 updates and the 10 checkpoints fall every 102 updates
-  configs       each arm's hyperparameters are the frozen tuning study's C00 / C10 (0.3)
+  anchor        the KL anchor coefficient falls linearly from KL_START to 0 at KL_DECAY of the budget (0.5 = 0.3: 0
+                from update 44 of 340, 174,080 ticks) and stays 0; a cell's updates use exactly this schedule; 0.5's
+                budget is 0.3's, the critic warm-up 10 updates and the 10 checkpoints every 34 updates
+  configs       each arm's hyperparameters are the frozen tuning study's C00 / C10 (0.3; 0.5: mappo_cf_priv C10)
   selection     the selection rule (guards, ties, the start always admissible; 0.3: cap = the start's cost)
   cell          a smoke-size cell is deterministic; it trains on training runs only and selects and scores on select
                 runs only
@@ -319,6 +323,107 @@ def test_critic_inputs():
 
 
 @check
+def test_privileged_block():
+    import numpy as np
+    import v3_setup as V
+    import v3_stage3 as S
+    import v3_stage4 as S4
+    w = V.world()
+    NT, NP, NS, G = w.AD.NT, w.AD.NP, w.AD.N_SLOTS, w.AD.GLOBAL2_DIM
+    parts, D = S4._priv_layout()
+    assert D == 2 * NT + 2 * NP + 5 and S4.priv_width() == NS * D
+    assert S4.critic_width(True, True) == S.DIM + G + NS * D and S4.critic_width(True) == S.DIM + G
+    for bad in (lambda: S4.Arm("x", "local", "cf", True), lambda: S4.critic_width(False, True)):
+        try:
+            bad()
+        except ValueError:
+            continue
+        raise AssertionError("a local privileged critic was accepted")
+    rng = np.random.default_rng(5)
+    n = {"ticks": 0, "executed": 0, "waiting": 0, "finished": 0, "followed": 0}
+    top = 0.0
+    for bundle in _bundles(8, seed=41):
+        ad = w.MA.FrontAdapter(w.cfg, w.crules)
+        ad.reset(bundle)
+        F = S4.make_features(ad.env, w.cfg, w.dev_folds[0])
+        F.begin()
+        env, ms = ad.env, ad.max_steps
+        while not ad.done:
+            P = S4.privileged_block(ad).reshape(NS, D)
+            top = max(top, float(P.max()))
+            assert np.isfinite(P).all() and P.min() >= 0
+            X, _, _ = F.build(env.view())
+            row = S4.critic_rows(ad, X, True, True)
+            assert np.array_equal(row[:, :G], np.repeat(ad.glob[None].astype(np.float32), 4, 0))
+            assert np.array_equal(row[:, G:G + NS * D], np.repeat(P.reshape(1, -1), 4, 0))
+            assert np.array_equal(row[:, G + NS * D:], X.astype(np.float32))
+            assert np.array_equal(np.delete(row, np.s_[G:G + NS * D], 1), S4.critic_rows(ad, X, True))
+            sl = lambda k, name: P[k, parts[name][0]:parts[name][1]]
+            before = []
+            for k, s in enumerate(env.streams):
+                sp, t = s.spec, s.t
+                ran = s.offset <= env.T and not s.done
+                before.append((ran, t, s.pending >= 0))
+                if s.done:
+                    assert not P[k].any(), "a finished attack must be all 0"
+                    n["finished"] += 1
+                    continue
+                cnt = np.zeros(NT)                    # independent recount (no cache)
+                for c in sp.commands[t:]:
+                    for tau in c:
+                        cnt[int(tau)] += 1
+                assert np.allclose(sl(k, "techs_left"), cnt / ms, rtol=0, atol=1e-6)
+                assert sl(k, "now")[0] == float(s.offset <= env.T)
+                assert abs(sl(k, "wait")[0] - max(0, s.offset - env.T) / ms) < 1e-7
+                assert abs(sl(k, "left")[0] - (sp.horizon - t) / ms) < 1e-7
+                assert abs(sl(k, "goals_left")[0] - sum(bool(x) for x in sp.goal_cmd[t:]) / ms) < 1e-7
+                assert sl(k, "goal")[0] == float(bool(sp.goal_cmd[t]))
+                assert np.flatnonzero(sl(k, "target")).tolist() == [int(sp.target)]
+                n["waiting"] += int(s.offset > env.T)
+            _, _, info, _ = ad.step(rng.integers(0, 6, 4).tolist())
+            F.observe(info)
+            for k, s in enumerate(env.streams):       # the block named exactly what the simulator executed
+                ran, t0, followed = before[k]
+                if not ran:
+                    assert s.t == t0
+                    continue
+                assert s.t == t0 + 1
+                assert np.flatnonzero(sl(k, "cmd")).tolist() == sorted({int(x) for x in s.last_labels})
+                assert np.flatnonzero(sl(k, "zone")).tolist() == [int(s.zone)]
+                n["executed"] += 1
+                n["followed"] += int(followed)
+            n["ticks"] += 1
+    assert n["executed"] > 0 and n["waiting"] > 0 and n["finished"] > 0, n
+    print(f"  {n['ticks']} ticks of 8 bundles: the block named the executed command and zone in all "
+          f"{n['executed']} commands ({n['followed']} after a lure); waiting {n['waiting']}, finished {n['finished']} "
+          f"slots; widths {NS} x {D} = {NS * D} (critic {S4.critic_width(True, True)}); largest value {top:.3f}")
+
+
+@check
+def test_privileged_arm_changes_only_the_critic():
+    import numpy as np
+    import v3_setup as V
+    import v3_stage4 as S4
+    w = V.world()
+    G, PW = w.AD.GLOBAL2_DIM, S4.priv_width()
+    actor = S4.warm(S4.make_actor(6), 0.125)
+    lam = 0.3
+    b0, cf0, f0 = S4.collect(actor, _vec(3, seed=13), 40, True, True, lam, _gen(4), 0.99)
+    b1, cf1, f1 = S4.collect(actor, _vec(3, seed=13), 40, True, True, lam, _gen(4), 0.99, privileged=True)
+    for k in b0:
+        if k != "critic":
+            assert np.array_equal(b0[k], b1[k]), k          # actor inputs, responses, rewards, costs: mappo_cf's
+    assert np.array_equal(np.delete(b1["critic"], np.s_[G:G + PW], 3), b0["critic"])
+    assert np.abs(b1["critic"][..., G:G + PW]).sum() > 0
+    assert cf0["at"] == cf1["at"] and cf0["gain"] == cf1["gain"] and cf0["row_at"] == cf1["row_at"]
+    rows = [(x, y) for x, y in zip(cf0["row"], cf1["row"]) if x is not None]
+    assert all(np.array_equal(np.delete(y, np.s_[G:G + PW]), x) for x, y in rows)
+    assert len(f0) == len(f1)
+    print(f"  3 bundles x 40 ticks: rollout and team credit identical; critic rows (incl. {len(rows)} branch rows) "
+          f"= mappo_cf's + the {PW}-wide block")
+
+
+@check
 def test_warm_start_scales_logits_exactly():
     import numpy as np
     import v3_stage3 as S
@@ -378,7 +483,7 @@ def test_kl_anchor_schedule():
     B, hp = S4.BUDGET, S4.hp_of()
     per = hp["n_envs"] * hp["rollout_len"]
     n_upd = B // per
-    assert n_upd == 1020 and n_upd * per == B and B == 3 * 1_392_640      # 0.4: x3 of 0.3's 340 updates
+    assert n_upd == 340 and n_upd * per == B and B == 1_392_640           # 0.5: 0.3's 340 updates
     assert S4.kl_coef_at(0, B) == S4.KL_START
     assert abs(S4.kl_coef_at(S4.KL_DECAY * B / 2, B) - S4.KL_START / 2) < 1e-12
     assert S4.kl_coef_at(S4.KL_DECAY * B, B) == 0.0 and S4.kl_coef_at(B, B) == 0.0
@@ -386,16 +491,15 @@ def test_kl_anchor_schedule():
     assert all(a >= b for a, b in zip(coefs, coefs[1:])), "not falling"
     first_zero = next(u for u, c in zip(range(1, n_upd + 1), coefs) if c == 0.0)
     assert all(c == 0.0 for c in coefs[first_zero - 1:])
-    assert (S4.KL_DECAY, first_zero) == (0.125 / 3, 44), (S4.KL_DECAY, first_zero)   # 0.2 and 0.3: also 44
-    # the early phase is 0.3's: the anchor ends after the same 174,080 ticks, with the same coefficients
+    assert (S4.KL_DECAY, first_zero) == (0.125, 44), (S4.KL_DECAY, first_zero)   # 0.2-0.4: also 44
+    # 0.3's schedule exactly: the anchor ends after 174,080 ticks
     assert S4.KL_DECAY * B == 174_080
-    B3 = 1_392_640
-    assert coefs[:340] == [S4.KL_START * max(0.0, 1.0 - (u - 1) * per / (0.125 * B3)) for u in range(1, 341)]
+    assert coefs == [S4.KL_START * max(0.0, 1.0 - (u - 1) * per / (0.125 * 1_392_640)) for u in range(1, 341)]
     assert S4.CRITIC_WARMUP == 10 and hp["n_evals"] == 10
-    assert S4.eval_updates(n_upd, hp["n_evals"]) == list(range(102, 1021, 102))
-    print(f"  budget {B:,} ticks = {n_upd} updates (3 x 0.3); KL anchor {S4.KL_START} -> 0 at {S4.KL_DECAY:.6f} of "
-          f"the budget: 0 from update {first_zero} (0.3's ticks); critic warm-up {S4.CRITIC_WARMUP}; checkpoints "
-          f"every {n_upd // hp['n_evals']} updates")
+    assert S4.eval_updates(n_upd, hp["n_evals"]) == list(range(34, 341, 34))
+    print(f"  budget {B:,} ticks = {n_upd} updates (0.3's); KL anchor {S4.KL_START} -> 0 at {S4.KL_DECAY} of the "
+          f"budget: 0 from update {first_zero}; critic warm-up {S4.CRITIC_WARMUP}; checkpoints every "
+          f"{n_upd // hp['n_evals']} updates")
 
 
 @check
@@ -409,9 +513,13 @@ def test_tuned_configurations():
     for arm, c in S4.ARM_CONFIG.items():
         hp = S4.hp_of(arm=arm)
         assert all(hp[k] == v for k, v in cfg[c].items()), arm
-    assert S4.ARM_CONFIG == {"mappo_cf": "C10", "ippo": "C00", "ippo_cf": "C10"}
-    assert S4.hp_of() == S4.hp_of(arm="ippo")
-    print("  configurations = the frozen tuning study's C00 / C10; mappo_cf C10, ippo C00, ippo_cf C10")
+    assert S4.ARM_CONFIG == {"mappo_cf": "C10", "ippo": "C00", "ippo_cf": "C10", "mappo_cf_priv": "C10"}
+    assert S4.hp_of() == S4.hp_of(arm="ippo") and S4.hp_of(arm="mappo_cf_priv") == S4.hp_of(arm="mappo_cf")
+    assert S4.PILOT_ARMS == ("mappo_cf_priv",)
+    p, m = S4.ARMS["mappo_cf_priv"], S4.ARMS["mappo_cf"]
+    assert (p.critic, p.credit, p.privileged) == (m.critic, m.credit, True) and not m.privileged
+    print("  configurations = the frozen tuning study's C00 / C10; mappo_cf C10, ippo C00, ippo_cf C10, "
+          "mappo_cf_priv C10 (= mappo_cf + the privileged block)")
 
 
 @check
@@ -454,12 +562,17 @@ def test_cell_is_deterministic_and_uses_development_runs_only():
         r1 = S4.train_cell("mappo_cf", 0.25, f, 10, tmp / "a", smoke=True, start_root=tmp / "start")
         r2 = S4.train_cell("mappo_cf", 0.25, f, 10, tmp / "b", smoke=True, start_root=tmp / "start")
         r3 = S4.train_cell("ippo", 0.125, f, 10, tmp / "c", smoke=True, start_root=tmp / "start")
+        r4 = S4.train_cell("mappo_cf_priv", 0.25, f, 10, tmp / "d", smoke=True, start_root=tmp / "start")
     for k in ("weights_sha256", "score", "curve", "chosen_update", "final_lambda", "bundles", "training_runs"):
         assert r1[k] == r2[k], k
     strip = lambda d: [{k: v for k, v in x.items() if not k.startswith("seconds")} for x in d]
     assert strip(r1["diagnostics"]) == strip(r2["diagnostics"])
-    assert not r1["problems"] and not r3["problems"], (r1["problems"], r3["problems"])
-    assert r1["score"]["start"] == r3["score"]["start"]
+    assert not r1["problems"] and not r3["problems"] and not r4["problems"], (r1["problems"], r3["problems"],
+                                                                              r4["problems"])
+    assert r1["score"]["start"] == r3["score"]["start"] == r4["score"]["start"]
+    assert r4["values"]["critic_width"] == S4.critic_width(True, True) != r1["values"]["critic_width"]
+    assert r4["arm_spec"]["privileged"] is True and r1["arm_spec"]["privileged"] is False
+    assert r4["bundles"] == r1["bundles"]
     assert set(r1["training_runs"]) <= train and r1["training_runs"]
     for name in ("select", "score"):
         n = r1["bundles"][name]

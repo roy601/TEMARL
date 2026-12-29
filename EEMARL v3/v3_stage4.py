@@ -6,6 +6,16 @@ inputs), does PPO add E1, P1 or depth without giving back cost, and does MAPPO w
 strict IPPO with the same inputs, budget, warm start and values? CAM-LDS only, development folds MF1 and MF4, learner
 seeds 10-19, development data only (select runs; no evaluation run is read). Not a confirmation, not tuned.
 
+Version 0.5 (2026-12-29; the study owner's decision (খ) after the 0.4 pilot, PLAN 5.9). One last lever, with a stop
+rule: a new arm mappo_cf_priv = mappo_cf whose central critic also reads a privileged block (privileged_block: for
+every attack, the command about to execute — its techniques, the zone it executes in, goal command or not —, the
+attack's target zone, and the remaining commands — how many, how many goal commands, their techniques). The actor's inputs, the credit rule, the
+reward and everything else are mappo_cf's; the pre-drawn uniforms are never shown. Training only, as every critic.
+Budget, KL anchor, checkpoints and selection are 0.3's (340 updates, KL_DECAY 0.125: 0 from update 44), so that 0.5's
+mappo_cf_priv - 0.3's mappo_cf (same starts, seeds, rollout draws and bundles) changes only the critic's inputs. Only
+mappo_cf_priv runs (PILOT_ARMS, 10 cells). 0.4's results stay in results/stage4_v04_pc2; 0.5 writes to
+results/stage4_v05 (or --out).
+
 Version 0.4 (2026-12-28; the study owner's decision after the 0.3 pilot, PLAN 5.8). One change from 0.3, the same for
 every arm: budget x3 (1020 updates, 4,177,920 joint ticks). The 0.3 credit arms' selection E1 was still rising at the
 last checkpoint, and the learning rate falls linearly to 0, so the last updates hardly learn. The early phase is
@@ -43,6 +53,7 @@ Arms (all on the same inputs, warm start, reward, cost Lagrangian, budget and va
              counterfactual credit for the team terms, the honeypot's own cost as a direct local term    EEMARL v3
   ippo       strict IPPO: local critic (the honeypot's own actor features), GAE of the team reward    comparator (b)
   ippo_cf    local critic with mappo_cf's credit: separates the critic from the credit rule (attribution arm)
+  mappo_cf_priv  (0.5) mappo_cf with the privileged block in its central critic (training only)
 A pass that comes from the credit rule alone (ippo_cf = mappo_cf > ippo) is a result about the credit rule, not about
 MAPPO over IPPO.
 
@@ -89,13 +100,16 @@ the other bundles mid-episode; here the tree is compacted before any bundle star
 bundles hold are kept, renumbered) and evaluation uses a second predictor with the same weights.
 
 Pilot design (0.2-0.4): 3 arms x 1 warm-start scale (PILOT_SCALES) x 2 development folds x 5 seeds (PILOT_SEEDS)
-= 30 cells (0.1: 2 scales, 60 cells).
+= 30 cells (0.1: 2 scales, 60 cells). 0.5: mappo_cf_priv only (PILOT_ARMS) = 10 cells.
 
-  python v3_stage4.py --workers 12 [--out DIR --start-root DIR]
-                                                   the pilot into results/stage4_v04/cells/ (resumes; needs the Stage
-                                                   3b actors, default results/stage3b; PC 2: Run-Stage4-v04.ps1)
+  python v3_stage4.py --workers 12 --repro [--out DIR --start-root DIR]
+                                                   the pilot into results/stage4_v05/cells/ (resumes; needs the Stage
+                                                   3b actors, default results/stage3b; PC 2: Run-Stage4-v05.ps1);
+                                                   --repro: + the 2 REPRO cells of mappo_cf (= 0.3's, checked by
+                                                   v3_stage4_extra.py)
   python v3_stage4.py --smoke                      tiny cells (own tiny BC start) into a temporary folder, deleted
-  python v3_stage4.py --report [--out DIR]         STAGE4.md and STAGE4.json (no simulation)
+  python v3_stage4.py --report [--out DIR] [--arms ...]
+                                                   STAGE4.md and STAGE4.json (no simulation; default arms PILOT_ARMS)
 """
 from __future__ import annotations
 
@@ -115,10 +129,10 @@ import numpy as np
 
 import v3_setup as V  # noqa: E402  first
 
-VERSION = "EEMARL v3 stage 4 0.4 (2026-12-28)"
+VERSION = "EEMARL v3 stage 4 0.5 (2026-12-29)"
 HERE = V.HERE
-OUT = V.RESULTS / "stage4_v04"                      # 0.1: stage4, stage4_pc2; 0.2: stage4_v02, stage4_pc2_v02;
-                                                    # 0.3: stage4_v03_pc2
+OUT = V.RESULTS / "stage4_v05"                      # 0.1: stage4, stage4_pc2; 0.2: stage4_v02, stage4_pc2_v02;
+                                                    # 0.3: stage4_v03_pc2; 0.4: stage4_v04_pc2
 DATASET = "camlds"
 SCOPE = "team"
 TEACHER = "joint:predicted_burn+low[DMZ,LAN,User]"   # = v3_stage3b.A_NAME (checked at import of SB())
@@ -133,10 +147,13 @@ class Arm:
     name: str
     critic: str                                      # "central" or "local"
     credit: str                                      # "gae" or "cf"
+    privileged: bool = False                         # 0.5: the central critic also reads privileged_block
 
     def __post_init__(self):
         if self.critic not in ("central", "local") or self.credit not in ("gae", "cf"):
             raise ValueError(self)
+        if self.privileged and self.critic != "central":
+            raise ValueError(f"{self}: a privileged critic must be central")
 
     @property
     def central(self):
@@ -145,28 +162,33 @@ class Arm:
 
 ARMS = {a.name: a for a in (Arm("mappo_cf", "central", "cf"),     # EEMARL v3
                             Arm("ippo", "local", "gae"),          # comparator (b): strict IPPO
-                            Arm("ippo_cf", "local", "cf"))}       # attribution: the credit rule without the critic
-MAIN, COMPARATOR, ATTRIBUTION = "mappo_cf", "ippo", "ippo_cf"
+                            Arm("ippo_cf", "local", "cf"),        # attribution: the credit rule without the critic
+                            Arm("mappo_cf_priv", "central", "cf", True))}   # 0.5: privileged central critic
+MAIN, COMPARATOR, ATTRIBUTION, PRIV = "mappo_cf", "ippo", "ippo_cf", "mappo_cf_priv"
+PILOT_ARMS = (PRIV,)                                 # 0.5 runs this arm only (0.1-0.4: mappo_cf, ippo, ippo_cf)
+REPRO = ((MAIN, 0.125, "MF1", 10), (MAIN, 0.125, "MF4", 10))
+# 0.5 --repro: two mappo_cf cells with 0.5's code; 0.3's values are 0.5's, so they must equal 0.3's two cells
+# (weights, curve, score): the check that 0.5 - 0.3 changes only the critic's inputs (v3_stage4_extra.py)
 # the frozen tuning study's configurations (EEMARL v2 pilot/tuning_study/configs.json) and its tuned choices
 CONFIGS = {"C00": {"lr": 5e-4, "ppo_epochs": 10, "clip": 0.2, "entropy_coef": 0.01, "gae_lambda": 0.95,
                    "critic_hidden": 128},
            "C10": {"lr": 1e-3, "ppo_epochs": 15, "clip": 0.3, "entropy_coef": 0.02, "gae_lambda": 0.9,
                    "critic_hidden": 128}}
-ARM_CONFIG = {"mappo_cf": "C10", "ippo": "C00", "ippo_cf": "C10"}   # MAPPO_CF_silent C10, strict IPPO C00,
-                                                                    # IPPO_CF_strict C10
+ARM_CONFIG = {"mappo_cf": "C10", "ippo": "C00", "ippo_cf": "C10",   # MAPPO_CF_silent C10, strict IPPO C00,
+              "mappo_cf_priv": "C10"}                               # IPPO_CF_strict C10; 0.5: mappo_cf's
 
 # ── values (fixed before any Stage 4 result; not tuned) ──────────────────────────────────────────────────────────
-BUDGET = 4_177_920                                   # joint ticks: 1020 updates (0.4: x3 of 0.3's 1,392,640 = 340
-                                                     # updates; 0.1/0.2: 696,320 = 170, the frozen learners' budget)
+BUDGET = 1_392_640                                   # joint ticks: 340 updates (0.5 = 0.3's; 0.4: x3 = 4,177,920 =
+                                                     # 1020 updates; 0.1/0.2: 696,320 = 170, the frozen learners')
 WARM_SCALES = (0.25, 0.125)                          # rule branch's last layer at the start (powers of two: exact)
-PILOT_SCALES = (0.125,)                              # 0.2-0.4 run this one (0.1: both WARM_SCALES)
+PILOT_SCALES = (0.125,)                              # 0.2-0.5 run this one (0.1: both WARM_SCALES)
 PILOT_SEEDS = (10, 11, 12, 13, 14)
-KL_START, KL_DECAY = 1.0, 0.125 / 3                  # anchor coefficient, falls to 0 at this share of the budget
+KL_START, KL_DECAY = 1.0, 0.125                      # anchor coefficient, falls to 0 at this share of the budget
                                                      # (0.1: 0.5 of 170 updates; 0.2: 0.25 of 170, 0 from update 44;
-                                                     # 0.3: 0.125 of 340, the same 174,080 ticks, 0 from update 44;
+                                                     # 0.3 and 0.5: 0.125 of 340, 174,080 ticks, 0 from update 44;
                                                      # 0.4: 1/24 of 1020, the same 174,080 ticks, 0 from update 44)
 CRITIC_WARMUP = 10                                   # updates with the actor frozen
-C_TARGET = 0.65                                      # 0.1/0.2 cost target; 0.3/0.4 cells use the start's own cost
+C_TARGET = 0.65                                      # 0.1/0.2 cost target; 0.3-0.5 cells use the start's own cost
                                                      # (c_target_of); kept as the default of collect() for tests
 LAMBDA_LR, LAMBDA_MAX = 1.0, 10.0
 P1_GUARD = 0.02                                      # PLAN 7: E1 -> P1 loss at most 0.02
@@ -248,8 +270,9 @@ def kl_coef_at(ticks, budget):
     return KL_START * max(0.0, 1.0 - ticks / (KL_DECAY * budget))
 
 
-def values_of(hp, budget, critic_warmup, scale, c_target, config):
+def values_of(hp, budget, critic_warmup, scale, c_target, config, critic_width_=None):
     return {"budget_ticks": int(budget), "hp": dict(hp), "config": config, "warm_scale": float(scale),
+            "critic_width": critic_width_,
             "kl_start": KL_START, "kl_decay": KL_DECAY, "critic_warmup": int(critic_warmup),
             "c_target": float(c_target), "c_target_rule": "the start's cost per engaged on the selection bundles",
             "lambda_lr": LAMBDA_LR,
@@ -315,18 +338,103 @@ def engaged_of(info):
     return sum(1 for r in info["streams"] if r["engaged"])
 
 
-def critic_rows(ad, X, central):
-    """(4, critic width). Central: the simulator's global state (training only) + the honeypot's own features.
-    Local: the honeypot's own actor features (strict IPPO: the critic sees what its actor sees)."""
+def _priv_layout():
+    """0.5's privileged block, per attack slot (the order of ad.env.streams, as the global state's slots):
+    'now' 1 (the attack executes a command at this tick), 'wait' 1 (ticks until its first command / max_steps),
+    'cmd' NT (techniques of the command about to execute), 'zone' NP (the zone it executes in: the lure's zone when
+    it follows one, else the recorded zone), 'target' NP (the attack's target zone), 'goal' 1 (it is a goal command),
+    'left' 1 (commands left, this one included, / max_steps), 'goals_left' 1 (goal commands left / max_steps),
+    'techs_left' NT (each technique's count in the commands left / max_steps). A finished attack: all 0."""
+    w = V.world()
+    NT, NP = w.AD.NT, w.AD.NP
+    parts, at = {}, 0
+    for k, n in (("now", 1), ("wait", 1), ("cmd", NT), ("zone", NP), ("target", NP), ("goal", 1), ("left", 1),
+                 ("goals_left", 1), ("techs_left", NT)):
+        parts[k] = (at, at + n)
+        at += n
+    return parts, at
+
+
+def priv_width():
+    return V.world().AD.N_SLOTS * _priv_layout()[1]
+
+
+_SUFFIX = {}                                         # id(spec) -> (spec, technique counts from t on, goals from t on)
+
+
+def _suffix(sp, NT):
+    """Counts over the commands t..horizon-1 of an attack, for every t (cached; the spec is kept with its entry, so an
+    id is never reused while it is cached)."""
+    e = _SUFFIX.get(id(sp))
+    if e is None or e[0] is not sp:
+        if len(_SUFFIX) >= 512:
+            _SUFFIX.clear()
+        H = int(sp.horizon)
+        tech = np.zeros((H + 1, NT), np.float64)
+        for t in range(H - 1, -1, -1):
+            tech[t] = tech[t + 1]
+            for tau in sp.commands[t]:
+                tech[t, int(tau)] += 1.0
+        g = np.asarray(sp.goal_cmd, bool)
+        goals = np.concatenate([np.cumsum(g[::-1])[::-1], [0]]).astype(np.float64)
+        e = (sp, tech, goals)
+        _SUFFIX[id(sp)] = e
+    return e[1], e[2]
+
+
+def privileged_block(ad):
+    """(priv_width(),) float32: what the attacks will do next, from the simulator's recorded commands (training only;
+    the pre-drawn uniforms of the engagement, exposure and handoff draws are not shown)."""
+    w = V.world()
+    parts, D = _priv_layout()
+    env, ms = ad.env, float(ad.max_steps)
+    out = np.zeros(w.AD.N_SLOTS * D, np.float32)
+    if len(env.streams) > w.AD.N_SLOTS:
+        raise RuntimeError("more attacks than global-state slots")
+    for k, s in enumerate(env.streams):
+        sp, t = s.spec, s.t
+        if s.done or t >= sp.horizon:
+            continue
+        b = k * D
+        put = lambda name, j, v: out.__setitem__(b + parts[name][0] + j, v)
+        put("now", 0, float(s.offset <= env.T))
+        put("wait", 0, max(0, s.offset - env.T) / ms)
+        for tau in sp.commands[t]:
+            put("cmd", int(tau), 1.0)
+        z = int(s.pending) if s.pending >= 0 else int(sp.positions[t])
+        if z >= 0:
+            put("zone", z, 1.0)
+        if sp.target is not None and int(sp.target) >= 0:
+            put("target", int(sp.target), 1.0)
+        tech, goals = _suffix(sp, w.AD.NT)
+        put("goal", 0, float(bool(sp.goal_cmd[t])))
+        put("left", 0, (sp.horizon - t) / ms)
+        put("goals_left", 0, goals[t] / ms)
+        lo, hi = b + parts["techs_left"][0], b + parts["techs_left"][1]
+        out[lo:hi] = tech[t] / ms
+    return out
+
+
+def critic_rows(ad, X, central, privileged=False):
+    """(4, critic width). Central: the simulator's global state (training only) + the honeypot's own features (0.5,
+    privileged: + privileged_block between them). Local: the honeypot's own actor features (strict IPPO: the critic
+    sees what its actor sees)."""
     X = np.asarray(X, np.float32)
     if not central:
+        if privileged:
+            raise ValueError("a privileged critic must be central")
         return X
-    return np.concatenate([np.repeat(ad.glob[None].astype(np.float32), X.shape[0], 0), X], 1)
+    g = ad.glob.astype(np.float32)
+    if privileged:
+        g = np.concatenate([g, privileged_block(ad)])
+    return np.concatenate([np.repeat(g[None], X.shape[0], 0), X], 1)
 
 
-def critic_width(central):
+def critic_width(central, privileged=False):
     w = V.world()
-    return S3().DIM + (w.AD.GLOBAL2_DIM if central else 0)
+    if privileged and not central:
+        raise ValueError("a privileged critic must be central")
+    return S3().DIM + (w.AD.GLOBAL2_DIM if central else 0) + (priv_width() if privileged else 0)
 
 
 # ── parallel training bundles ────────────────────────────────────────────────────────────────────────────────────
@@ -378,12 +486,12 @@ def sample(probs, u):
     return torch.clamp((c < u.unsqueeze(-1)).sum(-1), max=probs.shape[-1] - 1)
 
 
-def collect(actor, vec, T, central, need_cf, lam, gen, gamma, c_target=C_TARGET):
+def collect(actor, vec, T, central, need_cf, lam, gen, gamma, c_target=C_TARGET, privileged=False):
     """T joint ticks of every bundle with the current actor (sampled responses). Returns the arrays of the update."""
     torch = _torch()
     s3, w = S3(), V.world()
     NE, A, D = len(vec.envs), s3.N_AG, s3.DIM
-    CW = critic_width(central)
+    CW = critic_width(central, privileged)
     b = {"x": np.zeros((T, NE, A, D), np.float32), "critic": np.zeros((T + 1, NE, A, CW), np.float32),
          "act": np.zeros((T, NE, A), np.int64), "exe": np.zeros((T, NE, A), np.int64),
          "teacher": np.zeros((T, NE, A), np.int64), "logp": np.zeros((T, NE, A), np.float32),
@@ -405,7 +513,7 @@ def collect(actor, vec, T, central, need_cf, lam, gen, gamma, c_target=C_TARGET)
         for k in range(NE):
             X, teach = feats_now[k]
             b["x"][t, k], b["teacher"][t, k] = X, teach
-            b["critic"][t, k] = critic_rows(vec.envs[k], X, central)
+            b["critic"][t, k] = critic_rows(vec.envs[k], X, central, privileged)
         with torch.no_grad():
             logits = actor(torch.as_tensor(b["x"][t].reshape(NE * A, D)))
             lp = torch.log_softmax(logits, -1)
@@ -454,7 +562,7 @@ def collect(actor, vec, T, central, need_cf, lam, gen, gamma, c_target=C_TARGET)
                         g = fork(vec.feats[k])
                         g.observe(info_cf)
                         Xc, _, _ = g.build(sh.env.view())
-                        row = critic_rows(sh, Xc, central)[i].copy()
+                        row = critic_rows(sh, Xc, central, privileged)[i].copy()
                     cf["row_at"].append((len(cf["at"]) - 1, not d_cf))
                     cf["row"].append(row)
             vec.feats[k].observe(info)
@@ -463,7 +571,7 @@ def collect(actor, vec, T, central, need_cf, lam, gen, gamma, c_target=C_TARGET)
                 vec.reset(k)
             feats_now[k] = features(k)
     for k in range(NE):
-        b["critic"][T, k] = critic_rows(vec.envs[k], feats_now[k][0], central)
+        b["critic"][T, k] = critic_rows(vec.envs[k], feats_now[k][0], central, privileged)
     return b, cf, finished
 
 
@@ -682,7 +790,7 @@ def train_cell(arm_name, scale, fold, seed, out_dir, smoke=False, start_root=STA
     start = copy.deepcopy(actor).eval()
     for p in start.parameters():
         p.requires_grad_(False)
-    critic = w.C.M.Critic(critic_width(arm.central))
+    critic = w.C.M.Critic(critic_width(arm.central, arm.privileged))
     opt_a = torch.optim.Adam(actor.parameters(), lr=hp["lr"], eps=1e-5)
     opt_c = torch.optim.Adam(critic.parameters(), lr=hp["lr"], eps=1e-5)
     vnorm = w.C.M.ValueNorm()
@@ -709,7 +817,8 @@ def train_cell(arm_name, scale, fold, seed, out_dir, smoke=False, start_root=STA
         kl_coef = kl_coef_at(ticks, budget)
         t1 = time.time()
         critic.eval()
-        b, cf, finished = collect(actor, vec, T, arm.central, arm.credit == "cf", lam, gen, hp["gamma"], c_target)
+        b, cf, finished = collect(actor, vec, T, arm.central, arm.credit == "cf", lam, gen, hp["gamma"], c_target,
+                                  arm.privileged)
         t2 = time.time()
         adv, ret, old, info = advantages(arm.credit, b, cf, critic, vnorm, hp, lam)
         ev = float(1.0 - np.var(ret - old) / max(np.var(ret), 1e-12))
@@ -764,7 +873,8 @@ def train_cell(arm_name, scale, fold, seed, out_dir, smoke=False, start_root=STA
                                                                  for x in score])},
            "training_runs": sorted({r for rr in vec.runs for r in rr}), "code": code_identity(),
            "encoders": R.encoder_ids(), "torch": torch.__version__, "numpy": np.__version__,
-           "values": values_of(hp, budget, warmup, scale, c_target, ARM_CONFIG[arm_name]),
+           "values": values_of(hp, budget, warmup, scale, c_target, ARM_CONFIG[arm_name],
+                               critic_width(arm.central, arm.privileged)),
            "seconds": time.time() - t0}
     (out_dir / "result.json").write_text(json.dumps(res, indent=1), encoding="utf-8")
     return res
@@ -787,20 +897,20 @@ def cell_dir(root, arm, scale, fold, seed):
     return Path(root) / "cells" / arm / scale_name(scale) / fold / f"s{seed}"
 
 
-def run_all(arms, scales, folds, seeds, workers, root, smoke=False, start_root=START_ROOT):
+def run_all(arms, scales, folds, seeds, workers, root, smoke=False, start_root=START_ROOT, extra=()):
+    """arms x scales x folds x seeds, + extra cells (arm, scale, fold, seed) (0.5: REPRO)."""
     jobs, now, total = [], code_identity(), 0
-    for arm in arms:
-        for sc in scales:
-            for f in folds:
-                for s in seeds:
-                    total += 1
-                    d = cell_dir(root, arm, sc, f, s)
-                    p = d / "result.json"
-                    if p.exists() and not smoke:
-                        old = json.loads(p.read_text(encoding="utf-8"))
-                        if old.get("code") == now and (d / "actor.pt").exists():
-                            continue
-                    jobs.append((arm, check_scale(sc), f, s, str(d), smoke, str(start_root)))
+    cells = [(arm, sc, f, s) for arm in arms for sc in scales for f in folds for s in seeds]
+    cells += [c for c in extra if c not in cells]
+    for arm, sc, f, s in cells:
+        total += 1
+        d = cell_dir(root, arm, sc, f, s)
+        p = d / "result.json"
+        if p.exists() and not smoke:
+            old = json.loads(p.read_text(encoding="utf-8"))
+            if old.get("code") == now and (d / "actor.pt").exists():
+                continue
+        jobs.append((arm, check_scale(sc), f, s, str(d), smoke, str(start_root)))
     print(f"{len(jobs)} cells to run ({total - len(jobs)} already done)", flush=True)
     if not jobs:
         return
@@ -856,7 +966,7 @@ def report(root=OUT, folds=None, seeds=None, arms=None, scales=None):
     w = V.world()
     folds = tuple(folds or w.dev_folds)
     seeds = tuple(seeds or PILOT_SEEDS)
-    arms = tuple(arms or ARMS)
+    arms = tuple(arms or PILOT_ARMS)
     scales = tuple(check_scale(x) for x in (scales or PILOT_SCALES))
     now = code_identity()
     out = {"version": VERSION, "written": time.strftime("%Y-%m-%dT%H:%M:%S"), "folds": folds, "seeds": seeds,
@@ -903,11 +1013,12 @@ def report(root=OUT, folds=None, seeds=None, arms=None, scales=None):
             ca = None
     for sc in scales:
         n = scale_name(sc)
-        for a_, b_ in ((MAIN, COMPARATOR), (MAIN, ATTRIBUTION), (ATTRIBUTION, COMPARATOR)):
+        for a_, b_ in ((MAIN, COMPARATOR), (MAIN, ATTRIBUTION), (ATTRIBUTION, COMPARATOR), (PRIV, MAIN),
+                       (PRIV, COMPARATOR)):
             ka, kb = f"{a_} {n}", f"{b_} {n}"
             if ka in per and kb in per:
                 out["contrasts"][f"{ka} - {kb}"] = {m: HR.contrast(per[ka], per[kb], m) for m in METRICS}
-        for a_ in (MAIN, ATTRIBUTION, COMPARATOR):
+        for a_ in (MAIN, ATTRIBUTION, COMPARATOR, PRIV):
             if ca and f"{a_} {n}" in per:
                 out["contrasts"][f"{a_} {n} - comparator (a)"] = {m: HR.contrast(per[f"{a_} {n}"], ca["summaries"], m)
                                                                   for m in METRICS}
@@ -980,6 +1091,12 @@ def write_md(o, path):
         yn = lambda v: "–" if v is None else ("yes" if v else "no")
         for k, r in o["minimum"].items():
             L.append(f"| {k} | " + " | ".join(yn(r[m]) for m in METRICS) + " |")
+        for k, r in o["minimum"].items():
+            if k.startswith(PRIV + " ") and k.endswith("comparator (a)"):
+                e1 = o["contrasts"][k]["E1"]
+                L += ["", f"0.5 stop rule (PLAN 5.9): {k}, E1 {_ci(e1)}; the minimum +0.5 is "
+                      + ("reached: the privileged critic goes into the confirmation design (the study owner decides)."
+                         if r["E1"] else "not reached: stop here and go to the confirmation (A) with 0.3's settings.")]
     if o.get("learners"):
         L += ["", "Frozen learners on the same bundles (reference; other inputs and budget use):", "",
               "| Learner | E1 | P1 | depth | cost per engaged |", "|---|---|---|---|---|"]
@@ -1016,13 +1133,15 @@ def smoke(arms, scales, folds, seeds):
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--workers", type=int, default=6)
-    ap.add_argument("--arms", nargs="*", default=list(ARMS))
+    ap.add_argument("--arms", nargs="*", default=list(PILOT_ARMS))
     ap.add_argument("--scales", nargs="*", type=float, default=None)
     ap.add_argument("--folds", nargs="*", default=None)
     ap.add_argument("--seeds", nargs="*", type=int, default=None)
     ap.add_argument("--smoke", action="store_true")
     ap.add_argument("--report", action="store_true")
-    ap.add_argument("--out", default=None, help="results folder (default results/stage4_v04)")
+    ap.add_argument("--repro", action="store_true",
+                    help="0.5: + the REPRO cells (mappo_cf at 0.3's values: must give 0.3's cells exactly)")
+    ap.add_argument("--out", default=None, help="results folder (default results/stage4_v05)")
     ap.add_argument("--start-root", default=None, help="Stage 3b cells of the start (default results/stage3b/...)")
     a = ap.parse_args(argv)
     # relative paths are relative to this folder: importing v3_setup changes the working folder (to EEMARL v.1)
@@ -1036,7 +1155,7 @@ def main(argv=None):
             raise SystemExit(f"unknown arm {arm}; arms: {list(ARMS)}")
     w = V.world()
     if a.report:
-        o = report(out, a.folds, a.seeds, scales=a.scales)
+        o = report(out, a.folds, a.seeds, a.arms, scales=a.scales)
         print(f"STAGE4 report written; problems: {o['problems'] or 'none'}")
         return 0
     if a.smoke:
@@ -1047,8 +1166,8 @@ def main(argv=None):
             raise SystemExit(f"Stage 4 uses the development folds {w.dev_folds} only")
     scales = tuple(a.scales or PILOT_SCALES)
     run_all(a.arms, scales, tuple(a.folds or w.dev_folds), tuple(a.seeds or PILOT_SEEDS), a.workers, out,
-            start_root=start_root)
-    o = report(out, scales=scales)
+            start_root=start_root, extra=REPRO if a.repro else ())
+    o = report(out, a.folds, a.seeds, a.arms, scales=scales)
     print(f"STAGE4 report written; problems: {o['problems'] or 'none'}")
     return 0
 

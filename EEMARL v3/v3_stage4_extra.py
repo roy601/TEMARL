@@ -7,13 +7,20 @@
      both started from the same start (weights and score) and were scored on the same bundles;
   4. selection curves: mean change of selection E1 from the start at each evaluation, the largest lambda, the share
      of rollout decisions that differ from the rule at the last update, and (0.3 of this file) the critic's explained
-     variance (mean over the last tenth of the updates), per arm and scale.
+     variance (mean over the last tenth of the updates), per arm and scale;
+  5. (0.4 of this file) --pair NEW=OLD: arm NEW in --root - arm OLD in --previous, with the same-start check of 3
+     (0.5: mappo_cf_priv - 0.3's mappo_cf);
+  6. (0.4 of this file) reproduction: every cell in --root of an arm that has no complete set there but is in
+     --previous (0.5: the 2 REPRO cells of mappo_cf) must equal the --previous cell exactly (weights, curve, chosen
+     update, score); a difference is a problem.
 Contrasts use v3_headroom.contrast (paired by fold and seed, as in the report). Development data only.
 
   python v3_stage4_extra.py                                          0.1: results/stage4_pc2 (+ PC 1's results/stage4)
   python v3_stage4_extra.py --root stage4_pc2_v02 --previous stage4_pc2                   0.2 vs 0.1 (PC 2, same starts)
   python v3_stage4_extra.py --root stage4_v03_pc2                                  0.3 (its starts differ from 0.2's)
   python v3_stage4_extra.py --root stage4_v04_pc2 --previous stage4_v03_pc2               0.4 vs 0.3 (PC 2, same starts)
+  python v3_stage4_extra.py --root stage4_v05_pc2 --previous stage4_v03_pc2 --pair mappo_cf_priv=mappo_cf
+                                                                                      0.5 vs 0.3 (+ the reproduction)
 Writes EXTRA.md and EXTRA.json in the --root folder.
 """
 from __future__ import annotations
@@ -28,8 +35,9 @@ import numpy as np
 import v3_setup as V
 import v3_stage4 as S4
 
-VERSION = "EEMARL v3 stage 4 extra 0.3 (2026-12-28)"  # 0.3: + the critic's explained variance in the curves
-SCALES = (0.25, 0.125)                               # every scale a pilot has used (0.1: both; 0.2-0.4: 0.125)
+VERSION = "EEMARL v3 stage 4 extra 0.4 (2026-12-29)"  # 0.3: + the critic's explained variance in the curves;
+                                                     # 0.4: + --pair and the reproduction check
+SCALES = (0.25, 0.125)                               # every scale a pilot has used (0.1: both; 0.2-0.5: 0.125)
 METRICS = S4.METRICS
 
 
@@ -58,6 +66,26 @@ def explained_variance_last_tenth(flat):
     return float(np.mean(per))
 
 
+def reproduce(x, y, name, problems):
+    """Cells of x (incomplete arm of --root) that must equal y's (--previous) exactly."""
+    out = {}
+    for f, v in x.items():
+        for s, r in v.items():
+            q = y.get(f, {}).get(s)
+            if q is None:
+                problems.append(f"reproduction {name} {f} s{s}: no cell in --previous")
+                continue
+            same = {k: r[k] == q[k] for k in ("weights_sha256", "curve", "chosen_update", "score", "final_lambda")}
+            same["start_weights"] = r["start"]["weights_sha256"] == q["start"]["weights_sha256"]
+            same["values_except_critic_width"] = ({k: v for k, v in r["values"].items() if k != "critic_width"} ==
+                                                  {k: v for k, v in q["values"].items() if k != "critic_width"})
+            out[f"{name} {f} s{s}"] = {"same": same, "torch": (r["torch"], q["torch"]),
+                                       "versions": (r["version"], q["version"])}
+            if not all(same.values()):
+                problems.append(f"reproduction {name} {f} s{s} differs: {[k for k, ok in same.items() if not ok]}")
+    return out
+
+
 def complete(c, folds, seeds):
     return all(len(c.get(f, {})) == len(seeds) for f in folds)
 
@@ -72,7 +100,11 @@ def main(argv=None):
     ap.add_argument("--root", default="stage4_pc2")
     ap.add_argument("--second", default=None, help="results folder of the second computer (0.1 default: stage4)")
     ap.add_argument("--previous", default=None, help="results folder of the previous version, same starts")
+    ap.add_argument("--pair", nargs="*", default=[], help="NEW=OLD: arm NEW in --root - arm OLD in --previous")
     a = ap.parse_args(argv)
+    pairs = [tuple(x.split("=", 1)) for x in a.pair]
+    if any(len(x) != 2 or x[0] not in S4.ARMS or x[1] not in S4.ARMS for x in pairs) or (pairs and not a.previous):
+        raise SystemExit(f"--pair NEW=OLD with arms of {list(S4.ARMS)}, and --previous")
     second = a.second if a.second is not None else ("stage4" if a.root == "stage4_pc2" and not a.previous else "")
     root, root2, prev = V.RESULTS / a.root, (V.RESULTS / second if second else None), \
         (V.RESULTS / a.previous if a.previous else None)
@@ -81,7 +113,7 @@ def main(argv=None):
     scales = scales_in(root, folds, seeds)
     out = {"version": VERSION, "written": time.strftime("%Y-%m-%dT%H:%M:%S"), "root": a.root, "second": second or None,
            "previous": a.previous, "folds": folds, "seeds": seeds, "scales": scales, "vs_comparator_a": {},
-           "second_computer": {}, "vs_previous": {}, "curves": {}, "problems": []}
+           "second_computer": {}, "vs_previous": {}, "curves": {}, "reproduction": {}, "problems": []}
     if not scales:
         raise SystemExit(f"{root}: no complete arm")
     ca = S4.comparator_a(folds, seeds)
@@ -112,27 +144,29 @@ def main(argv=None):
                     "pc2_torch": sorted({x[f][s]["torch"] for f in folds for s in seeds})}
             else:
                 out["problems"].append(f"mappo_cf {n}: cells of {second} or {a.root} incomplete")
-        for arm in S4.ARMS:
+        for arm, old in [(x, x) for x in S4.ARMS] + pairs:
             x = cells(root, arm, sc, folds, seeds)
             if prev is not None:
-                y = cells(prev, arm, sc, folds, seeds)
+                y = cells(prev, old, sc, folds, seeds)
+                if x and not complete(x, folds, seeds) and old == arm:     # reproduction cells (0.5: REPRO)
+                    out["reproduction"].update(reproduce(x, y, f"{arm} {n}", out["problems"]))
                 if complete(x, folds, seeds) and complete(y, folds, seeds):
-                    pairs = [(x[f][s], y[f][s]) for f in folds for s in seeds]
+                    pp = [(x[f][s], y[f][s]) for f in folds for s in seeds]
                     same = {"start_weights": sum(p["start"]["weights_sha256"] == q["start"]["weights_sha256"]
-                                                 for p, q in pairs),
-                            "start_score": sum(p["score"]["start"] == q["score"]["start"] for p, q in pairs),
+                                                 for p, q in pp),
+                            "start_score": sum(p["score"]["start"] == q["score"]["start"] for p, q in pp),
                             "score_bundles": sum(p["bundles"]["score_keys_sha256"] == q["bundles"]["score_keys_sha256"]
-                                                 for p, q in pairs)}
-                    if min(same.values()) != len(pairs):
+                                                 for p, q in pp)}
+                    if min(same.values()) != len(pp):
                         out["problems"].append(f"{arm} {n}: not the same start or bundles as {a.previous} ({same})")
-                    out["vs_previous"][f"{arm} {n}"] = {
+                    out["vs_previous"][f"{arm} {n}" + (f" vs {old}" if old != arm else "")] = {
                         "levels": {m: HR.level(scores(x), m) for m in METRICS},
                         "previous_levels": {m: HR.level(scores(y), m) for m in METRICS},
                         "minus_previous": {m: HR.contrast(scores(x), scores(y), m) for m in METRICS},
-                        "same_cells": same, "pairs": len(pairs),
+                        "same_cells": same, "pairs": len(pp),
                         "values": x[folds[0]][seeds[0]]["values"], "previous_values": y[folds[0]][seeds[0]]["values"]}
             flat = [r for v in x.values() for r in v.values()]
-            if not flat:
+            if not flat or not complete(x, folds, seeds) or f"{arm} {n}" in out["curves"]:
                 continue
             d_e1 = np.mean([[p["E1"] - r["curve"][0]["E1"] for p in r["curve"]] for r in flat], axis=0)
             out["curves"][f"{arm} {n}"] = {
@@ -205,6 +239,17 @@ def write_md(o, path):
             L.append(f"\n{k}: same start weights {r['same_cells']['start_weights']}, start score "
                      f"{r['same_cells']['start_score']}, score bundles {r['same_cells']['score_bundles']} of "
                      f"{r['pairs']} cells; values changed (previous, this): {diff or 'none'}.")
+    if o.get("reproduction"):
+        L += ["", f"## {next(sec)}. Reproduction of `{o['previous']}` with this code", "",
+              "| Cell | weights | curve | chosen update | score | final λ | start | values | torch (this, previous) |",
+              "|---|---|---|---|---|---|---|---|---|"]
+        yn = lambda v: "same" if v else "DIFFERENT"
+        for k, r in o["reproduction"].items():
+            sm = r["same"]
+            L.append(f"| {k} | " + " | ".join(yn(sm[x]) for x in ("weights_sha256", "curve", "chosen_update", "score",
+                                                                    "final_lambda", "start_weights",
+                                                                    "values_except_critic_width"))
+                     + f" | {r['torch'][0]}, {r['torch'][1]} |")
     first = next(iter(o["curves"].values()))
     L += ["", f"## {next(sec)}. Selection curves", "",
           "Mean change of selection E1 from the start at each evaluation (120 selection bundles per cell, 10 cells).",

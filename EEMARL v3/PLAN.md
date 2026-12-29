@@ -1,6 +1,6 @@
 # EEMARL v3 plan
 
-Version 0.10, 2026-12-28. **Status: Stage 0 done; Stage 1 done on development data (GO, section 5.1); Stage 2 in
+Version 0.11, 2026-12-29. **Status: Stage 0 done; Stage 1 done on development data (GO, section 5.1); Stage 2 in
 progress: first pass done, G1 passes on CAM-LDS and fails on CasinoLimit (section 5.2); audit done on PC 1 (section
 5.3); 62 checks pass. Stage 3 (CAM-LDS only) done on development data: 0.2 failed the gate on P1 (−3.7%, MF4); 0.3
 (rule branch + slot-order feature) PASSES (every endpoint within 0.14% of the teacher; section 5.4). Stage 4
@@ -12,7 +12,10 @@ Comparator (a) decided 2026-12-28: `joint:predicted_burn` with standing decoys i
 addendum). Stage 4 0.3 (BC start of (a), tuned configurations, c* = the start's cost, budget x2; section 5.7) done
 on PC 2: `mappo_cf` beats comparators (a) and (b) by the provisional minimum on P1, depth and cost, but not on E1
 (+0.25 against (a)), and the central critic still adds nothing over the credit rule. Stage 4 0.4 (0.3 with the
-budget x3) built, not yet run (section 5.8).** CasinoLimit goal rule: `privesc` (the study owner's decision, 2026-12-26).
+budget x3) done on PC 2: E1 +0.33 against (a), still below the minimum; the budget lever is used up (section 5.9).
+Decisions of 2026-12-29: one last lever (0.5, a privileged central critic, with a stop rule); only comparator (a)
+decides; the method is EEMARL v3; `ippo_cf` is not run in the confirmation; CasinoLimit stays in it (section 5.9).
+Stage 4 0.5 built, not yet run.** CasinoLimit goal rule: `privesc` (the study owner's decision, 2026-12-26).
 Nothing is frozen. No evaluation run has been read by any v3 code.
 
 EEMARL = Encoder-Enhanced Multi-Agent Reinforcement Learning for Adaptive Honeypot Deception. Four fixed honeypots
@@ -26,7 +29,8 @@ three-attack world, against:
 - **(a) the strongest deployable rule**, chosen on development data. The candidates are every deployable rule of
   Stage 1 (fixed, presence, allowed and lookup rules, with their burn, summed and standing-decoy variants) plus Stage
   2's `predicted` rule. One rule per dataset is chosen by E1 (section 8);
-- **(b) strict IPPO**, with the same inputs, budget, warm start and tuning.
+- **(b) strict IPPO**, with the same inputs, budget, warm start and tuning. Since 2026-12-29 (the study owner's
+  decision, section 5.9) (b) is a reported ablation, not a decisive comparator: only (a) decides.
 
 Each endpoint is decided by criteria frozen before the confirmation. A failed endpoint is reported as failed.
 
@@ -821,6 +825,91 @@ needs Holm, the decisive folds and the confirmation).
   4. These seeds and folds have now been used for four pilot choices. The decision needs new seeds and the decisive
      folds after a freeze.
 
+### 5.9 Stage 4 0.4 result, the study owner's decisions, and 0.5: a privileged central critic (CAM-LDS, development data)
+
+**0.4 result** (PC 2, 2026-12-29; 30 cells from the same Stage 3b starts as 0.3; `results/stage4_v04_pc2/STAGE4.md`
+and `EXTRA.md`). Development data, not an independent evaluation. Problems: none. Same start weights, start scores and
+score bundles as 0.3 in 10 of 10 cells per arm.
+
+| Arm | E1 | P1 | depth | cost per engaged | chosen = start | chosen = last update |
+|---|---|---|---|---|---|---|
+| start (Stage 3b clone of (a)) | 11.066 | 0.258 | 8.504 | 0.701 | – | – |
+| `mappo_cf` | 11.396 | 0.336 | 9.133 | 0.581 | 0 | 2 |
+| `ippo` (comparator (b)) | 11.030 | 0.272 | 8.655 | 0.643 | 4 | 3 |
+| `ippo_cf` | 11.440 | 0.336 | 9.335 | 0.629 | 0 | 1 |
+
+| Contrast | E1 | P1 | depth | cost per engaged | Minimum reached |
+|---|---|---|---|---|---|
+| `mappo_cf` − (a) | +0.330 [+0.193, +0.466] (2/2) | +0.079 [+0.066, +0.091] (2/2) | +0.628 [+0.529, +0.728] (2/2) | −0.119 [−0.130, −0.109] (0/2) | P1, depth, cost; not E1 |
+| `mappo_cf` − `ippo` (b) | +0.366 [+0.201, +0.531] (2/2) | +0.064 [+0.048, +0.080] (2/2) | +0.478 [+0.323, +0.632] (2/2) | −0.062 [−0.104, −0.020] (0/2) | P1, cost; not E1, not depth |
+| `mappo_cf` − `ippo_cf` | −0.044 [−0.136, +0.048] (1/2) | +0.000 [−0.018, +0.018] (1/2) | −0.202 [−0.422, +0.017] (0/2) | −0.048 [−0.070, −0.026] (0/2) | – |
+| `mappo_cf` 0.4 − 0.3 | +0.077 [−0.070, +0.224] (2/2) | +0.010 [−0.010, +0.029] (2/2) | +0.084 [−0.114, +0.282] (1/2) | −0.004 [−0.050, +0.041] (1/2) | – |
+
+- Three times the budget gave `mappo_cf` +0.08 E1 over 0.3, not significant. The selection curve stops rising
+  after about update 200: +0.25 at update 204, between +0.06 and +0.28 up to update 918, +0.36 at 1020. The budget
+  lever is used up: E1 against (a) stays at two thirds of the minimum.
+- Strict IPPO improved a little (depth +0.14 over 0.3), so `mappo_cf` − (b) on depth fell below the minimum (+0.478).
+- The central critic still adds nothing over the credit rule on E1, P1 or depth. It is cheaper (cost −0.048, both
+  folds).
+- Critic explained variance (last tenth): central 0.607, local with credit 0.582, strict IPPO 0.399.
+
+**The study owner's decisions (2026-12-29).**
+1. **(খ): one last lever before the confirmation**, the privileged central critic (0.5 below), with a stop rule.
+2. **Option 2: only comparator (a) decides.** Strict IPPO (b) becomes a reported ablation with the same minima and
+   wording, not a decisive comparator. The confirmation has 4 tests per dataset, Holm-adjusted (section 7).
+3. **The method is called EEMARL v3.** It is described as MAPPO with counterfactual credit, never as plain MAPPO.
+4. **`ippo_cf` is not run in the confirmation.** The development attribution stays in the record: multifront held-out
+   (`MAPPO_CF` − `IPPO_CF` E1 +0.04) and v3 0.1–0.4 (`mappo_cf` = `ippo_cf` on E1, P1 and depth). How it is reported
+   is still open (section 8, decision 7).
+5. **CasinoLimit stays in the confirmation.** v3 Stages 3, 3b and 4 have never run on CasinoLimit, and its Stage 2
+   gate G1 failed (+0.56 E1 over the lookup). Before the freeze it needs at least its Stage 3b start (BC of its
+   comparator (a), fixed low_network) and a smoke-size Stage 4 check there.
+
+**0.5 = one new arm, `mappo_cf_priv`: `mappo_cf` whose central critic also reads a privileged block.** For each of the
+three attack slots (the global state's slot order), `v3_stage4.privileged_block` holds 179 values:
+
+| Part | Width | Content |
+|---|---|---|
+| now, wait | 1 + 1 | the attack executes a command this tick; ticks until its first command / 64 |
+| cmd | 81 | techniques of the command about to execute |
+| zone | 6 | the zone it executes in (the lure's zone when it follows one, else the recorded zone) |
+| target | 6 | the attack's target zone |
+| goal | 1 | the command is a goal command |
+| left, goals_left | 1 + 1 | commands left and goal commands left / 64 |
+| techs_left | 81 | each technique's count in the commands left / 64 |
+
+- The block is 537 wide, so the central critic reads 329 + 537 + 211 = 1077 values (`mappo_cf`: 540). A finished
+  attack is all 0.
+- The pre-drawn uniforms (engagement, exposure, handoff, dead end) are not shown.
+- The critic is used in training only, as every critic. The actor's inputs, the credit rule, the reward and the
+  configuration (C10) are `mappo_cf`'s.
+- Why this lever. The critic enters the credit through its value part, γ(V(s′) − V(s′_cf)). Today it sees neither
+  the command about to execute nor what remains, and those decide how much a kept, unexposed attacker is still worth.
+  It is the one untested lever left in 5.8.
+- Everything else is 0.3's: budget 1,392,640 ticks (340 updates), KL anchor 0 from update 44, critic warm-up 10, 10
+  checkpoints, c* = the start's cost, the selection rule, the starts (`results/stage3b_pc2`), seeds 10–14, folds MF1
+  and MF4, bundles. So `mappo_cf_priv` (0.5) − `mappo_cf` (0.3) is paired by cell and changes only the critic's
+  inputs.
+- **Reproduction check.** Two `mappo_cf` cells (MF1 s10, MF4 s10) run with 0.5's code (`--repro`). They must equal
+  0.3's cells exactly (weights, curve, chosen update, score, λ). `v3_stage4_extra.py` 0.4 checks this and reports any
+  difference as a problem.
+- **Stop rule.** If `mappo_cf_priv` − (a) on E1 stays below +0.5, Stage 4 stops and the confirmation (A) uses 0.3's
+  settings with `mappo_cf`. If it reaches +0.5, the privileged critic enters the confirmation design. The minima are
+  not lowered. `STAGE4.md` prints this line.
+- If it passes, the gain has to be split before any wording about centralisation: the same block given to a local
+  critic (`ippo_cf_priv`) would show whether the gain is about the central critic or about the extra inputs. That arm
+  is not built.
+- Checks:
+  - `test_stage4.py` passes 15/15 on the dev PC. New: the block names exactly the command and zone the simulator then
+    executes (433 commands, 18 after a lure); an independent recount of the commands left; finished attacks are 0;
+    the privileged arm's rollout and team credit are `mappo_cf`'s, and its critic rows are `mappo_cf`'s with the
+    block inserted; a local privileged critic is refused.
+  - The Stage 4 smoke passes for `mappo_cf` and `mappo_cf_priv`.
+  - `v3_stage4_extra.py` was tried on a copy of 0.3's cells: it finds an injected difference.
+- Runner: `Run-Stage4-v05.ps1`, which runs 12 cells (10 + 2 reproduction cells). The older runners stop on 0.5's code.
+- Compute (PC 2, 12 workers): about 1.5–2 hours. 0.3's C10 cells took 65–91 minutes, and the block adds about
+  12 µs per call (under a minute per cell).
+
 ## 6. Components
 
 Each component is judged by five questions: the problem the evidence shows, the mechanism, whether it is a meaningful
@@ -932,15 +1021,17 @@ cybersecurity scenario, its risks or unintended effects, and how to measure whet
 ## 7. Comparators and decision rule (draft; frozen in Stage 5)
 
 **Arms.**
-- EEMARL v3.
-- (a) The strongest deployable rule, chosen on development data.
-- (b) strict IPPO with the same inputs, budget, warm start and tuning.
+- EEMARL v3 (MAPPO with counterfactual credit: `mappo_cf`, or `mappo_cf_priv` if 0.5 passes its stop rule).
+- (a) The strongest deployable rule, chosen on development data. The only decisive comparator (decision of
+  2026-12-29).
+- (b) strict IPPO with the same inputs, budget, warm start and tuning: a reported ablation, with the same minima.
 - (c) Centralised PPO, reported.
 - (d) The four adapted papers in the v3 world (own Holm family).
 - Ablations: IPPO + comm, no counterfactual credit, no Lagrangian, no BC, NoHistory.
+- `ippo_cf` (the credit rule with a local critic) is not run in the confirmation (decision of 2026-12-29).
 
-**Decision.** For each dataset, the four endpoints against (a) and (b): 8 tests, Holm-adjusted. An endpoint passes if
-all of the following hold:
+**Decision.** For each dataset, the four endpoints against (a): 4 tests, Holm-adjusted (before 2026-12-29: against (a)
+and (b), 8 tests). An endpoint passes if all of the following hold:
 - the mean of the decisive fold means reaches its minimum;
 - Holm p < 0.05 with the better sign;
 - all three decisive folds have the better sign;
@@ -982,6 +1073,13 @@ attack families.
    run as an ablation.
 5. **Third dataset**, before the freeze.
 6. **The freeze of CRITERIA_v3 and the opening of the confirmation.**
+7. **How the credit-rule attribution is reported (open).** `ippo_cf` is not run in the confirmation (decided
+   2026-12-29). The development evidence says the gain over strict IPPO comes from the counterfactual credit rule,
+   not from the central critic (5.5–5.9; multifront held-out). The recommendation is one sentence in the
+   interpretation plus one appendix table of the existing development numbers. Without it, a result of
+   EEMARL v3 over IPPO would read as MAPPO over IPPO, which section 7's wording rule excludes.
+8. **Decided 2026-12-29** (section 5.9): (খ) the privileged critic as the last lever, with a stop rule; only
+   comparator (a) decides; the method is EEMARL v3; CasinoLimit stays in the confirmation.
 
 ## 9. Risks and levers
 
