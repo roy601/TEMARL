@@ -80,7 +80,7 @@ function Invoke-Selftest([string]$Script, [string]$Name) {
     if ($code -ne 0) { throw "$Script failed (record: $Out\selftest\$Name)" }
 }
 function Invoke-Arch([string]$Step, [int]$W) {
-    & $Py v3_arch.py --arch $Arch --dataset $Dataset "--$Step" --workers $W --device $Device --gpu-slots $Slots
+    & $Py v3_arch.py --arch $Arch --dataset $Dataset "--$Step" --workers $W --device $Device --gpu-slots $Slots | Out-Host
     return $LASTEXITCODE
 }
 Add-Type -Namespace V3AR -Name Power -MemberDefinition '[DllImport("kernel32.dll")] public static extern uint SetThreadExecutionState(uint esFlags);'
