@@ -25,12 +25,19 @@ Outputs: results/encoder_arch/<arch>/<dataset>/<fold>/weights.npz, ARCH_FOLDS.js
          results/confirm_<dataset>_arch_<arch>/ (starts, cells, opening, CONFIRMATION.md);
          results/encoder_arch/COMPARE_<dataset>.md and .json (--compare).
 
+GPU (0.2, the study owner's choice of 2026-12-30). --device cuda moves Stage 4's PPO update (about 70% of a cell's
+time) to the GPU with v3_gpu.py; everything else stays on the CPU. Its runs go to results/confirm_<dataset>_arch_
+<arch>_gpu/ and every cell records its device (DEVICE.json). GPU float32 sums differ from the CPU's in the last bits, so
+a GPU cell is an equally valid run, not a bit-for-bit copy of a CPU cell. --arch gru (GPU only) runs the confirmation's
+own encoder with the GPU update: a reference that shows what the device alone changes (compare: gru (GPU) - gru).
+
 Status. EXPLORATORY: designed and run after the CAM-LDS opening, on the study owner's instruction of 2026-12-30. It
 decides nothing; the confirmation's verdict is the GRU's. Its CONFIRMATION.md tables use the confirmation's rule only
 as a common yardstick. The CasinoLimit opening of this study is refused until the GRU's CasinoLimit opening exists.
 
   python v3_arch.py --arch lstm --dataset camlds --encoders
   python v3_arch.py --arch lstm --dataset camlds --smoke | --starts | --cells | --open   [--workers N]
+  python v3_arch.py --arch lstm --dataset camlds --device cuda --gpu-slots 20 --cells --workers 26
   python v3_arch.py --dataset camlds --compare
 """
 from __future__ import annotations
@@ -47,8 +54,9 @@ import numpy as np
 
 import v3_setup as V  # noqa: E402  first
 
-VERSION = "EEMARL v3 encoder study 0.1 (2026-12-30)"
+VERSION = "EEMARL v3 encoder study 0.2 (2026-12-30)"
 ARCHS = ("lstm", "transformer")
+RUNS = ("gru",) + ARCHS             # gru: the confirmation's own encoder (GPU reference only; its CPU run is the confirmation)
 ARCH_CODE = {"lstm": 1.0, "transformer": 2.0}
 TF_HEADS = 4
 TF_FF = 128
@@ -63,8 +71,13 @@ def arch_root(arch, dataset):
     return V.RESULTS / "encoder_arch" / arch / dataset
 
 
-def tag_of(arch):
-    return f"arch_{arch}"
+def gpu():
+    import v3_gpu as G
+    return G.wanted()
+
+
+def tag_of(arch, cuda=None):
+    return f"arch_{arch}" + ("_gpu" if (gpu() if cuda is None else cuda) else "")
 
 
 # ── the networks (training, torch) ───────────────────────────────────────────────────────────────────────────────
@@ -315,9 +328,12 @@ def encoders(dataset, train=True):
 # ── the replacement in memory ────────────────────────────────────────────────────────────────────────────────────
 def apply(arch):
     """Point the frozen pipeline of this process at this study's encoder (module docstring)."""
-    if arch not in ARCHS:
-        raise ValueError(f"arch: one of {ARCHS}")
+    if arch not in RUNS:
+        raise ValueError(f"arch: one of {RUNS}")
+    if arch == "gru" and not gpu():
+        raise ValueError("arch gru is the GPU reference only (its CPU run is the confirmation itself)")
     import v3_confirm as C
+    import v3_gpu as G
     import v3_rules as R
     if STATE["arch"] == arch:
         return
@@ -325,6 +341,37 @@ def apply(arch):
         raise RuntimeError("one architecture per process")
     STATE["arch"] = arch
     os.environ[ENV] = arch
+    G.apply()
+    C._init_worker = init_worker
+    if arch != "gru":
+        _apply_encoder(arch, C, R)
+    orig_ci, orig_md = C.code_identity, C.write_md
+    on_gpu = gpu()
+    if not getattr(orig_ci, "_arch", False):
+        def code_identity(dataset):
+            ident = {"confirm": orig_ci(dataset), "arch": arch, "arch_file": _FILE_SHA, "version": VERSION}
+            if on_gpu:
+                ident["gpu"] = G.identity()
+            return V.world().paths.fingerprint(ident)
+        code_identity._arch = True
+        C.code_identity = code_identity
+
+        def write_md(o, path):
+            orig_md(o, path)
+            what = f"{arch}{', GPU update' if on_gpu else ''}"
+            L = Path(path).read_text("utf-8").split("\n")
+            L[0] = L[0].replace("# EEMARL v3 confirmation:", f"# EEMARL v3 encoder study ({what}):")
+            L[1:1] = ["", f"**EXPLORATORY, after the opening: encoder = {arch}"
+                          + (" (the confirmation's own GRU)" if arch == "gru" else " instead of the GRU")
+                          + (", Stage 4's PPO update on the GPU (v3_gpu.py; each cell's DEVICE.json)" if on_gpu else "")
+                          + ". Decides nothing; the confirmation's verdict is the GRU's (results/confirm_<dataset>_final)."
+                          " The tables use the confirmation's rule only as a common yardstick.** " + VERSION + "."]
+            Path(path).write_text("\n".join(L), encoding="utf-8")
+        C.write_md = write_md
+
+
+def _apply_encoder(arch, C, R):
+    """This study's encoder in place of the GRU (predictor, weights, records)."""
     R._PREDICTORS.clear()
 
     def predictor_of(fold):
@@ -339,24 +386,6 @@ def apply(arch):
     C.encoder_path = lambda dataset, fold: arch_root(arch, dataset) / fold / "weights.npz"
     C.encoder_records = lambda dataset: records(arch, dataset)
     C.encoders = encoders
-    C._init_worker = init_worker
-    orig_ci, orig_md = C.code_identity, C.write_md
-    if not getattr(orig_ci, "_arch", False):
-        def code_identity(dataset):
-            return V.world().paths.fingerprint({"confirm": orig_ci(dataset), "arch": arch, "arch_file": _FILE_SHA,
-                                                "version": VERSION})
-        code_identity._arch = True
-        C.code_identity = code_identity
-
-        def write_md(o, path):
-            orig_md(o, path)
-            L = Path(path).read_text("utf-8").split("\n")
-            L[0] = L[0].replace("# EEMARL v3 confirmation:", f"# EEMARL v3 encoder study ({arch}):")
-            L[1:1] = ["", f"**EXPLORATORY, after the opening: encoder = {arch} instead of the GRU. Decides nothing; the "
-                          "confirmation's verdict is the GRU's (results/confirm_<dataset>_final). The tables use the "
-                          f"confirmation's rule only as a common yardstick.** {VERSION}."]
-            Path(path).write_text("\n".join(L), encoding="utf-8")
-        C.write_md = write_md
 
 
 def init_worker(dataset, opening=False):
@@ -381,13 +410,17 @@ def _per(root, folds, seeds):
 
 
 def compare(dataset):
-    """GRU (the opened confirmation) vs LSTM vs Transformer on the same opening bundles."""
+    """GRU (the opened confirmation) vs LSTM vs Transformer (and their GPU-update runs, when there) on the same
+    opening bundles. 'gru (GPU)' - 'gru' is what the GPU update alone changes."""
     import v3_confirm as C
     import v3_headroom as HR
     d = C.DATASETS[dataset]
     folds, seeds, decisive = V.world().folds, C.SEEDS, d["decisive"]
     roots = {"gru": V.RESULTS / f"confirm_{dataset}_final"}
-    roots.update({a: V.RESULTS / f"confirm_{dataset}_{tag_of(a)}" for a in ARCHS})
+    for a in RUNS:
+        if a != "gru":
+            roots[a] = V.RESULTS / f"confirm_{dataset}_{tag_of(a, False)}"
+        roots[f"{a} (GPU)"] = V.RESULTS / f"confirm_{dataset}_{tag_of(a, True)}"
     per, keys = {}, {}
     for a, r in roots.items():
         p, k = _per(r, folds, seeds)
@@ -419,8 +452,9 @@ def compare(dataset):
     f3 = lambda x: "–" if x is None else f"{x:.3f}"
     L = [f"# EEMARL v3 encoder study: {dataset} (EXPLORATORY, after the opening; decides nothing)", "",
          f"{VERSION}; written {out['written']}. Decisive folds {', '.join(decisive)}, seeds {seeds[0]}-{seeds[-1]}, "
-         "the same opening bundles for every encoder (checked). GRU = the opened confirmation. Every encoder has its "
-         "own comparator (a): the same rule on that encoder's predictions.", "",
+         "the same opening bundles for every encoder (checked). gru = the opened confirmation (CPU). Every encoder has "
+         "its own comparator (a): the same rule on that encoder's predictions. (GPU) = Stage 4's PPO update on the GPU "
+         "(v3_gpu.py), everything else as on the CPU; gru (GPU) - gru shows what the device alone changes.", "",
          "## Levels (mean of the decisive fold means)", "", "| Encoder | Arm | E1 | P1 | depth | cost per engaged |",
          "|---|---|---|---|---|---|"]
     for a in per:
@@ -450,14 +484,19 @@ def compare(dataset):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("--arch", choices=ARCHS)
+    ap.add_argument("--arch", choices=RUNS)
     ap.add_argument("--dataset", choices=("camlds", "casinolimit"), required=True)
     ap.add_argument("--workers", type=int, default=6)
+    ap.add_argument("--device", choices=("cpu", "cuda"), default="cpu",
+                    help="cuda: Stage 4's PPO update on the GPU (v3_gpu.py); results in ..._arch_<arch>_gpu")
+    ap.add_argument("--gpu-slots", type=int, default=0, help="with --device cuda: processes that may use the GPU "
+                                                              "(v3_gpu.py --probe gives the number)")
     g = ap.add_mutually_exclusive_group(required=True)
     for k in ("encoders", "smoke", "starts", "cells", "open", "compare", "check"):
         g.add_argument(f"--{k}", action="store_true")
     a = ap.parse_args(argv)
     import v3_confirm as C
+    import v3_gpu as G
     if a.compare:
         C.configure(a.dataset)
         compare(a.dataset)
@@ -465,14 +504,25 @@ def main(argv=None):
         return 0
     if not a.arch:
         ap.error("--arch is needed")
+    os.environ[G.ENV_DEVICE] = a.device
+    if a.device == "cuda":
+        if a.gpu_slots < 1 and (a.smoke or a.cells):
+            ap.error("--device cuda needs --gpu-slots >= 1 for --smoke and --cells")
+        os.environ[G.ENV_SLOTS] = str(max(a.gpu_slots, 0))
+        os.environ.setdefault(*G.CUBLAS)
+    if a.arch == "gru" and a.device != "cuda":
+        ap.error("--arch gru is the GPU reference only (--device cuda); its CPU run is the confirmation itself")
     C.configure(a.dataset)
     apply(a.arch)
     if a.encoders:
+        if a.arch == "gru":
+            print("the GRU's encoders are the confirmation's own (results/encoder); nothing to train")
+            return 0
         for f, sha in encoders(a.dataset).items():
             print(f"encoder {a.arch} {a.dataset} {f}: {sha[:12]}")
         return 0
     if a.check:
-        encoders(a.dataset, train=False)
+        C.encoders(a.dataset, train=False)
         print(f"{a.arch} {a.dataset}: every fold's encoder matches its record")
         return 0
     if a.open and a.dataset == "casinolimit" and not (V.RESULTS / "confirm_casinolimit_final" / "open" /

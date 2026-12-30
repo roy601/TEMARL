@@ -154,23 +154,37 @@ cells). A single in-between value would be an arbitrary number, so it is not add
 
 ## 6. Schedule
 
-The study owner's decision of 2026-12-30: all runs go on PC 1, using it fully.
+The study owner's decisions of 2026-12-30: all runs go on PC 1, using it fully, with the PPO update on PC 1's GPU.
 
 | Computer | Work | Hours |
 |---|---|---|
-| PC 1 | encoder study, all four runs one after another (`Run-Arch-All.ps1`: CAM-LDS LSTM, CAM-LDS Transformer, CasinoLimit LSTM, CasinoLimit Transformer), 26 workers | ~21 |
+| PC 1 | encoder study, all four runs one after another, PPO update on the GPU (`Run-Arch-All.ps1 -Device cuda`: CAM-LDS LSTM, CAM-LDS Transformer, CasinoLimit LSTM, CasinoLimit Transformer) | ~10–12 (estimate; the CPU alone ~21) |
+| PC 1 | optional: the GRU with the GPU update (`-WithGru`): what the device alone changes; its BC starts are the confirmation's own (copied) | ~3–4 more |
 | PC 1 | Step A (20 starts, 40 cells), if approved | ~4 |
 | dev PC | build Step A's code and its regression checks; later the Step B analysis | — |
 
-**The GPU (measured 2026-12-30).** 68–75% of a cell's time is the PPO update: a full batch of 16,384 rows, 10–15
-epochs, on the CPU with one thread per process. The rest is the simulator (21–27%) and the checkpoint evaluations.
-A GPU could shorten the update part. Three things stand against using it in the encoder study:
-1. The frozen Stage 4 code runs on the CPU only, so a GPU version needs new code.
-2. That code cannot be tested on the dev PC, which has no GPU.
-3. On the GPU the updates use different floating-point arithmetic from the GRU confirmation, which ran on the CPU.
-   The encoder comparison would then no longer change only the encoder.
+The estimate assumes the probe's expected speed-up of the training loop (about x3); the BC starts stay on the CPU
+(CasinoLimit's take about 1.4 h per run). The probe prints its own figure before the training starts.
 
-The study owner chooses.
+**The GPU update (`v3_gpu.py`, 2026-12-30).** 68–75% of a cell's time is the PPO update: a full batch of 16,384 rows,
+10–15 epochs, on the CPU with one thread per process. The rest is the simulator (21–27%) and the checkpoint
+evaluations. `v3_gpu.py` moves only the update's epochs to the GPU. The frozen files are unchanged: it replaces
+Stage 4's update in memory, as `v3_arch.py` replaces the encoder.
+- Checked on the dev PC, which has no GPU (`test_gpu.py`, 13 checks). The GPU code path, run with the CPU as its
+  device, equals the frozen update bit for bit: weights, Adam states, value normaliser, random generator and
+  statistics, at a real update's size. A whole smoke cell through it equals the frozen cell. Two pool workers run
+  their cells through it. The probe's processes start, wait and time together.
+- Checked on PC 1 before any training (the probe; the run stops if it fails). One update from the same state, on the
+  CPU and on the GPU, must change the weights the same way within 1%. The probe also measures the GPU memory per
+  process and K processes updating at once. From these it sets how many workers update on the GPU; the rest keep
+  the CPU update.
+- What it changes. GPU float32 sums differ from the CPU's in the last bits, and an RL run amplifies such
+  differences. So a GPU cell is an equally valid run of the same training, not a copy of a CPU cell. The difference
+  acts like another random draw, not a bias. Still, a comparison with the CPU GRU then changes the device as well as
+  the encoder. The optional GRU run with the GPU update measures that part directly (compare table: gru (GPU) − gru).
+  For the report: "the encoder study's PPO updates ran on a GPU; the confirmation's ran on the CPU".
+- Records. Every cell's `DEVICE.json` says where its updates ran. `GPU_PROBE.json` in each run's folder keeps the
+  probe's numbers.
 
 ## 7. References
 
