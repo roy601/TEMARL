@@ -1,6 +1,6 @@
 # EEMARL v3 plan
 
-Version 0.11, 2026-12-29. **Status: Stage 0 done; Stage 1 done on development data (GO, section 5.1); Stage 2 in
+Version 0.12, 2026-12-30. **Status: Stage 0 done; Stage 1 done on development data (GO, section 5.1); Stage 2 in
 progress: first pass done, G1 passes on CAM-LDS and fails on CasinoLimit (section 5.2); audit done on PC 1 (section
 5.3); 62 checks pass. Stage 3 (CAM-LDS only) done on development data: 0.2 failed the gate on P1 (−3.7%, MF4); 0.3
 (rule branch + slot-order feature) PASSES (every endpoint within 0.14% of the teacher; section 5.4). Stage 4
@@ -15,8 +15,11 @@ on PC 2: `mappo_cf` beats comparators (a) and (b) by the provisional minimum on 
 budget x3) done on PC 2: E1 +0.33 against (a), still below the minimum; the budget lever is used up (section 5.9).
 Decisions of 2026-12-29: one last lever (0.5, a privileged central critic, with a stop rule); only comparator (a)
 decides; the method is EEMARL v3; `ippo_cf` is not run in the confirmation; CasinoLimit stays in it (section 5.9).
-Stage 4 0.5 built, not yet run.** CasinoLimit goal rule: `privesc` (the study owner's decision, 2026-12-26).
-Nothing is frozen. No evaluation run has been read by any v3 code.
+Stage 4 0.5 built, not yet run. Stage 4C (own-zone actors) done on the dev PC: the central critic adds nothing
+there either (section 5.10). Confirmation built 2026-12-30 (section 5.11): CasinoLimit's comparator (a) =
+`joint:predicted_sum+low[start,bastion,meet]`; arms EEMARL v3, (a), strict IPPO; CRITERIA_v3.md FROZEN 2026-12-30; EEMARL v3 = mappo_cf (0.5 missed its stop rule).** CasinoLimit goal rule: `privesc`
+(the study owner's decision, 2026-12-26). CRITERIA_v3.md is frozen (2026-12-30). No v3 code has built an evaluation bundle; see 5.11 for the encoder
+deviation.
 
 EEMARL = Encoder-Enhanced Multi-Agent Reinforcement Learning for Adaptive Honeypot Deception. Four fixed honeypots
 choose one of six responses per tick; only the responses adapt.
@@ -907,6 +910,16 @@ three attack slots (the global state's slot order), `v3_stage4.privileged_block`
   - The Stage 4 smoke passes for `mappo_cf` and `mappo_cf_priv`.
   - `v3_stage4_extra.py` was tried on a copy of 0.3's cells: it finds an injected difference.
 - Runner: `Run-Stage4-v05.ps1`, which runs 12 cells (10 + 2 reproduction cells). The older runners stop on 0.5's code.
+- **PC 1 variant (2026-12-30).** PC 2's starts are not on PC 1 (git keeps no `actor.pt`), and a start retrained on
+  another computer has the same score but other weights (5.5). `Run-Stage4-v05.ps1 -Tag pc2` on PC 1 would retrain
+  them and overwrite PC 2's start records. `Run-Stage4-v05-PC1.ps1` instead trains PC 1's own starts
+  (`results/stage3b_pc1`) and runs `mappo_cf_priv` and `mappo_cf` from them with 0.5's code: 20 cells, all at once on
+  20 workers (`results/stage4_v05_pc1`).
+  - `mappo_cf_priv` − `mappo_cf` is then paired by cell on one computer and one start, and changes only the critic's
+    inputs.
+  - The stop rule (`mappo_cf_priv` − (a), E1 +0.5) is unchanged; the rule scores the same on every computer.
+  - The exact reproduction of 0.3's cells is not possible across computers. PC 1's `mappo_cf` − PC 2's 0.3
+    `mappo_cf` is reported instead, from the saved cells (descriptive, as the 0.1 second-computer check).
 - Compute (PC 2, 12 workers): about 1.5–2 hours. 0.3's C10 cells took 65–91 minutes, and the block adds about
   12 µs per call (under a minute per cell).
 
@@ -973,7 +986,7 @@ and equal, 0.6–0.9 for differs.
   its job, but its job covers only an eighth of the decisions, which fits its small effect on the endpoints (cost).
 - The used and the full credit correlate 0.997 (`mappo_cf`) and 0.96 (`ippo_cf`).
 
-**Stage 4C: the central critic with own-zone actors** (`v3_stage4c.py` 0.1, built 2026-12-29, not yet run).
+**Stage 4C: the central critic with own-zone actors** (`v3_stage4c.py` 0.1, built 2026-12-29; run on the dev PC, result below).
 
 - Every actor sees its own zone only: `v3_stage3.Features(scope="local")`, i.e. the other zones' blocks hold only
   their identity, the attack slots hold only attacks in its own view, the burn posterior reads its own decoy log, the
@@ -1024,6 +1037,86 @@ and equal, 0.6–0.9 for differs.
   (about 5 minutes; stops if their gate fails), the 40 cells, the report.
 - Compute (PC 2, 16 workers): about 3–3.5 hours. In 0.3 the C10 cells took about 80 minutes and the C00 cells about
   53 minutes each.
+
+**Stage 4C result** (dev PC, 2026-12-29, `results/stage4c_devpc/STAGE4C.md`, 40 cells + 10 starts; start gate PASS,
+the rule's score equal to PC 1's in 10 of 10 cells; problems: none). Development data, two folds.
+
+| Contrast | E1 | P1 | depth | cost per engaged |
+|---|---|---|---|---|
+| `mappo` − `ippo` | +0.018 [−0.209, +0.246] (1/2) | +0.021 [−0.007, +0.048] (2/2) | +0.037 [−0.116, +0.190] (2/2) | −0.007 [−0.023, +0.008] (1/2) |
+| `mappo_cf` − `ippo_cf` | +0.113 [−0.073, +0.299] (1/2) | +0.013 [−0.002, +0.027] (2/2) | +0.149 [+0.007, +0.290] (2/2) | +0.004 [−0.006, +0.014] (1/2) |
+| `ippo_cf` − `ippo` | +0.187 [−0.068, +0.443] (1/2) | +0.044 [+0.016, +0.073] (2/2) | +0.169 [+0.010, +0.328] (2/2) | −0.026 [−0.044, −0.008] (0/2) |
+| `mappo_cf` − `mappo` | +0.282 [+0.042, +0.523] (2/2) | +0.036 [−0.011, +0.084] (2/2) | +0.281 [+0.115, +0.447] (2/2) | −0.015 [−0.033, +0.003] (0/2) |
+
+- With own-zone actors the central critic reaches none of the provisional minima (E1 +0.5, depth +0.5, P1 +0.03,
+  cost −5%) in either pair. Its one interval above 0 (depth +0.149 with counterfactual credit) is far below +0.5. The
+  console did not hide a central-critic effect: here the central critic does not even lower the cost.
+- The credit contrasts again carry the gain (they also change C00 to C10). Every arm improves on its own-zone start by
+  +0.9 to +1.2 E1. Against comparator (a), a joint rule, `mappo_cf` is at E1 −0.169 (descriptive: other start and
+  other information).
+
+### 5.11 The confirmation: decisions, CasinoLimit's comparator (a), code and checks (2026-12-30)
+
+**The study owner's decisions (2026-12-30).**
+1. Stage 4 0.5 runs first (on PC 1); its stop rule fixes the EEMARL v3 arm (`mappo_cf`, or `mappo_cf_priv`).
+2. CasinoLimit's comparator (a): a zone-standing addendum first, then the strongest deployable rule by E1 (ties: P1,
+   then cost), as on CAM-LDS.
+3. The arms: EEMARL v3, comparator (a), strict IPPO (a reported ablation). No other arm.
+4. No third dataset (future work). The confirmation is a re-confirmation on new draws, not an independent test.
+
+**CasinoLimit zone-standing addendum** (`v3_cl_standing.py` 0.1, dev PC; CL1 and CL4, seeds 10–19, the Stage 2
+jobs' bundles; 3 bases × 16 zone subsets; the empty and full subsets equal Stage 2 exactly in all 20 jobs; problems:
+none; `results/standing_zones_cl/STANDING_ZONES_CL.md`). Development data.
+
+| Rule | E1 | P1 | depth | cost per engaged |
+|---|---|---|---|---|
+| `joint:predicted_sum+low[start,bastion,meet]` (chosen) | 18.820 | 0.012 | 7.546 | 0.662 |
+| `joint:predicted_sum+low` (all four zones; Stage 2's best deployable) | 18.820 | 0.012 | 7.546 | 0.833 |
+| fixed low_network | 18.683 | 0.011 | 7.438 | 0.734 |
+
+- A standing decoy in intranet adds E1 +0.00007 (one fold), nothing to P1 or depth, and +0.17 cost per engaged: the
+  same pattern as Admin on CAM-LDS. The choice is the same by E1 and by the cost tie-break.
+- Chosen − fixed low_network: E1 +0.137 [+0.078, +0.196], depth +0.108, cost −0.072 (both folds).
+
+**Code** (not changed: v3_stage3, v3_stage3b, v3_stage4 and every NUMERICAL file).
+- `v3_confirm.py` 0.1 runs the confirmation through Stage 3b's `run_cell` and Stage 4's `train_cell` / `evaluate`.
+  For CasinoLimit it sets the Stage 3b / Stage 4 teacher to CasinoLimit's comparator (a) in its own processes (tested
+  tick by tick).
+- Before the opening, every process refuses evaluation bundles. Training and the opening refuse without frozen
+  criteria, and a run must keep the code and criteria its `--starts` recorded (`MANIFEST.json`).
+- Encoders of the non-development folds are trained once, without scoring.
+- The decision rule is CRITERIA_v3 section 4. `Run-Confirm.ps1` is the training part per dataset; the opening is a
+  separate command.
+
+**Deviation (before the freeze).** The first encoder runs used `v3_encoder.run_fold`, which scores each fold's select
+runs. These are the evaluation runs of the next fold in the five-fold cycle. So prediction metrics, not endpoints,
+were computed on the evaluation runs of MF3, MF4, MF1, CL3 and CL4 (via MF2, MF3, MF5, CL2, CL3). The run was stopped
+when this was seen, and CL5 was trained without scoring. Recorded in CRITERIA_v3 section 8.
+
+**Stage 4 0.5 result** (PC 1, 2026-12-30, `results/stage4_v05_pc1`, 20 cells from PC 1's own starts; start gate PASS;
+problems: none; development data): `mappo_cf_priv` − (a) E1 +0.228 [+0.084, +0.372], P1 +0.060, depth +0.562, cost
+−0.118; `mappo_cf` − (a) E1 +0.255 [+0.185, +0.326], P1 +0.072, depth +0.629, cost −0.122 (PC 2's 0.3: E1 +0.253);
+`mappo_cf_priv` − `mappo_cf` E1 −0.027 [−0.142, +0.087], every interval including 0. The stop rule is not reached:
+the confirmation runs `mappo_cf` with 0.3's settings.
+
+**The freeze (2026-12-30).** The study owner's answers: freeze now, with the CasinoLimit start check as the first
+step of the CasinoLimit run; CasinoLimit's depth minimum +0.45 (half of its headroom), every other minimum unchanged.
+`CRITERIA_v3.md` frozen, sha256 1750fc5607e1040524320e4f298fc291526279c838035a0930e29ecb05545874.
+
+**Final review before the freeze: problems found and fixed.**
+- `Run-Confirm.ps1` took a broken Python environment (the dev PC's `thesis_env` exists but cannot run); it now tries
+  the active environment, `thesis_env`, `.venv` and `python`, and uses the first that imports numpy, scipy and torch.
+- Workers: CasinoLimit starts need 3.3 GB each (three out-of-memory stops on the dev PC); a CasinoLimit cell 0.84 GB.
+  Workers are now set per phase from the threads (minus 2) and the free memory; the caps of 16 (cells) and 10 (starts)
+  are gone.
+- The freeze was first checked after the self-tests; `--check` now runs first and stops at once.
+- `--cells` ended with exit 0 even when cells had problems; it now exits 4 and the script stops.
+- The opening needed a hand-typed command; it is now `-Open` in the same script.
+- The encoders are pinned in the code (`ENCODERS_FROZEN`) and in the frozen criteria; the manifest also records the
+  computer, so a run cannot continue or be opened on another computer.
+- The CasinoLimit development start check is now the first step of the CasinoLimit run.
+- Checks after the fixes: `test_confirm.py` 11/11, `test_stage3b.py` 5/5, `test_stage4.py` 15/15, both smokes pass;
+  `Run-Confirm.ps1` run end to end on the dev PC up to the first confirmation start (tag `drytest`, then deleted).
 
 ## 6. Components
 

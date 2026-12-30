@@ -1,0 +1,571 @@
+{
+ "version": "EEMARL v3 confirmation 0.1 (2026-12-30)",
+ "folds": {
+  "MF2": {
+   "fold": "MF2",
+   "weights_sha256": "2a1cb4839317ef2dd8312c75cbbf5e708a651fe0002b27c0b4cffb9ffd8335f2",
+   "split": {
+    "inner_train": [
+     "1_autostart_localaccount",
+     "1_cron_localaccount",
+     "1_cron_pam",
+     "1_cron_sshkey",
+     "1_racecondition_localaccount",
+     "1_racecondition_pam",
+     "1_sudo_pam",
+     "1_sudo_sshkey",
+     "2_cron",
+     "2_rootkit",
+     "3_ssh_apt",
+     "3_vnc_apt",
+     "3_vnc_puppet",
+     "4",
+     "5",
+     "6_macro_binary",
+     "6_screensharing_cron",
+     "7"
+    ],
+    "inner_val": [
+     "1_pwnkit_sshkey",
+     "1_validaccount_localaccount",
+     "3_vnc_healthcheck",
+     "6_screensharing_binary"
+    ],
+    "train": [
+     "1_autostart_localaccount",
+     "1_cron_localaccount",
+     "1_cron_pam",
+     "1_cron_sshkey",
+     "1_pwnkit_sshkey",
+     "1_racecondition_localaccount",
+     "1_racecondition_pam",
+     "1_sudo_pam",
+     "1_sudo_sshkey",
+     "1_validaccount_localaccount",
+     "2_cron",
+     "2_rootkit",
+     "3_ssh_apt",
+     "3_vnc_apt",
+     "3_vnc_healthcheck",
+     "3_vnc_puppet",
+     "4",
+     "5",
+     "6_macro_binary",
+     "6_screensharing_binary",
+     "6_screensharing_cron",
+     "7"
+    ],
+    "select": [
+     "1_autostart_sshkey",
+     "1_pwnkit_pam",
+     "1_sudo_localaccount",
+     "1_validaccount_sshkey",
+     "3_ssh_puppet",
+     "6_plugin"
+    ],
+    "held_out_count": 6
+   },
+   "training": [
+    {
+     "seed": 0,
+     "best_epoch": 483,
+     "epochs_run": 583,
+     "inner_best_val": {
+      "score": 0.031455233693122864,
+      "tech": 0.04311353713274002,
+      "moved": 0.14851564168930054,
+      "goal": 0.315671443939209
+     },
+     "refit_final_train": {
+      "score": 0.02281852625310421,
+      "tech": 0.04130484536290169,
+      "moved": 0.018881620839238167,
+      "goal": 0.0279979445040226
+     }
+    },
+    {
+     "seed": 1,
+     "best_epoch": 336,
+     "epochs_run": 436,
+     "inner_best_val": {
+      "score": 0.03619808703660965,
+      "tech": 0.046162646263837814,
+      "moved": 0.15588466823101044,
+      "goal": 0.3873623013496399
+     },
+     "refit_final_train": {
+      "score": 0.026479855179786682,
+      "tech": 0.04734659567475319,
+      "moved": 0.01921832747757435,
+      "goal": 0.02991657145321369
+     }
+    },
+    {
+     "seed": 2,
+     "best_epoch": 763,
+     "epochs_run": 863,
+     "inner_best_val": {
+      "score": 0.026382796466350555,
+      "tech": 0.03936713561415672,
+      "moved": 0.19052766263484955,
+      "goal": 0.32377439737319946
+     },
+     "refit_final_train": {
+      "score": 0.017872996628284454,
+      "tech": 0.0368276908993721,
+      "moved": 0.010824749246239662,
+      "goal": 0.024205012246966362
+     }
+    }
+   ],
+   "seconds": 64.36752343177795,
+   "encoder": {
+    "n": 144,
+    "score_mse": 0.016746083409025232,
+    "best_response_accuracy": 0.9305555555555556,
+    "regret": 0.05069444287154409,
+    "rule_choice_accuracy": 0.9305555555555556,
+    "rule_choice_regret": 0.05069444287154409,
+    "micro_f1_at_0.3": 0.7886710239651417,
+    "ece_candidates": 0.10283410853194178,
+    "candidates": 681,
+    "moved_auc": 0.998792270531401,
+    "goal_auc": 0.8416666666666667,
+    "goal_positives": 24,
+    "mean_score_gate": 0.4719747970565478,
+    "novel_share": 0.09027777777777778
+   },
+   "baselines": {
+    "repeat_previous": {
+     "n": 144,
+     "score_mse": 0.08366029826579285,
+     "best_response_accuracy": 0.6180555555555556,
+     "regret": 0.26666665848137605,
+     "rule_choice_accuracy": 0.6041666666666666,
+     "rule_choice_regret": 0.2753472137782309,
+     "micro_f1_at_0.3": 0.3905579399141631,
+     "ece_candidates": 0.6160337552742616,
+     "candidates": 237
+    },
+    "lookup": {
+     "n": 144,
+     "score_mse": 0.04561851515548659,
+     "best_response_accuracy": 0.7361111111111112,
+     "regret": 0.19409721618932155,
+     "rule_choice_accuracy": 0.7361111111111112,
+     "rule_choice_regret": 0.19409721618932155,
+     "micro_f1_at_0.3": 0.5691906005221932,
+     "ece_candidates": 0.03177936007037648,
+     "candidates": 929
+    },
+    "lookup2": {
+     "n": 144,
+     "score_mse": 0.03469519664332021,
+     "best_response_accuracy": 0.8402777777777778,
+     "regret": 0.1204861073444287,
+     "rule_choice_accuracy": 0.8402777777777778,
+     "rule_choice_regret": 0.1204861073444287,
+     "micro_f1_at_0.3": 0.6701846965699209,
+     "ece_candidates": 0.03739725494891232,
+     "candidates": 683
+    }
+   },
+   "by_context": {
+    "familiar": {
+     "encoder": 0.9236641221374046,
+     "repeat_previous": 0.5801526717557252,
+     "lookup": 0.7557251908396947,
+     "lookup2": 0.8702290076335878,
+     "n": 131
+    },
+    "novel": {
+     "encoder": 1.0,
+     "repeat_previous": 1.0,
+     "lookup": 0.5384615384615384,
+     "lookup2": 0.5384615384615384,
+     "n": 13
+    }
+   },
+   "code": "55856a1c715434eda0400c4aabf0ebf39ea50e87f7a5de42bc616c54dea6f8ff",
+   "select_scored": true,
+   "note": "trained by v3_encoder.run_fold, which also scored MF2's select runs; they are the evaluation runs of the decisive fold MF3 (deviation recorded in CRITERIA_v3.md section 8, 2026-12-30). No endpoint was computed; the weights do not depend on the scoring."
+  },
+  "MF3": {
+   "fold": "MF3",
+   "weights_sha256": "f4a1bd909d9a9251108fbabebd02d3084f8c85a069d576a4d7119172feda3aba",
+   "split": {
+    "inner_train": [
+     "1_autostart_localaccount",
+     "1_autostart_pam",
+     "1_cron_pam",
+     "1_cron_sshkey",
+     "1_racecondition_localaccount",
+     "1_racecondition_pam",
+     "1_racecondition_sshkey",
+     "1_sudo_sshkey",
+     "1_validaccount_pam",
+     "2_rootkit",
+     "3_ssh_apt",
+     "3_ssh_healthcheck",
+     "3_vnc_puppet",
+     "4",
+     "5",
+     "6_macro_binary",
+     "6_screensharing_cron",
+     "7"
+    ],
+    "inner_val": [
+     "1_pwnkit_localaccount",
+     "1_validaccount_localaccount",
+     "3_vnc_healthcheck",
+     "6_macro_cron"
+    ],
+    "train": [
+     "1_autostart_localaccount",
+     "1_autostart_pam",
+     "1_cron_pam",
+     "1_cron_sshkey",
+     "1_pwnkit_localaccount",
+     "1_racecondition_localaccount",
+     "1_racecondition_pam",
+     "1_racecondition_sshkey",
+     "1_sudo_sshkey",
+     "1_validaccount_localaccount",
+     "1_validaccount_pam",
+     "2_rootkit",
+     "3_ssh_apt",
+     "3_ssh_healthcheck",
+     "3_vnc_healthcheck",
+     "3_vnc_puppet",
+     "4",
+     "5",
+     "6_macro_binary",
+     "6_macro_cron",
+     "6_screensharing_cron",
+     "7"
+    ],
+    "select": [
+     "1_cron_localaccount",
+     "1_pwnkit_sshkey",
+     "1_sudo_pam",
+     "2_cron",
+     "3_vnc_apt",
+     "6_screensharing_binary"
+    ],
+    "held_out_count": 6
+   },
+   "training": [
+    {
+     "seed": 0,
+     "best_epoch": 913,
+     "epochs_run": 1013,
+     "inner_best_val": {
+      "score": 0.02097870409488678,
+      "tech": 0.033903878182172775,
+      "moved": 0.0039210086688399315,
+      "goal": 0.25294989347457886
+     },
+     "refit_final_train": {
+      "score": 0.013696886599063873,
+      "tech": 0.031338512897491455,
+      "moved": 0.005672574043273926,
+      "goal": 0.020454196259379387
+     }
+    },
+    {
+     "seed": 1,
+     "best_epoch": 779,
+     "epochs_run": 879,
+     "inner_best_val": {
+      "score": 0.02646937593817711,
+      "tech": 0.0373043455183506,
+      "moved": 0.04579842835664749,
+      "goal": 0.2966490089893341
+     },
+     "refit_final_train": {
+      "score": 0.014835383743047714,
+      "tech": 0.034903109073638916,
+      "moved": 0.005135257728397846,
+      "goal": 0.018207238987088203
+     }
+    },
+    {
+     "seed": 2,
+     "best_epoch": 514,
+     "epochs_run": 614,
+     "inner_best_val": {
+      "score": 0.030863309279084206,
+      "tech": 0.039975155144929886,
+      "moved": 0.058128222823143005,
+      "goal": 0.24031762778759003
+     },
+     "refit_final_train": {
+      "score": 0.019841311499476433,
+      "tech": 0.038591187447309494,
+      "moved": 0.015547010116279125,
+      "goal": 0.03370360657572746
+     }
+    }
+   ],
+   "seconds": 88.12575244903564,
+   "encoder": {
+    "n": 171,
+    "score_mse": 0.021489014609474357,
+    "best_response_accuracy": 0.9239766081871345,
+    "regret": 0.05467836088255832,
+    "rule_choice_accuracy": 0.9239766081871345,
+    "rule_choice_regret": 0.05467836088255832,
+    "micro_f1_at_0.3": 0.7107438016528925,
+    "ece_candidates": 0.055202569349318734,
+    "candidates": 739,
+    "moved_auc": 0.9818181818181818,
+    "goal_auc": 0.9992737835875091,
+    "goal_positives": 18,
+    "mean_score_gate": 0.5063676777038999,
+    "novel_share": 0.03508771929824561
+   },
+   "baselines": {
+    "repeat_previous": {
+     "n": 171,
+     "score_mse": 0.08763157612079549,
+     "best_response_accuracy": 0.6023391812865497,
+     "regret": 0.2812865410457578,
+     "rule_choice_accuracy": 0.6023391812865497,
+     "rule_choice_regret": 0.2812865410457578,
+     "micro_f1_at_0.3": 0.3766990291262136,
+     "ece_candidates": 0.6269230769230769,
+     "candidates": 260
+    },
+    "lookup": {
+     "n": 171,
+     "score_mse": 0.03698973167433786,
+     "best_response_accuracy": 0.8011695906432749,
+     "regret": 0.14473683761748654,
+     "rule_choice_accuracy": 0.8011695906432749,
+     "rule_choice_regret": 0.14473683761748654,
+     "micro_f1_at_0.3": 0.6305220883534136,
+     "ece_candidates": 0.03677497499421963,
+     "candidates": 1006
+    },
+    "lookup2": {
+     "n": 171,
+     "score_mse": 0.024640209002221615,
+     "best_response_accuracy": 0.8888888888888888,
+     "regret": 0.08274853543231361,
+     "rule_choice_accuracy": 0.8888888888888888,
+     "rule_choice_regret": 0.08274853543231361,
+     "micro_f1_at_0.3": 0.7355371900826446,
+     "ece_candidates": 0.031897106264581324,
+     "candidates": 777
+    }
+   },
+   "by_context": {
+    "familiar": {
+     "encoder": 0.9272727272727272,
+     "repeat_previous": 0.593939393939394,
+     "lookup": 0.8,
+     "lookup2": 0.8909090909090909,
+     "n": 165
+    },
+    "novel": {
+     "encoder": 0.8333333333333334,
+     "repeat_previous": 0.8333333333333334,
+     "lookup": 0.8333333333333334,
+     "lookup2": 0.8333333333333334,
+     "n": 6
+    }
+   },
+   "code": "55856a1c715434eda0400c4aabf0ebf39ea50e87f7a5de42bc616c54dea6f8ff",
+   "select_scored": true,
+   "note": "trained by v3_encoder.run_fold, which also scored MF3's select runs; they are the evaluation runs of the decisive fold MF4 (deviation recorded in CRITERIA_v3.md section 8, 2026-12-30). No endpoint was computed; the weights do not depend on the scoring."
+  },
+  "MF5": {
+   "fold": "MF5",
+   "weights_sha256": "256e8f6f01b440f950d5893bf9e846a26adbbc0fb6f96f6f21b727ed180cdf15",
+   "split": {
+    "inner_train": [
+     "1_autostart_pam",
+     "1_autostart_sshkey",
+     "1_cron_localaccount",
+     "1_pwnkit_localaccount",
+     "1_pwnkit_sshkey",
+     "1_racecondition_sshkey",
+     "1_sudo_localaccount",
+     "1_sudo_pam",
+     "1_validaccount_sshkey",
+     "2_cron",
+     "3_ssh_healthcheck",
+     "3_ssh_puppet",
+     "4",
+     "5",
+     "6_macro_cron",
+     "6_plugin"
+    ],
+    "inner_val": [
+     "1_pwnkit_pam",
+     "1_validaccount_pam",
+     "3_vnc_apt",
+     "6_screensharing_binary"
+    ],
+    "train": [
+     "1_autostart_pam",
+     "1_autostart_sshkey",
+     "1_cron_localaccount",
+     "1_pwnkit_localaccount",
+     "1_pwnkit_pam",
+     "1_pwnkit_sshkey",
+     "1_racecondition_sshkey",
+     "1_sudo_localaccount",
+     "1_sudo_pam",
+     "1_validaccount_pam",
+     "1_validaccount_sshkey",
+     "2_cron",
+     "3_ssh_healthcheck",
+     "3_ssh_puppet",
+     "3_vnc_apt",
+     "4",
+     "5",
+     "6_macro_cron",
+     "6_plugin",
+     "6_screensharing_binary"
+    ],
+    "select": [
+     "1_autostart_localaccount",
+     "1_cron_sshkey",
+     "1_racecondition_pam",
+     "1_validaccount_localaccount",
+     "3_ssh_apt",
+     "3_vnc_puppet",
+     "6_macro_binary",
+     "7"
+    ],
+    "held_out_count": 6
+   },
+   "training": [
+    {
+     "seed": 0,
+     "best_epoch": 247,
+     "epochs_run": 347,
+     "inner_best_val": {
+      "score": 0.0374303013086319,
+      "tech": 0.0488441176712513,
+      "moved": 0.1654706746339798,
+      "goal": 0.04664335027337074
+     },
+     "refit_final_train": {
+      "score": 0.029064586386084557,
+      "tech": 0.04686792567372322,
+      "moved": 0.026620635762810707,
+      "goal": 0.05070984736084938
+     }
+    },
+    {
+     "seed": 1,
+     "best_epoch": 258,
+     "epochs_run": 358,
+     "inner_best_val": {
+      "score": 0.03879589959979057,
+      "tech": 0.04863346740603447,
+      "moved": 0.1953284591436386,
+      "goal": 0.06587043404579163
+     },
+     "refit_final_train": {
+      "score": 0.0305740088224411,
+      "tech": 0.04477671533823013,
+      "moved": 0.017487414181232452,
+      "goal": 0.035191334784030914
+     }
+    },
+    {
+     "seed": 2,
+     "best_epoch": 239,
+     "epochs_run": 339,
+     "inner_best_val": {
+      "score": 0.040123846381902695,
+      "tech": 0.048842255026102066,
+      "moved": 0.16081446409225464,
+      "goal": 0.038268882781267166
+     },
+     "refit_final_train": {
+      "score": 0.030335206538438797,
+      "tech": 0.046898841857910156,
+      "moved": 0.02726350538432598,
+      "goal": 0.0561944879591465
+     }
+    }
+   ],
+   "seconds": 32.00613617897034,
+   "encoder": {
+    "n": 202,
+    "score_mse": 0.036746934382091416,
+    "best_response_accuracy": 0.801980198019802,
+    "regret": 0.13242573855389464,
+    "rule_choice_accuracy": 0.801980198019802,
+    "rule_choice_regret": 0.13069306535295921,
+    "micro_f1_at_0.3": 0.4734982332155477,
+    "ece_candidates": 0.0646278644168124,
+    "candidates": 1129,
+    "moved_auc": 0.9842931937172775,
+    "goal_auc": 0.9767156862745098,
+    "goal_positives": 34,
+    "mean_score_gate": 0.40797477109147273,
+    "novel_share": 0.024752475247524754
+   },
+   "baselines": {
+    "repeat_previous": {
+     "n": 202,
+     "score_mse": 0.09096534362056678,
+     "best_response_accuracy": 0.5841584158415841,
+     "regret": 0.2858910803673881,
+     "rule_choice_accuracy": 0.5742574257425742,
+     "rule_choice_regret": 0.29034652579391357,
+     "micro_f1_at_0.3": 0.3103448275862069,
+     "ece_candidates": 0.6938775510204082,
+     "candidates": 294
+    },
+    "lookup": {
+     "n": 202,
+     "score_mse": 0.03998499026544236,
+     "best_response_accuracy": 0.7425742574257426,
+     "regret": 0.18341583592614324,
+     "rule_choice_accuracy": 0.7425742574257426,
+     "rule_choice_regret": 0.18341583592614324,
+     "micro_f1_at_0.3": 0.5974025974025974,
+     "ece_candidates": 0.019647222647609763,
+     "candidates": 1264
+    },
+    "lookup2": {
+     "n": 202,
+     "score_mse": 0.03051042905180197,
+     "best_response_accuracy": 0.8366336633663366,
+     "regret": 0.11683167956105553,
+     "rule_choice_accuracy": 0.8366336633663366,
+     "rule_choice_regret": 0.11683167956105553,
+     "micro_f1_at_0.3": 0.683206106870229,
+     "ece_candidates": 0.03538069692464432,
+     "candidates": 998
+    }
+   },
+   "by_context": {
+    "familiar": {
+     "encoder": 0.817258883248731,
+     "repeat_previous": 0.5939086294416244,
+     "lookup": 0.751269035532995,
+     "lookup2": 0.8477157360406091,
+     "n": 197
+    },
+    "novel": {
+     "encoder": 0.2,
+     "repeat_previous": 0.2,
+     "lookup": 0.4,
+     "lookup2": 0.4,
+     "n": 5
+    }
+   },
+   "code": "55856a1c715434eda0400c4aabf0ebf39ea50e87f7a5de42bc616c54dea6f8ff",
+   "select_scored": true,
+   "note": "trained by v3_encoder.run_fold, which also scored MF5's select runs; they are the evaluation runs of the decisive fold MF1 (deviation recorded in CRITERIA_v3.md section 8, 2026-12-30). No endpoint was computed; the weights do not depend on the scoring."
+  }
+ },
+ "written": "2026-12-30T00:34:54"
+}
