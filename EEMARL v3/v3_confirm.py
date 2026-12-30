@@ -61,11 +61,13 @@ import numpy as np
 
 import v3_setup as V  # noqa: E402  first
 
-VERSION = "EEMARL v3 confirmation 0.1 (2026-12-30)"
+VERSION = "EEMARL v3 confirmation 0.2 (2026-12-30)"
 HERE = V.HERE
 CRITERIA = HERE / "CRITERIA_v3.md"
-FROZEN_CRITERIA_SHA = "1750fc5607e1040524320e4f298fc291526279c838035a0930e29ecb05545874"
-# frozen 2026-12-30 by the study owner, before any confirmation training; --starts, --cells, --open check it
+FROZEN_CRITERIA_SHA = "a81fe7ce43d52c747e93b18949bec9052fef3c56f3b64871f50df3745f5d5319"
+# revision 1 (condition 1 = P(better) >= 0.75), frozen 2026-12-30 by the study owner before any confirmation
+# training; the first freeze (1750fc5607e1, commit edadf6133) had a minimum per endpoint (CRITERIA_v3 section 10).
+# --starts, --cells and --open check it.
 
 DATASETS = {
     "camlds": {"goal": None, "base": "joint:predicted_burn", "zones": (0, 1, 2),
@@ -84,12 +86,20 @@ DEV_SEEDS = tuple(range(10, 15))    # --dev-starts only (Stage 3b's development 
 EVAL_BUNDLES = 480                  # mf_bundles.FINAL_BUNDLES, the setting that decides
 METRICS = ("E1", "P1", "depth", "cost_per_engaged")
 BETTER = {"E1": 1, "P1": 1, "depth": 1, "cost_per_engaged": -1}
-MINIMUM = {"E1": (0.5, False), "P1": (0.03, False), "depth": (0.5, False), "cost_per_engaged": (0.05, True)}
-# (value, relative): relative = a share of comparator (a)'s level. PLAN 7, unchanged since 2026-12-28.
-MINIMUM_OF = {"camlds": MINIMUM,
-              "casinolimit": dict(MINIMUM, depth=(0.45, False))}
-# CasinoLimit's depth minimum: half of its measured headroom (0.91; PLAN 7's guideline), the study owner's decision
-# of 2026-12-30 before the freeze. Every other minimum is the same on both datasets.
+GAMMA = 0.75                        # condition 1 (revision 1, CRITERIA_v3 sections 4 and 10): an endpoint's gain is
+# meaningful if P(EEMARL v3 better than (a)) over the paired (fold, seed) runs of the decisive folds is >= GAMMA, the
+# threshold of Bouthillier et al. (MLSys 2021), used for RL by Agarwal et al. (NeurIPS 2021). The same for all four
+# endpoints and both datasets; ties count 1/2.
+BOOT_RESAMPLES = 2000               # its percentile-bootstrap 95% interval, seeds resampled within each fold
+BOOT_SEED = 20261230                # fixed, so the interval is reproducible (it is reported, it does not decide)
+MINIMUM_FIRST_FREEZE = {"E1": (0.5, False), "P1": (0.03, False), "depth": (0.5, False),
+                        "cost_per_engaged": (0.05, True)}
+# (value, relative): relative = a share of comparator (a)'s level. The first freeze's minima (2026-12-30, commit
+# edadf6133; PLAN 7's of 2026-12-28, with CasinoLimit's depth +0.45, half of its measured headroom 0.91). Since
+# revision 1 they decide nothing: CONFIRMATION.md reports, per endpoint, whether each was reached and whether the
+# first freeze's rule would have passed.
+MINIMUM_FIRST_FREEZE_OF = {"camlds": MINIMUM_FIRST_FREEZE,
+                           "casinolimit": dict(MINIMUM_FIRST_FREEZE, depth=(0.45, False))}
 GUARD_P1 = 0.02                     # E1 passes only if P1 loses at most 0.02 against (a)
 GUARD_E1 = 0.05                     # P1 and cost pass only if E1 loses at most 5% of (a)'s E1
 ALPHA = 0.05
@@ -489,9 +499,42 @@ def holm(pvals):
     return adj
 
 
+def _val(s, m):
+    v = s.get(m) if s else None
+    return v.get("value") if isinstance(v, dict) else v
+
+
+def prob_better(x, a, m, folds, resamples=BOOT_RESAMPLES, seed=BOOT_SEED):
+    """P(arm better than comparator (a)) on endpoint m: the share of paired (fold, seed) runs of `folds` in which the
+    arm is better (ties count 1/2), as Bouthillier et al. 2021 (section 4.1, appendix C.4) estimate P(A > B). Its 95%
+    interval is a percentile bootstrap that resamples the seeds within each fold (stratified, as Agarwal et al.
+    2021). x, a: {fold: {seed: summary}}. -> None without pairs."""
+    d = {}
+    for f in folds:
+        for s in sorted(set(x.get(f, {})) & set(a.get(f, {}))):
+            vx, va = _val(x[f][s], m), _val(a[f][s], m)
+            if vx is not None and va is not None:
+                d.setdefault(f, []).append(BETTER[m] * (vx - va))
+    if not d:
+        return None
+    arr = {f: np.asarray(v, dtype=float) for f, v in d.items()}
+
+    def score(dd):
+        return float(np.mean(np.concatenate([(v > 0) + 0.5 * (v == 0) for v in dd.values()])))
+
+    rng = np.random.default_rng(seed)
+    boots = [score({f: rng.choice(v, size=v.size, replace=True) for f, v in arr.items()}) for _ in range(resamples)]
+    allv = np.concatenate(list(arr.values()))
+    return {"p": score(arr), "low": float(np.percentile(boots, 2.5)), "high": float(np.percentile(boots, 97.5)),
+            "wins": int((allv > 0).sum()), "ties": int((allv == 0).sum()), "n": int(allv.size),
+            "by_fold": {f: score({f: v}) for f, v in arr.items()}}
+
+
 def decide(per, arm, decisive, dataset):
     """per: {'a' | arm: {fold: {seed: summary}}}. The four endpoints of `arm` against comparator (a) on the decisive
-    folds, with the dataset's minima (CRITERIA_v3 section 4). -> {metric: {...}}."""
+    folds (CRITERIA_v3 section 4, revision 1): meaningful (P(better) >= GAMMA), Holm, all decisive folds, the guard.
+    Also, reported only: the first freeze's minimum per endpoint, reached or not, and whether the first freeze's rule
+    (its minimum instead of P(better)) would have passed. -> {metric: {...}}."""
     import v3_headroom as HR
     sub = lambda k: {f: per[k][f] for f in decisive if f in per[k]}
     a, x = sub("a"), sub(arm)
@@ -504,11 +547,10 @@ def decide(per, arm, decisive, dataset):
         if cm is None:
             out[m] = {"passed": False, "why": "no data"}
             continue
-        val, rel = MINIMUM_OF[dataset][m]
-        need = val * abs(lv_a[m]) if rel else val
         gain = BETTER[m] * cm["mean"]
+        pb = prob_better(x, a, m, decisive)
         folds_better = sum(BETTER[m] * v > 0 for v in cm["by_fold"].values())
-        checks = {"minimum": gain >= need,
+        checks = {"meaningful": pb is not None and pb["p"] >= GAMMA,
                   "holm": adj[k] is not None and adj[k] < ALPHA and gain > 0,
                   "all_folds": folds_better == len(decisive) and cm["folds"] == len(decisive)}
         if m == "E1":
@@ -519,8 +561,12 @@ def decide(per, arm, decisive, dataset):
             checks["guard"] = e1 is not None and lv_a["E1"] is not None and e1["mean"] >= -GUARD_E1 * abs(lv_a["E1"])
         else:
             checks["guard"] = True
-        out[m] = {"passed": all(checks.values()), "checks": checks, "contrast": cm, "gain": gain, "minimum": need,
-                  "holm_p": adj[k], "folds_better": folds_better, "level_a": lv_a[m]}
+        val, rel = MINIMUM_FIRST_FREEZE_OF[dataset][m]
+        need = val * abs(lv_a[m]) if rel else val
+        rest = checks["holm"] and checks["all_folds"] and checks["guard"]
+        out[m] = {"passed": all(checks.values()), "checks": checks, "contrast": cm, "gain": gain, "prob_better": pb,
+                  "holm_p": adj[k], "folds_better": folds_better, "level_a": lv_a[m],
+                  "first_freeze": {"minimum": need, "reached": gain >= need, "would_pass": gain >= need and rest}}
     return out
 
 
@@ -552,6 +598,8 @@ def report(dataset, root, smoke=False):
                          for k in per}
         out["decision"] = decide(per, V3_ARM, decisive, dataset)
         out["ablation"] = decide(per, ABLATION_ARM, decisive, dataset)
+        out["rule"] = {"gamma": GAMMA, "bootstrap_resamples": BOOT_RESAMPLES, "bootstrap_seed": BOOT_SEED,
+                       "first_freeze_minima": {m: list(MINIMUM_FIRST_FREEZE_OF[dataset][m]) for m in METRICS}}
         out["v3_minus_ablation"] = {m: HR.contrast({f: per[V3_ARM][f] for f in decisive},
                                                    {f: per[ABLATION_ARM][f] for f in decisive}, m) for m in METRICS}
         out["reported_folds"] = ({m: HR.contrast({f: per[V3_ARM][f] for f in reported},
@@ -593,20 +641,39 @@ def write_md(o, path):
           "|---|---|---|---|---|"]
     for k, v in o["levels"].items():
         L.append(f"| {k} | " + " | ".join(_f(v["decisive"][m]) for m in METRICS) + " |")
+    gamma = o.get("rule", {}).get("gamma", GAMMA)
     for title, key in (("EEMARL v3 against comparator (a): the decision (4 tests, Holm)", "decision"),
                        ("strict IPPO against comparator (a): reported ablation, not decisive", "ablation")):
-        L += ["", f"## {title}", "", "| Endpoint | difference [95% CI] | minimum | Holm p | folds better | guard | "
-              "passed |", "|---|---|---|---|---|---|---|"]
+        L += ["", f"## {title}", "", f"Meaningful: P(better than (a)) over the paired runs of the decisive folds "
+              f"is at least {gamma:.2f} (ties count 1/2; 95% percentile-bootstrap interval, seeds resampled within "
+              "each fold).", "", "| Endpoint | difference [95% CI] | P(better) [95% CI] (wins/pairs) | Holm p | "
+              "folds better | guard | passed |", "|---|---|---|---|---|---|---|"]
         for m in METRICS:
             x = o[key][m]
             if "checks" not in x:
                 L.append(f"| {m} | – | – | – | – | – | **no** ({x.get('why')}) |")
                 continue
-            ch = x["checks"]
-            L.append(f"| {m} | {_c(x['contrast'])} | {BETTER[m] * x['minimum']:+.3f}{'' if ch['minimum'] else ' (no)'} "
+            ch, pb = x["checks"], x["prob_better"]
+            pbs = "–" if not pb else f"{pb['p']:.2f} [{pb['low']:.2f}, {pb['high']:.2f}] ({pb['wins']}/{pb['n']})"
+            L.append(f"| {m} | {_c(x['contrast'])} | {pbs}{'' if ch['meaningful'] else ' (no)'} "
                      f"| {_f(x['holm_p'], 4)}{'' if ch['holm'] else ' (no)'} | {x['folds_better']}/{len(o['decisive'])}"
                      f"{'' if ch['all_folds'] else ' (no)'} | {'yes' if ch['guard'] else 'no'} | "
                      f"**{'PASS' if x['passed'] else 'FAIL'}** |")
+    if o.get("decision"):
+        L += ["", "## EEMARL v3 against comparator (a) at the first freeze's minima (reported only; they decide "
+              "nothing)",
+              "", "The first freeze (2026-12-30) required a minimum mean difference instead of P(better). Revision 1 "
+              "replaced it before any confirmation training (CRITERIA_v3 section 10). 'Would have passed' uses that "
+              "minimum with the same Holm, fold and guard conditions.", "",
+              "| Endpoint | first freeze's minimum | difference | reached | would have passed |",
+              "|---|---|---|---|---|"]
+        for m in METRICS:
+            x = o["decision"][m]
+            if "first_freeze" not in x:
+                continue
+            ff = x["first_freeze"]
+            L.append(f"| {m} | {BETTER[m] * ff['minimum']:+.3f} | {_c(x['contrast'])} | "
+                     f"{'yes' if ff['reached'] else 'no'} | {'yes' if ff['would_pass'] else 'no'} |")
     L += ["", "## EEMARL v3 − strict IPPO (decisive folds; descriptive)", "", "| E1 | P1 | depth | cost per engaged |",
           "|---|---|---|---|", "| " + " | ".join(_c(o["v3_minus_ablation"][m]) for m in METRICS) + " |"]
     if o["reported_folds"]:

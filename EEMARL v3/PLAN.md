@@ -17,7 +17,7 @@ Decisions of 2026-12-29: one last lever (0.5, a privileged central critic, with 
 decides; the method is EEMARL v3; `ippo_cf` is not run in the confirmation; CasinoLimit stays in it (section 5.9).
 Stage 4 0.5 built, not yet run. Stage 4C (own-zone actors) done on the dev PC: the central critic adds nothing
 there either (section 5.10). Confirmation built 2026-12-30 (section 5.11): CasinoLimit's comparator (a) =
-`joint:predicted_sum+low[start,bastion,meet]`; arms EEMARL v3, (a), strict IPPO; CRITERIA_v3.md FROZEN 2026-12-30; EEMARL v3 = mappo_cf (0.5 missed its stop rule).** CasinoLimit goal rule: `privesc`
+`joint:predicted_sum+low[start,bastion,meet]`; arms EEMARL v3, (a), strict IPPO; CRITERIA_v3.md FROZEN 2026-12-30, revision 1 the same day before any confirmation training (condition 1 = P(better than (a)) ≥ 0.75 on every endpoint; the first freeze's minima reported); EEMARL v3 = mappo_cf (0.5 missed its stop rule).** CasinoLimit goal rule: `privesc`
 (the study owner's decision, 2026-12-26). CRITERIA_v3.md is frozen (2026-12-30). No v3 code has built an evaluation bundle; see 5.11 for the encoder
 deviation.
 
@@ -1117,6 +1117,18 @@ step of the CasinoLimit run; CasinoLimit's depth minimum +0.45 (half of its head
 - The CasinoLimit development start check is now the first step of the CasinoLimit run.
 - Checks after the fixes: `test_confirm.py` 11/11, `test_stage3b.py` 5/5, `test_stage4.py` 15/15, both smokes pass;
   `Run-Confirm.ps1` run end to end on the dev PC up to the first confirmation start (tag `drytest`, then deleted).
+
+**Revision 1 (2026-12-30, before any confirmation training): condition 1 = the probability of improvement.** The
+study owner's decision: one rule with a published basis for all four endpoints. Condition 1 no longer asks the mean
+difference to reach a minimum. Instead, EEMARL v3 must be better than comparator (a) in at least 75% of the 30 paired
+(fold, seed) runs (P(better) ≥ 0.75, ties 1/2): the threshold of Bouthillier et al. (MLSys 2021), used for RL by
+Agarwal et al. (NeurIPS 2021). Holm, all decisive folds and the guards are unchanged. The first freeze's minima
+(E1 +0.5, P1 +0.03, depth +0.5 / +0.45, cost −5%) are reported next to the decision. Development (`v3_dev_prob_better.py`,
+`results/dev_prob_better/`): `mappo_cf` − (a) P(better) 0.90–1.00 on every endpoint in 0.3, 0.4 and 0.5; strict IPPO
+0.20–0.85. Reasons, risks and wording: `CRITERIA_v3.md` section 10 and `PAPER_DECISION_RULE.md`. Also fixed: section
+4's label of E1 ("per bundle"; E1 is per attack stream). `ippo_cf` is in no table; the credit-rule sentence stays.
+`v3_confirm.py` 0.2, `Run-Confirm.ps1` 0.2; nothing in training or selection changes. A draft that only lowered E1's
+minimum to +0.2 was replaced before it was committed.
 
 ## 6. Components
 

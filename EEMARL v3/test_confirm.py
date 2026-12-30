@@ -178,19 +178,20 @@ def test_holm_and_decision_rule():
     import v3_confirm as C
     assert C.holm([0.01, 0.04, 0.03, None]) == [0.03, 0.06, 0.06, None]
     assert C.holm([0.2, 0.001]) == [0.2, 0.002]
+    assert C.GAMMA == 0.75 and C.BOOT_RESAMPLES == 2000            # revision 1 (CRITERIA_v3 sections 4 and 10)
     rng = np.random.default_rng(0)
     base = {"E1": 10.0, "P1": 0.25, "depth": 8.0, "cost_per_engaged": 0.70}
 
     def summ(d):
         return {m: {"value": v} for m, v in d.items()}
 
-    def make(shift, fold_shift=None, dataset="camlds"):
+    def make(shift, fold_shift=None, dataset="camlds", per_seed=None):
         per = {"a": {}, "x": {}}
         for f in ("F1", "F2", "F3"):
             for s in range(20, 30):
                 a = {m: base[m] + 0.01 * rng.standard_normal() for m in base}
-                x = {m: a[m] + shift[m] + (fold_shift or {}).get(f, {}).get(m, 0.0) + 0.01 * rng.standard_normal()
-                     for m in base}
+                x = {m: a[m] + shift[m] + (fold_shift or {}).get(f, {}).get(m, 0.0) +
+                     (per_seed or {}).get(m, lambda f_, s_: 0.0)(f, s) + 0.01 * rng.standard_normal() for m in base}
                 per["a"].setdefault(f, {})[s] = summ(a)
                 per["x"].setdefault(f, {})[s] = summ(x)
         return C.decide(per, "x", ("F1", "F2", "F3"), dataset)
@@ -198,9 +199,29 @@ def test_holm_and_decision_rule():
     good = {"E1": 0.8, "P1": 0.05, "depth": 0.7, "cost_per_engaged": -0.1}
     d = make(good)
     assert all(d[m]["passed"] for m in C.METRICS), {m: d[m]["checks"] for m in C.METRICS}
-    small = dict(good, E1=0.3)                            # below the E1 minimum, everything else as before
-    d = make(small)
-    assert not d["E1"]["passed"] and not d["E1"]["checks"]["minimum"] and d["P1"]["passed"]
+    assert all(d[m]["prob_better"]["p"] == 1.0 and d[m]["prob_better"]["n"] == 30 for m in C.METRICS)
+    # a small gain in every run passes (P(better) = 1); the first freeze's minimum is reported as not reached
+    d = make(dict(good, E1=0.15))
+    assert d["E1"]["passed"] and not d["E1"]["first_freeze"]["reached"] and not d["E1"]["first_freeze"]["would_pass"]
+    assert d["E1"]["first_freeze"]["minimum"] == 0.5 and d["P1"]["first_freeze"]["would_pass"]
+    # a gain in only 6 of 10 seeds of every fold: P(better) 0.6 < 0.75 stops it, though Holm and the folds pass
+    d = make(dict(good, E1=0.4), per_seed={"E1": lambda f, s: 0.0 if s - 20 < 6 else -0.6})
+    assert abs(d["E1"]["prob_better"]["p"] - 0.6) < 1e-12 and not d["E1"]["checks"]["meaningful"]
+    assert d["E1"]["checks"]["holm"] and d["E1"]["checks"]["all_folds"] and not d["E1"]["passed"]
+    # P(better) itself: ties count 1/2, lower cost is better, 0.75 exactly is enough, the interval is reproducible
+    one = lambda vals, m="E1": {"F1": {s: {m: {"value": v}} for s, v in enumerate(vals)}}
+    pb = C.prob_better(one([1.0, 1.0, 1.0, 1.0]), one([0.0, 0.0, 1.0, 2.0]), "E1", ("F1",))
+    assert (pb["p"], pb["wins"], pb["ties"], pb["n"]) == (0.625, 2, 1, 4)
+    pb = C.prob_better(one([0.5] * 4, "cost_per_engaged"), one([0.7, 0.7, 0.7, 0.4], "cost_per_engaged"),
+                       "cost_per_engaged", ("F1",))
+    assert pb["p"] == 0.75 and pb["p"] >= C.GAMMA and pb["low"] <= pb["p"] <= pb["high"]
+    assert pb == C.prob_better(one([0.5] * 4, "cost_per_engaged"), one([0.7, 0.7, 0.7, 0.4], "cost_per_engaged"),
+                               "cost_per_engaged", ("F1",))
+    two = {"F1": {s: {"E1": {"value": 1.0}} for s in range(5)}, "F2": {s: {"E1": {"value": 0.0}} for s in range(5)}}
+    ref = {f: {s: {"E1": {"value": 0.5}} for s in range(5)} for f in ("F1", "F2")}
+    pb = C.prob_better(two, ref, "E1", ("F1", "F2"))      # stratified: resampling within a fold cannot move it
+    assert pb["p"] == pb["low"] == pb["high"] == 0.5 and pb["by_fold"] == {"F1": 1.0, "F2": 0.0}
+    # the other conditions still stop a pass
     d = make(good, {"F3": {"depth": -1.5}})               # one fold worse on depth: fails, though the mean...
     assert not d["depth"]["checks"]["all_folds"] and not d["depth"]["passed"]
     d = make(dict(good, P1=-0.05))                        # P1 loss 0.05 > 0.02: the E1 guard fails
@@ -209,12 +230,18 @@ def test_holm_and_decision_rule():
     assert not d["P1"]["checks"]["guard"] and not d["cost_per_engaged"]["checks"]["guard"]
     d = make(dict(good, cost_per_engaged=+0.1))           # worse cost: no pass
     assert not d["cost_per_engaged"]["passed"] and d["cost_per_engaged"]["gain"] < 0
-    mid = dict(good, depth=0.47)                          # depth +0.47: below CAM-LDS's +0.5, above CasinoLimit's +0.45
-    assert not make(mid)["depth"]["passed"] and make(mid, dataset="casinolimit")["depth"]["passed"]
-    assert make(mid, dataset="casinolimit")["depth"]["minimum"] == 0.45 and make(mid)["depth"]["minimum"] == 0.5
-    assert all(C.MINIMUM_OF["casinolimit"][m] == C.MINIMUM[m] for m in C.METRICS if m != "depth")
-    print("  Holm; minimum, Holm sign, all three folds and the guards each stop a pass; depth minimum +0.5 on CAM-LDS, "
-          "+0.45 on CasinoLimit, every other minimum the same")
+    assert d["cost_per_engaged"]["prob_better"]["p"] == 0.0
+    # the first freeze's minima (reported only): depth +0.5 on CAM-LDS, +0.45 on CasinoLimit, the others the same
+    mid = dict(good, depth=0.47)
+    dc, dl = make(mid), make(mid, dataset="casinolimit")
+    assert dc["depth"]["passed"] and dl["depth"]["passed"]                       # the decision is the same rule
+    assert not dc["depth"]["first_freeze"]["would_pass"] and dl["depth"]["first_freeze"]["would_pass"]
+    assert dl["depth"]["first_freeze"]["minimum"] == 0.45 and dc["depth"]["first_freeze"]["minimum"] == 0.5
+    assert all(C.MINIMUM_FIRST_FREEZE_OF["casinolimit"][m] == C.MINIMUM_FIRST_FREEZE[m] for m in C.METRICS
+               if m != "depth")
+    print("  Holm; P(better) >= 0.75 (ties 1/2, lower cost better, stratified reproducible interval), Holm sign, all "
+          "three folds and the guards each stop a pass; the first freeze's minima are reported (depth +0.5 on CAM-LDS, "
+          "+0.45 on CasinoLimit) and decide nothing")
 
 
 # ── CasinoLimit ──────────────────────────────────────────────────────────────────────────────────────────────────

@@ -1,8 +1,9 @@
 # CRITERIA_v3: the EEMARL v3 confirmation
 
-**Status: FROZEN on 2026-12-30 by the study owner, before any confirmation training.** The file's sha256 (LF line
-endings) is in `v3_confirm.FROZEN_CRITERIA_SHA`; both were committed and pushed **before the confirmation's training
-started**. `v3_confirm.py --starts`, `--cells` and `--open` refuse while the hash is missing or
+**Status: FROZEN on 2026-12-30 by the study owner, before any confirmation training; revision 1 (condition 1 of the decision,
+section 10) frozen the same day, also before any confirmation training.** The file's sha256 (LF line endings) is in
+`v3_confirm.FROZEN_CRITERIA_SHA`; both were committed and pushed **before the confirmation's training started**. The
+first freeze (sha256 1750fc5607e1…, commit edadf6133) differs from this file only as section 10 lists. `v3_confirm.py --starts`, `--cells` and `--open` refuse while the hash is missing or
 the file differs from it, and every step of a run must use the code and criteria its `--starts` recorded
 (`MANIFEST.json`). Any change after the freeze is a new version, reported as a deviation.
 
@@ -86,31 +87,37 @@ paired by fold and seed; its mean is the mean of the three decisive fold means. 
 use Welch–Satterthwaite over the fold variances (`v3_headroom.paired`, the frozen studies' formula). An endpoint
 **passes** only if all four conditions hold:
 
-1. the mean difference reaches its minimum in the better direction;
+1. **meaningful**: EEMARL v3 is better than (a) in at least 75% of the paired (fold, seed) runs of the decisive
+   folds (P(better) ≥ 0.75; ties count 1/2; revision 1, section 10);
 2. its Holm-adjusted p value is below 0.05, with the better sign;
 3. all three decisive folds have the better sign;
 4. its guard holds.
 
-| Endpoint | Better | Minimum | Guard |
+| Endpoint | Better | First freeze's minimum (reported only, section 5) | Guard |
 |---|---|---|---|
-| E1 (engagement per bundle) | higher | +0.5 | P1 loses at most 0.02 against (a) |
+| E1 (engaged commands per attack stream) | higher | +0.5 | P1 loses at most 0.02 against (a) |
 | P1 (protection of goal commands) | higher | +0.03 | E1 loses at most 5% of (a)'s E1 |
 | depth | higher | +0.5 (CAM-LDS), +0.45 (CasinoLimit) | – |
 | cost per engaged command | lower | −5% of (a)'s level | E1 loses at most 5% of (a)'s E1 |
 
-The minima are PLAN.md section 7's, unchanged since 2026-12-28, with one exception decided by the study owner on
-2026-12-30 before the freeze: CasinoLimit's depth minimum is +0.45, half of its measured headroom (0.91; section 7),
-as PLAN.md section 7's guideline asks. The null policy has cost 0 by construction; the E1 guard keeps it from passing
-on cost.
+Condition 1 is the same for all four endpoints and both datasets. P(better) is computed per endpoint on the 30 paired
+runs of a dataset (3 decisive folds × 10 seeds; the same bundles for both arms of a run); its 95% percentile-bootstrap
+interval (2000 resamples, seeds resampled within each fold, fixed seed) is reported and does not decide. The first
+freeze's minima are PLAN.md section 7's of 2026-12-28, with CasinoLimit's depth +0.45 (half of its measured headroom
+0.91; section 7; the study owner's decision of 2026-12-30). Since revision 1 they decide nothing and are reported
+(section 5). The null policy has cost 0 by construction; the E1 guard keeps it from passing on cost.
 
 A failed endpoint is reported as failed. The decision is per dataset and per endpoint; there is no overall pass.
 
 ## 5. Reported, not decisive
 
-- strict IPPO against comparator (a), with the same rule and minima (its own Holm family), labelled as an ablation.
+- strict IPPO against comparator (a), with the same rule (its own Holm family), labelled as an ablation.
 - EEMARL v3 − strict IPPO on the decisive folds, descriptive only.
 - The reported folds (MF2, MF5, CL2, CL5): EEMARL v3 − (a).
 - The levels of (a), the start, EEMARL v3 and strict IPPO; the select-run scores written during training.
+- Per endpoint, EEMARL v3 − (a) at the first freeze's minimum: reached or not, and whether the first freeze's rule
+  (its minimum in place of condition 1, the other three conditions the same) would have passed (`v3_confirm.decide`,
+  `first_freeze`; tested to change no decision). Every write-up gives these next to the decision.
 
 ## 6. Wording
 
@@ -118,8 +125,9 @@ A failed endpoint is reported as failed. The decision is per dataset and per end
 - strict `ippo` = "parameter-shared IPPO with team observations and a local critic".
 - The development evidence (Stage 4 0.1–0.5 and 4C; the multifront held-out test) attributes the gain over strict IPPO
   to the counterfactual credit rule, not to the central critic. A pass that comes from the credit rule is a result about
-  the credit rule, not about MAPPO over IPPO. One sentence in the interpretation and one appendix table of the
-  existing development numbers report this.
+  the credit rule, not about MAPPO over IPPO. One sentence in the interpretation reports this, with its development
+  numbers in the text. `ippo_cf` (the local-critic arm with the same credit rule) is in no table (the study owner's
+  decision of 2026-12-30).
 - No claim of generalisation to unseen attack families. No claim of an independent test.
 - Development numbers and confirmation numbers are labelled as such wherever they appear.
 
@@ -127,21 +135,26 @@ A failed endpoint is reported as failed. The decision is per dataset and per end
 
 CAM-LDS, Stage 4 0.3 (PC 2, folds MF1 and MF4, seeds 10–14, select runs), `mappo_cf` − comparator (a):
 
-| Endpoint | Difference [95% CI] | Minimum | Reached on development data |
+| Endpoint | Difference [95% CI] | P(better): 0.3 / 0.4 (x3 budget) / 0.5 | First freeze's minimum reached (0.3) |
 |---|---|---|---|
-| E1 | +0.253 [+0.143, +0.362] | +0.5 | no |
-| P1 | +0.069 [+0.057, +0.081] | +0.03 | yes |
-| depth | +0.544 [+0.385, +0.704] | +0.5 | yes (the interval includes values below it) |
-| cost per engaged | −0.115 [−0.155, −0.075] (−16%) | −5% | yes |
+| E1 | +0.253 [+0.143, +0.362] | 0.95 / 0.90 / 1.00 | +0.5: no |
+| P1 | +0.069 [+0.057, +0.081] | 0.95 / 1.00 / 1.00 | +0.03: yes |
+| depth | +0.544 [+0.385, +0.704] | 0.95 / 1.00 / 1.00 | +0.5: yes (the interval includes values below it) |
+| cost per engaged | −0.115 [−0.155, −0.075] (−16%) | 0.95 / 1.00 / 1.00 | −5%: yes |
 
-- E1 is expected to fail; three times the budget (0.4) gave +0.33. Depth is close to its minimum.
+P(better): `results/dev_prob_better/DEV_PROB_BETTER.md` (`v3_dev_prob_better.py`, with the confirmation's own
+function), 10 paired runs each (the confirmation has 30). In 0.3 one run (MF1, seed 13) was worse than (a) on all four
+endpoints. strict IPPO − (a) on the same data: P(better) 0.20–0.70 (0.3) and 0.45–0.85 (0.4) over the four endpoints.
+
+- Under the first freeze's minima, E1 was expected to fail (three times the budget, 0.4, gave +0.33) and depth to be
+  close to its minimum. Under condition 1, every endpoint was at 0.90 or above in all three development runs.
 - Stage 4 0.5 (PC 1, 2026-12-30; 20 cells from PC 1's own starts, `results/stage4_v05_pc1`): `mappo_cf` − (a) E1
   +0.255 [+0.185, +0.326], P1 +0.072, depth +0.629, cost −0.122, the same as on PC 2 (0.3: E1 +0.253). The
   privileged critic changes nothing: `mappo_cf_priv` − `mappo_cf` E1 −0.027 [−0.142, +0.087], P1 −0.012, depth
   −0.067, every interval including 0.
 - Standard deviation over seeds of the paired difference within a fold (development, MF1 and MF4): E1 0.12–0.17,
   depth 0.17–0.25, P1 0.01–0.02, cost 0.01–0.07. With ten seeds per fold, the standard error of a fold mean is about
-  0.04–0.05 (E1) and 0.05–0.08 (depth). So the minima, not the noise, decide whether an endpoint passes. The fold
+  0.04–0.05 (E1) and 0.05–0.08 (depth). So under the first freeze the minima, not the noise, would have decided. The fold
   that was weak before is MF3 (tuning-study confirmation: MAPPO_CF_silent − strict IPPO E1 −0.091 there); v3 never
   trained on it in development.
 - CasinoLimit: no Stage 4 development run exists (v3 Stages 3–4 never ran there). Before the freeze only smoke-size
@@ -182,7 +195,7 @@ All on the dev PC, 2026-12-30, with the code that is frozen:
 the encoder's next-command predictions on the fold's select runs. For MF2, MF3, MF5, CL2 and CL3 this computed
 prediction metrics (best-response accuracy and the like, recorded in `CONFIRM_FOLDS.json` with `select_scored`) on
 runs that are the evaluation runs of the decisive folds MF3, MF4, MF1, CL3 and CL4. No endpoint (E1, P1, depth, cost)
-was computed on them, and nothing in these criteria was chosen from them: the minima date from 2026-12-28 and
+was computed on them, and nothing in these criteria was chosen from them: the first freeze's minima date from 2026-12-28, revision 1's threshold from the literature, and
 comparator (a) from development folds only. The run was stopped as soon as this was seen; CL5 and every later encoder
 are trained without scoring. The weights do not depend on the scoring (MF2 retrained without it: the same sha256).
 One of those metrics, for completeness: MF5's encoder predicts the best response worse than the second-order lookup on
@@ -206,3 +219,66 @@ Workers: one process per cell, as many as the threads (minus 2) and the free mem
 5 hours on PC 1 (28 threads; 0.5's cells took 69–77 minutes with 20 workers) and 7–8 hours on PC 2. CasinoLimit was not
 run at full size: alone on the dev PC its cells took about 5 s per update (similar to CAM-LDS), and its starts need
 3.3 GB each, so fewer run at a time. The opening takes under an hour.
+
+## 10. Revision 1 (2026-12-30): condition 1 of the decision
+
+**What changed.**
+- Condition 1 of section 4. The first freeze required the mean difference to reach a minimum per endpoint (E1 +0.5,
+  P1 +0.03, depth +0.5, or +0.45 on CasinoLimit, cost −5% of (a)'s level). Revision 1 requires instead, for every
+  endpoint and both datasets, that EEMARL v3 is better than comparator (a) in at least 75% of the paired (fold, seed)
+  runs of the decisive folds (P(better) ≥ 0.75, ties 1/2). The first freeze's minima are reported next to the
+  decision (section 5).
+- Section 6: `ippo_cf` is in no table; the sentence on the credit rule stays, with its development numbers in the text.
+- Section 4's name of E1, which said "engagement per bundle": E1 is the mean of the engaged commands per attack stream
+  (`concurrent_training/evaluate.py: summarise`, unchanged). The label was wrong; the value is computed as before.
+- Nothing else changed: arms, comparator (a), seeds, folds, bundles, training, selection, Holm, the fold condition,
+  the guards and their values.
+- A draft of this revision that only lowered E1's minimum to +0.2 was written the same day. It was replaced before it
+  was committed and was never used.
+
+**Who and when.** The study owner, 2026-12-30, after the first freeze (sha256 1750fc5607e1…, commit edadf6133) and
+before any confirmation start, cell or opening on any computer. No confirmation record existed in the repository when
+the change was made. Training and selection do not read condition 1, so no trained policy can depend on the change;
+it acts only on the decision at the opening. The change was made after the development results (section 7). The
+threshold 0.75 comes from the literature, not from these results.
+
+**Why.**
+1. The first freeze's minima had no basis beyond PLAN.md section 7's guideline (each at most half of the measured
+   headroom). E1's +0.5 and P1's +0.03 were set on 2026-12-21 for multifront, an earlier world whose comparator was
+   strict IPPO. The study owner set depth's +0.5 and cost's −5% for the tuning study. All were carried into v3
+   unchanged. We know of no accepted conversion of engaged commands, protected goals or cost into defender value. So
+   neither of the anchor-based and cost–benefit ways of setting a smallest effect size of interest (Lakens, Scheel
+   and Isager 2018) applies here. The remaining way is a community standard.
+2. The community standard for comparing learning algorithms over repeated runs is the probability of improvement.
+   Bouthillier et al. (MLSys 2021, section 4.1) call a result statistically meaningful when P(A > B) exceeds a
+   threshold γ. They recommend γ = 0.75, "observed to be robust across all case studies": with it, P(A > B) "gives
+   empirically a criterion that separates well benchmarking fluctuations from published improvements over the 5 case
+   studies". Agarwal et al. (NeurIPS 2021) apply the same threshold to deep RL, and Gorsane et al. (NeurIPS 2022) use
+   the probability of improvement in their evaluation protocol for cooperative MARL. Bouthillier et al. also note
+   that a threshold on the mean difference "requires the choice of a threshold that can be difficult to set": its
+   natural scale, the benchmark's variance, "is often unknown before running the experiments". Here it is unknown
+   for CasinoLimit, where no Stage 4 development run exists.
+3. It is scale-free. One rule serves four endpoints with different units (commands, a share of goal commands,
+   techniques, cost per command) and both datasets.
+4. The design meets its sample size. Bouthillier et al.'s minimum for detecting P(A > B) > 0.75 with 5% false
+   negatives is 29 runs; each dataset has 30 paired runs (3 decisive folds × 10 seeds).
+5. It is stricter than the published rule. Bouthillier et al. and Agarwal et al. call a result meaningful when the
+   upper bound of P(A > B)'s interval exceeds 0.75; here the point estimate itself must reach 0.75. Significance stays
+   with the frozen Welch test and Holm's correction over the four endpoints. Bouthillier et al.'s interval test has
+   no correction for several endpoints.
+6. Sizes are still reported: the mean difference with its interval, (a)'s level, and the first freeze's minima.
+
+**Risks, stated before any result.** Condition 3 needs all three decisive folds better. MF3 had no v3 development run
+and was the weak fold before (tuning-study confirmation, MAPPO_CF_silent − strict IPPO E1 −0.091). CasinoLimit has no
+Stage 4 development run. P(better) measures how consistently EEMARL v3 is better, not by how much: a small gain in
+every run passes. Every write-up therefore gives the size, its share of (a)'s level and the result at the first
+freeze's minima.
+
+**Reporting.** Every write-up states: the first freeze's rule (the minima); its revision before the confirmation,
+after the development results, and why; and the result at the first freeze's minima for all four endpoints.
+
+**Checks of revision 1** (dev PC, 2026-12-30, with the code that is frozen): `test_confirm.py` 11/11 (P(better) with
+ties, lower cost better, the 0.75 boundary and a reproducible stratified interval; a gain in only 6 of 10 seeds per
+fold fails condition 1 alone; the first freeze's minima are reported per dataset and change no decision);
+`v3_confirm.py --check` and both smokes pass; `Run-Confirm.ps1` 0.2 parses. `test_stage3b.py` and `test_stage4.py`
+test files that did not change.

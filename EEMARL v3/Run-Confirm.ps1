@@ -1,4 +1,4 @@
-# EEMARL v3 confirmation 0.1 (CRITERIA_v3.md, frozen 2026-12-30): one dataset per computer, any computer.
+# EEMARL v3 confirmation 0.2 (CRITERIA_v3.md revision 1, frozen 2026-12-30): one dataset per computer, any computer.
 # Training part (default): it trains and selects only; no evaluation run is read (v3_confirm refuses evaluation
 # bundles before the opening).
 #  0. checks: CRITERIA_v3.md frozen and unchanged, every encoder the listed one (stops at once if not)
@@ -57,8 +57,8 @@ if ($CellW * 1.5 -gt $FreeGB) {
 Set-Location $Here
 $env:PYTHONDONTWRITEBYTECODE = "1"
 $env:PYTHONIOENCODING = "utf-8"
-if (-not (Select-String -Path "v3_confirm.py" -Pattern '^VERSION = "EEMARL v3 confirmation 0\.1 ' -Quiet)) {
-    throw "v3_confirm.py is not confirmation 0.1: run the runner of its version (git pull first?)"
+if (-not (Select-String -Path "v3_confirm.py" -Pattern '^VERSION = "EEMARL v3 confirmation 0\.2 ' -Quiet)) {
+    throw "v3_confirm.py is not confirmation 0.2: run the runner of its version (git pull first?)"
 }
 if (-not (Select-String -Path "v3_stage4.py" -Pattern '^VERSION = "EEMARL v3 stage 4 0\.5 ' -Quiet)) {
     throw "v3_stage4.py is not Stage 4 0.5 (the confirmation was written on 0.5's code)"
@@ -98,7 +98,7 @@ Add-Type -Namespace V3CF -Name Power -MemberDefinition '[DllImport("kernel32.dll
 $t0 = Get-Date
 try {
     $mode = if ($Open) { "OPENING" } else { "training part" }
-    Write-Host ("EEMARL v3 confirmation 0.1, $mode ($Dataset, tag $Tag) on {0}: {1} threads, {2:N1} GB free; python $Py" -f $env:COMPUTERNAME, $Threads, $FreeGB)
+    Write-Host ("EEMARL v3 confirmation 0.2, $mode ($Dataset, tag $Tag) on {0}: {1} threads, {2:N1} GB free; python $Py" -f $env:COMPUTERNAME, $Threads, $FreeGB)
     & $Py -c "import sys, numpy, scipy, torch; print('python', sys.version.split()[0], 'numpy', numpy.__version__, 'scipy', scipy.__version__, 'torch', torch.__version__)"
     if ($LASTEXITCODE -ne 0) { throw "python, numpy, scipy and torch are needed (activate the right environment, or give -Python)" }
     & $Py v3_confirm.py --dataset $Dataset --check
