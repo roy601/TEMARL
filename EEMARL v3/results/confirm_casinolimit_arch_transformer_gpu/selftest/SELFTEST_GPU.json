@@ -1,0 +1,74 @@
+{
+ "version": "EEMARL v3 gpu update 0.1 (2026-12-30)",
+ "passed": true,
+ "n": 13,
+ "tests": [
+  {
+   "test": "apply: replaces Stage 4's update, the cell job and the pool once (a second call changes nothing)",
+   "passed": true,
+   "detail": ""
+  },
+  {
+   "test": "identity names this file and the device policy",
+   "passed": true,
+   "detail": "{'gpu_update': 'EEMARL v3 gpu update 0.1 (2026-12-30)', 'gpu_file': '62093c0a64ddbf8adc43a400fff77b20f790bc7ed6f2623a6d48955dd2275d80', 'device_policy': 'cpu', 'emulated': True}"
+  },
+  {
+   "test": "update, CPU as the device = frozen bit for bit: 1 minibatch, actor trained, 2 updates in a row (15 epochs, 4096 rows)",
+   "passed": true,
+   "detail": "loss_v 0.742512"
+  },
+  {
+   "test": "update, CPU as the device = frozen bit for bit: 4 minibatches, actor trained (15 epochs, 4096 rows)",
+   "passed": true,
+   "detail": "loss_v 0.783753"
+  },
+  {
+   "test": "update, CPU as the device = frozen bit for bit: actor frozen (critic warm-up) (15 epochs, 4096 rows)",
+   "passed": true,
+   "detail": "loss_v 0.847089"
+  },
+  {
+   "test": "update, CPU as the device = frozen bit for bit: a real update's size (16384 rows, 15 epochs)",
+   "passed": true,
+   "detail": "frozen 3.7 s, this path 3.7 s"
+  },
+  {
+   "test": "slots: two of three processes get the GPU, a process keeps its slot",
+   "passed": true,
+   "detail": "('cuda', 'cuda', 'cuda', 'cpu'), ['slot0.pid', 'slot1.pid']"
+  },
+  {
+   "test": "slots: emptied before a pool",
+   "passed": true,
+   "detail": ""
+  },
+  {
+   "test": "slots: none without V3_DEVICE=cuda or without slots",
+   "passed": true,
+   "detail": "('cpu', 'cpu')"
+  },
+  {
+   "test": "no slot free: the frozen CPU update runs (device recorded as cpu)",
+   "passed": true,
+   "detail": ""
+  },
+  {
+   "test": "smoke cell through v3_gpu (CPU as the device) = frozen cell (weights, curve, scores, diagnostics)",
+   "passed": true,
+   "detail": "5d3b4defbb85"
+  },
+  {
+   "test": "the cell's DEVICE.json says where its updates ran",
+   "passed": true,
+   "detail": "{'device': 'cpu', 'gpu_code_path_on_cpu': True, 'gpu': None, 'gpu_slots': 0, 'gpu_update': 'EEMARL v3 gpu update 0.1 (2026-12-30)', 'gpu_file': '62093c0a64ddbf8adc43a400fff77b20f790bc7ed6f2623a6d48955dd2275d80', 'pid': 21452, 'computer': 'DESKTOP-GPO5752'}"
+  },
+  {
+   "test": "probe with a fake GPU: processes started and timed together, slots and workers set, record written",
+   "passed": true,
+   "detail": "{'k_processes': 2, 'slots': 2, 'workers': 2, 'why': []}"
+  }
+ ],
+ "seconds": 41.922138929367065,
+ "written": "2026-12-31T07:53:09"
+}
