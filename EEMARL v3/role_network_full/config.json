@@ -1,26 +1,119 @@
 {
- "version": "role-network-full-1.0",
- "results_dir": "results",
- "folds": ["S2", "S3", "S6"],
- "seeds": [10, 11, 12, 13, 14, 15, 16, 17, 18, 19],
- "arms": ["v1_MAPPO_CF", "v1_IPPO_CF", "v1_MAPPO", "v1_IPPO"],
+ "version": "role-network-full-1.1",
+ "results_dir": "results_v11",
+ "folds": [
+  "S2",
+  "S3",
+  "S6"
+ ],
+ "seeds": [
+  10,
+  11,
+  12,
+  13,
+  14,
+  15,
+  16,
+  17,
+  18,
+  19
+ ],
+ "arms": [
+  "v1_MAPPO_CF",
+  "v1_IPPO_CF",
+  "v1_MAPPO",
+  "v1_IPPO"
+ ],
  "primary_arm": "v1_MAPPO_CF",
- "budget": 524288, "k": 2, "trap_ticks": 6, "request_ttl": 3,
+ "budget": 524288,
+ "k": 2,
+ "trap_ticks": 6,
+ "request_ttl": 3,
  "goal_loss_penalty": 5.0,
- "select_repeats": 4, "report_repeats": 8,
- "world": {"bait": "engaged", "collection": "own", "failed_exposure": true, "failed_scale": 1.0,
-           "dead_end_exposure": 0.4, "detect": 1.0, "beta_scale": 1.0, "prep": 1},
- "legacy_world": {"bait": "free", "collection": "full_image", "failed_exposure": false},
- "stress": {
-  "stealthy_attacker": {"detect": 0.5},
-  "better_decoy_detection": {"beta_scale": 2.0},
-  "slow_deployment": {"prep": 2},
-  "lenient_identification": {"failed_scale": 0.5},
-  "full_image_collection": {"collection": "full_image"}
+ "select_repeats": 4,
+ "report_repeats": 8,
+ "world": {
+  "bait": "engaged",
+  "collection": "own",
+  "failed_exposure": true,
+  "failed_scale": 1.0,
+  "dead_end_exposure": 0.4,
+  "detect": 1.0,
+  "beta_scale": 1.0,
+  "prep": 1,
+  "collection_persistent": true,
+  "quality_exposure": true,
+  "topology_active": true,
+  "edges_per_tick": 2,
+  "link_capacity": 1
  },
- "gate": {"E1": 0.5, "P1": 0.03, "depth": 0.5, "cost_per_engaged_relative": 0.05},
- "bc": {"scale": 0.125, "episodes": 256, "epochs": 120, "batch": 512, "lr": 0.002, "tolerance": 0.02,
-        "warmup": 10, "release_fraction": 0.25, "anchor": 1.0, "p1_loss": 0.02,
-        "label_copies": {"trap": 8, "other": 1}},
+ "legacy_world": {
+  "bait": "free",
+  "collection": "full_image",
+  "failed_exposure": false,
+  "collection_persistent": false,
+  "quality_exposure": false,
+  "topology_active": false
+ },
+ "stress": {
+  "stealthy_attacker": {
+   "detect": 0.5
+  },
+  "better_decoy_detection": {
+   "beta_scale": 2.0
+  },
+  "slow_deployment": {
+   "prep": 2
+  },
+  "lenient_identification": {
+   "failed_scale": 0.5
+  },
+  "full_image_collection": {
+   "collection": "full_image"
+  },
+  "disconnected_collection": {
+   "blocked_edges": [
+    [
+     "gw_LAN",
+     "gw_Admin"
+    ],
+    [
+     "gw_User",
+     "gw_Admin"
+    ]
+   ]
+  },
+  "slow_network": {
+   "edges_per_tick": 1
+  },
+  "worst_case_failure": {
+   "quality_exposure": false
+  },
+  "coupled_collection": {
+   "collection_persistent": false
+  }
+ },
+ "gate": {
+  "E1": 0.5,
+  "P1": 0.03,
+  "depth": 0.5,
+  "cost_per_engaged_relative": 0.05
+ },
+ "bc": {
+  "scale": 0.125,
+  "episodes": 256,
+  "epochs": 120,
+  "batch": 512,
+  "lr": 0.002,
+  "tolerance": 0.02,
+  "warmup": 10,
+  "release_fraction": 0.25,
+  "anchor": 1.0,
+  "p1_loss": 0.02,
+  "label_copies": {
+   "trap": 8,
+   "other": 1
+  }
+ },
  "scope": "validation attacks of each fold (the same attacks as development), new draws from seeds 10-19; not a test on unseen attacks"
 }

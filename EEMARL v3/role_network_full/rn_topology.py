@@ -1,8 +1,5 @@
-"""Synthetic 29-node host graph (copied unchanged from aarf_v1_pilot/topology.py and topology.json).
-
-TRACE ANNOTATION ONLY: routes and host names are written into the trace for reading; no metric, reward,
-observation or transition depends on them. Handoff eligibility is the role graph in rn_world.py; the tests check
-that every role edge joins two zones whose gateways are physically linked here.
+"""Synthetic 29-node graph. Physical directed paths determine handoff latency and feasibility.
+Recorded production movement is annotated only; this is not a packet traffic simulator.
 """
 from collections import deque
 from functools import lru_cache
@@ -56,3 +53,17 @@ def gateway_links():
         if NODES[a]['role'] == 'gateway' and NODES[b]['role'] == 'gateway':
             out.add((NODES[a]['zone'], NODES[b]['zone']))
     return out
+
+
+def transfer_route(a, b, blocked=()):
+    """Directed shortest feasible route. No cache: a topology edit must affect the next decision."""
+    denied = {tuple(e) for e in blocked}
+    todo = deque([(a, (a,))]); seen = {a}
+    while todo:
+        node, path = todo.popleft()
+        if node == b:
+            return path
+        for nxt in ADJ.get(node, ()):
+            if (node, nxt) not in denied and nxt not in seen:
+                seen.add(nxt); todo.append((nxt, path + (nxt,)))
+    return ()

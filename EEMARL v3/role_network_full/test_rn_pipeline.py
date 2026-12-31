@@ -185,7 +185,7 @@ class Guards(unittest.TestCase):
     def test_preview_config_cannot_touch_the_study_folders(self):
         import json, os, subprocess, sys
         with tempfile.TemporaryDirectory() as td:
-            for bad in (dict(results_dir='results'), dict(encoder_dir='role_network_full'), dict(preview=False)):
+            for bad in (dict(results_dir='results'), dict(results_dir='results_v11'), dict(encoder_dir='role_network_full'), dict(preview=False)):
                 cfg = json.loads((C.HERE / 'preview.json').read_text()); cfg.update(bad)
                 path = Path(td) / 'bad.json'; path.write_text(json.dumps(cfg))
                 r = subprocess.run([sys.executable, '-c', 'import rn_common'], cwd=C.HERE, capture_output=True, text=True,

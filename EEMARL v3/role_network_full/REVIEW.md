@@ -1,3 +1,6 @@
+> Historical v1.0 review. The default code is now v1.1; see README.md and CHANGES_v11.md.
+> These preview numbers must not be attributed to v1.1.
+
 # Review of the role-network world (aarf_v1_pilot v0.2) and what this folder changes
 
 Scope: Tushit Roy's role-network world (`EEMARL v3/aarf_v1_pilot/world.py`, v0.2) and BC pilot

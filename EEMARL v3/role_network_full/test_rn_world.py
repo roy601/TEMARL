@@ -47,6 +47,8 @@ def fixture(n=12, engage=.2, burn=.999, dead=.999, move=0.):
 
 
 def network(rules=None, handoffs=True, messages=True, **kw):
+    if rules is None:
+        rules = dataclasses.replace(WorldRules.default(), collection_persistent=False, quality_exposure=False, topology_active=False)
     cfg, b = fixture(**kw); e = Network(Bank(DummyEncoder()), cfg, handoffs, messages, rules=rules); e.reset(b)
     e.scorer = Scorer()
     return e, b
@@ -216,7 +218,7 @@ class Boundaries(unittest.TestCase):
             self.assertIn(b, COLLECT); self.assertIn(a, TRAP)
         self.assertEqual(NEED, {1: 2, 2: 5})
 
-    def test_topology_never_changes_metrics(self):
+    def test_legacy_annotation_never_changes_metrics(self):
         from unittest.mock import patch
 
         def play():
@@ -239,7 +241,7 @@ class Boundaries(unittest.TestCase):
         np.testing.assert_array_equal(x, e.local())
         self.assertFalse(np.array_equal(g, e.global_state(e.local())))
         e.ss[0].follow = f
-        self.assertEqual(g.shape, (GDIM,)); self.assertEqual(GDIM - GDIM_V02, 2 * (A + 2))
+        self.assertEqual(g.shape, (GDIM,)); self.assertEqual(GDIM - GDIM_V02, 2 * (A + 4))
 
     def test_future_commands_and_draws_never_enter_inputs(self):
         e, _ = network(); before = e.local().copy(); g = e.global_state(before).copy()

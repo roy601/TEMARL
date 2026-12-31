@@ -8,6 +8,7 @@ param(
     [ValidateSet('cuda','cpu')][string]$Device = 'cuda',
     [string]$Python = '',
     [switch]$IgnoreGate,
+    [switch]$AuditOnly,
     [switch]$PushResults
 )
 $ErrorActionPreference = 'Stop'
@@ -37,8 +38,8 @@ $env:PYTHONDONTWRITEBYTECODE = '1'
 $env:CUBLAS_WORKSPACE_CONFIG = ':4096:8'                         # deterministic cuBLAS (exact replay on the GPU)
 Remove-Item Env:RN_CONFIG -ErrorAction SilentlyContinue          # the study config only (preview.json is for development)
 $runner = Join-Path $PSScriptRoot 'run_rn.py'
-$results = Join-Path $PSScriptRoot 'results'
-$relative = 'EEMARL v3/role_network_full/results'
+$results = Join-Path $PSScriptRoot 'results_v11'
+$relative = 'EEMARL v3/role_network_full/results_v11'
 $gateFlag = @(); if ($IgnoreGate) { $gateFlag = @('--ignore-gate') }
 
 function Stage([string]$Name, [string[]]$Extra = @(), [int[]]$Allowed = @(0)) {
@@ -82,8 +83,6 @@ if ($PushResults) {
 $start = Get-Date
 Write-Host "Python $Python | device $Device | workers $Workers" -ForegroundColor Cyan
 Stage 'selftest' | Out-Null
-Stage 'encoders' -Extra @('--workers', [string]$Workers) | Out-Null
-Stage 'preflight' | Out-Null
 $auditCode = Stage 'audit' -Allowed @(0, 3)
 Select-String -LiteralPath (Join-Path $results 'AUDIT.md') -Pattern 'feasibility gate' -Encoding UTF8 | ForEach-Object { $_.Line }
 if ($auditCode -eq 3 -and !$IgnoreGate) {
@@ -92,6 +91,13 @@ if ($auditCode -eq 3 -and !$IgnoreGate) {
     Publish 'Role network full CAM-LDS: corrected-world feasibility audit, coordination gate failed'
     return
 }
+if ($AuditOnly) {
+    Get-Content -Raw -Encoding UTF8 -LiteralPath (Join-Path $results 'AUDIT.md')
+    Publish 'Role network v1.1: coordination audit and full replay (no training)'
+    return
+}
+Stage 'encoders' -Extra @('--workers', [string]$Workers) | Out-Null
+Stage 'preflight' | Out-Null
 $cloneCode = Stage 'clone' -Extra @('--workers', [string]$Workers) -Allowed @(0, 3)
 if ($cloneCode -eq 3) {
     Get-Content -Raw -Encoding UTF8 -LiteralPath (Join-Path $results 'GATE.md')

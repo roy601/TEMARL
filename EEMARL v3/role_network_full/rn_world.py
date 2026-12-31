@@ -1,24 +1,5 @@
-"""Role-separated honeynet on recorded CAM-LDS commands (four fixed honeypots; only the responses adapt).
-
-Forked from aarf_v1_pilot/world.py (Tushit Roy, v0.2/v0.3). REVIEW.md explains each change. The defaults
-(WorldRules()) are the corrected world used for training and results:
-
-  F1 bait='engaged'   v1's own lure rule (rules.py: "a successful engagement may initiate a handoff"): a handoff
-                      needs a lure that ENGAGES the attacker's command (the attacker takes the bait). The attacker
-                      arrives on its NEXT command at the role-graph destination. If that honeypot is not serving the
-                      needed high response, ready and free at that moment, the bait was a dead end: exposure with
-                      probability 0.4 (v1 PRIMARY.dead_end_exposure), drawn with that command's U_DEAD, and the
-                      attacker stays where it was. A request is only the receiver's warning (its O_WIRED input).
-  F2 collection='own' the collection server serves its own response class (high_persona) like every other honeypot;
-                      before, it scored each command with the best of all five classes, chosen after the command.
-  F3 failed_exposure  a command that runs inside a decoy (trap or collection) and is not engaged is exposed with
-                      probability beta (v1's beta*(1-rho) at rho=0; AARF's identification probability rises as the
-                      response gets worse), drawn with U_BURN. Before, a failed response inside a decoy was free.
-
-Evaluation-only switches (CAGE 4 style robustness, never used in training): detect (production commands seen
-by monitoring), beta_scale (attacker better at spotting decoys), prep (ticks a high response needs before it serves),
-failed_scale. WorldRules.legacy() reproduces aarf_v1_pilot/world.py step for step (test_rn_world checks it).
-No metric is incremented for an alert, request, preparation or handoff itself.
+"""Role network v1.1. Collection persistence, quality-dependent detection, physical handoff transport.
+See README.md for state, capacity, timing and exposure assumptions. Legacy rules retain v0.2 replay.
 """
 import copy
 import hashlib
@@ -37,7 +18,7 @@ NP = E.N_POS
 LOCAL = E.LOCAL_DIM
 D = LOCAL + H + 1
 GDIM_V02 = A * LOCAL + A * H + 2 * (2 * NP + NT + 20) + A * 2 + 1   # aarf v0.2 layout, unchanged prefix
-FOLLOW_DIM = 2 * (A + 2)                                            # per stream: bait taken, destination, role
+FOLLOW_DIM = 2 * (A + 4)  # per stream: bait, destination, role, route progress and queue age
 GDIM = GDIM_V02 + FOLLOW_DIM
 
 
@@ -50,9 +31,20 @@ class WorldRules:
     dead_end_exposure: float = 0.4   # v1 PRIMARY.dead_end_exposure
     detect: float = 1.0              # P(a non-engaged production command is seen); decoy commands always are
     beta_scale: float = 1.0          # attacker's decoy detection (CAGE 4 "improved decoy detection")
+    collection_persistent: bool = True  # admitted sessions survive service changes
+    quality_exposure: bool = True       # use rho also after stochastic engagement failure
+    topology_active: bool = True
+    edges_per_tick: int = 2             # synthetic command-tick latency, not wall-clock time
+    link_capacity: int = 1              # per directed edge per tick, shared by transfers
+    blocked_edges: tuple = ()
     prep: int = 1                    # ticks a high response must already run before it serves (CAGE 4 durations)
 
     def __post_init__(self):
+        object.__setattr__(self, 'blocked_edges', tuple(tuple(e) for e in self.blocked_edges))
+        if any(len(e) != 2 or any(n not in TOPO.NODES for n in e) for e in self.blocked_edges):
+            raise ValueError('Unknown blocked endpoint')
+        if any(int(v) != v or v < 1 for v in (self.edges_per_tick, self.link_capacity)):
+            raise ValueError('Positive integer network limits required')
         if self.bait not in ('engaged', 'free') or self.collection not in ('own', 'full_image'):
             raise ValueError('unknown world rule')
         if not (0 <= self.dead_end_exposure <= 1 and 0 < self.detect <= 1 and self.beta_scale > 0
@@ -67,7 +59,10 @@ class WorldRules:
     def default(cls):
         return cls(**CFG['world'])
 
-    def to_dict(self): return asdict(self)
+    def to_dict(self):
+        out = asdict(self)
+        out['blocked_edges'] = [list(e) for e in self.blocked_edges]
+        return out
 
 
 def stress_rules(name):
@@ -225,7 +220,9 @@ class Network:
             to = np.zeros(A)
             if s.follow:
                 to[s.follow['dest']] = 1
-            g.append(np.r_[float(s.follow is not None), to, s.follow['role'] / 2 if s.follow else 0.])
+            g.append(np.r_[float(s.follow is not None), to, s.follow['role'] / 2 if s.follow else 0.,
+                s.follow.get('position', 0) / 29 if s.follow else 0.,
+                s.follow.get('wait', 0) / CFG['request_ttl'] if s.follow else 0.])
         result = np.concatenate(g).astype(np.float32)
         if result.shape != (GDIM,):
             raise RuntimeError('Global layout mismatch')
@@ -260,17 +257,23 @@ class Network:
             raise RuntimeError('Finished episode')
         R = self.rules
         proposed = validated_actions(actions); a = proposed.copy()
-        wants = [i for i in [(self.tick + j) % A for j in range(A)] if a[i] in (2, 5)]
+        resident = {s.owner for s in self.active() if R.collection_persistent and s.stage == 2 and not s.burned}
+        order = [(self.tick + j) % A for j in range(A)]
+        wants = [i for i in order if i in resident] + [i for i in order if i not in resident and a[i] in (2, 5)]
         for i in wants[CFG['k']:]:
             a[i] = 0
         self.denials += len(wants[CFG['k']:])
         # A high response serves only after `prep` earlier ticks of the same executed response (default one tick).
         run = np.where(a == self.last, self.run + 1, 1)
         ready = (run > R.prep) & np.isin(a, (2, 5))
-        cost = float(self.costs[a].sum()); reward = -cost
+        cost = float(self.costs[a].sum())
+        # Hosting is independent of the chosen service: retain its K reservation and at least the high-host price.
+        cost += sum(max(0., float(self.costs[5] - self.costs[a[i]])) for i in resident)
+        reward = -cost
+        link_load = {}; network_events = []
         active = self.active(); by = {s.spec.run_id: s for s in active}; transfers = []; dead = set()
         for s in active:
-            if (s.stage == 2 and not (a[s.owner] == 5 and ready[s.owner])) or (s.stage == 1 and s.trap_left <= 0):
+            if (s.stage == 2 and not R.collection_persistent and not (a[s.owner] == 5 and ready[s.owner])) or (s.stage == 1 and s.trap_left <= 0):
                 s.stage = 0; s.owner = -1
         occupied = {s.owner for s in active if s.stage > 0}
         if R.bait == 'free':
@@ -297,7 +300,31 @@ class Network:
             followers = [s for s in active if s.follow is not None]
             shift = self.tick % len(followers) if followers else 0
             for s in followers[shift:] + followers[:shift]:
-                f, s.follow = s.follow, None
+                f = dict(s.follow); s.follow = None
+                if R.topology_active:
+                    path = f.get('path', ())
+                    pos = f.get('position', 0)
+                    blocked = not path or any(tuple(edge) in R.blocked_edges or edge[1] not in TOPO.ADJ.get(edge[0], ())
+                                               for edge in zip(path[pos:], path[pos + 1:]))
+                    moved = 0
+                    if not blocked:
+                        while pos + 1 < len(path) and moved < R.edges_per_tick:
+                            edge = (path[pos], path[pos + 1])
+                            if link_load.get(edge, 0) >= R.link_capacity:
+                                break
+                            link_load[edge] = link_load.get(edge, 0) + 1
+                            pos += 1; moved += 1
+                    f['position'] = pos
+                    f['wait'] = 0 if moved else f.get('wait', 0) + 1
+                    network_events.append(dict(run=s.spec.run_id, path=list(path), position=pos,
+                                               moved=moved, blocked=blocked, wait=f['wait']))
+                    if blocked or f['wait'] >= CFG['request_ttl']:
+                        dead.add(s.spec.run_id); continue
+                    if pos + 1 < len(path):
+                        s.follow = f
+                        if s.spec.run_id in self.requests:
+                            self.requests[s.spec.run_id]['until'] = self.tick + CFG['request_ttl']
+                        continue
                 if self.handoffs and a[f['dest']] == NEED[f['role']] and ready[f['dest']] and f['dest'] not in occupied:
                     s.stage = f['role']; s.owner = f['dest']; s.trap_left = CFG['trap_ticks']
                     s.path.append((f['source'], f['dest'], self.tick)); transfers.append(s.spec.run_id)
@@ -307,7 +334,7 @@ class Network:
         self.labels[:] = 0; self.eng[:] = 0; self.seen[:] = 0; events = []
         beta = self.cfg.beta * R.beta_scale
         for s in active:
-            if s.stage == 2 and not (a[s.owner] == 5 and ready[s.owner]):
+            if s.stage == 2 and not R.collection_persistent and not (a[s.owner] == 5 and ready[s.owner]):
                 s.stage = 0; s.owner = -1
             if s.stage == 1 and s.trap_left <= 0:
                 s.stage = 0; s.owner = -1
@@ -332,7 +359,7 @@ class Network:
             engaged = bool(ag is not None and not s.burned and u[E.U_ENGAGE] < rho)
             exposed = bool(engaged and u[E.U_BURN] < beta * (1 - rho))
             failed = bool(R.failed_exposure and virtual and not engaged and not s.burned
-                          and u[E.U_BURN] < beta * R.failed_scale)
+                          and u[E.U_BURN] < min(1., beta * R.failed_scale * ((1 - rho) if R.quality_exposure else 1.)))
             self.counts['engaged_exposures'] += int(exposed); self.counts['failed_exposures'] += int(failed)
             new = engaged and bool(set(lab) - s.depth)
             if engaged:
@@ -350,11 +377,16 @@ class Network:
                     s.stage = 1; s.owner = ag; s.trap_left = CFG['trap_ticks']; occupied.add(ag)
                     # A confirmed trap warns its collection receiver at once (control plane, no metric).
                     self._request(s, ag, 2)
-                if R.bait == 'engaged' and self.handoffs and d in (3, 4) and stage_before in (0, 1):
+                if R.bait == 'engaged' and self.handoffs and d in (3, 4) and stage_before in (0, 1) and s.follow is None:
                     role = 1 if stage_before == 0 else 2
                     to = self.destination(key, ag, role)
                     if to is not None:
-                        s.follow = dict(source=ag, dest=to, role=role); bait = True; self.counts['follows'] += 1
+                        s.follow = dict(source=ag, dest=to, role=role)
+                        if R.topology_active:
+                            src = TOPO.decoy(ag, stage_before) if stage_before else TOPO.host(key, int(s.spec.positions[t]))
+                            dst = TOPO.decoy(to, role)
+                            s.follow.update(path=TOPO.transfer_route(src, dst, R.blocked_edges), position=0, wait=0)
+                        bait = True; self.counts['follows'] += 1
                 if d in (1, 3, 4) and s.stage == 0:
                     self._request(s, ag, 1)
             # An accepted trap handoff is an observed capture too: advertise collection after this step.
@@ -408,6 +440,8 @@ class Network:
             'state_after': [{'stage': s.stage, 'owner': s.owner, 'trap_left': s.trap_left, 'burned': s.burned,
                 'objective': s.objective, 'done': s.done, 'index': s.t} for s in self.ss],
             'follow_after': [dict(s.follow) if s.follow else None for s in self.ss]})
+        if R.topology_active:
+            self.trace[-1]['network'] = network_events
         return float(reward), self.done, {'streams': events, 'executed': a.tolist(), 'transfers': len(transfers)}
 
     def summary(self):

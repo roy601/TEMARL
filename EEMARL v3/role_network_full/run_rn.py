@@ -32,7 +32,7 @@ sys.path.append(str(REPO / 'EEMARL v2 pilot (exploratory)' / 'concurrent_trainin
 import pool  # noqa: E402
 
 N_CELLS = len(CFG['arms']) * len(CFG['folds']) * len(CFG['seeds'])
-MIN_TESTS = 41
+MIN_TESTS = 54
 
 
 def report_line(kind, text):
@@ -150,7 +150,6 @@ def preflight(device):
 def audit():
     """Every rule on the SELECT draws, then a full byte-for-byte replay. A current audit is only replayed."""
     import rn_rules as RR
-    require_encoders()
     current = (OUT / 'AUDIT.json').exists() and json.loads((OUT / 'AUDIT.json').read_text())['code'] == code_id()
     if not current:
         RR.run(rerun=False)
@@ -379,7 +378,7 @@ def main():
             raise RuntimeError('Start with the supplied wrapper (selftest first)')
         write(lock, frozen)
     if a.stage == 'selftest':
-        suite = unittest.TestSuite(unittest.defaultTestLoader.loadTestsFromName(n) for n in ('test_rn_world', 'test_rn_pipeline'))
+        suite = unittest.TestSuite(unittest.defaultTestLoader.loadTestsFromName(n) for n in ('test_rn_world', 'test_rn_pipeline', 'test_rn_v11'))
         r = unittest.TextTestRunner(verbosity=2).run(suite)
         if r.testsRun < MIN_TESTS or not r.wasSuccessful():
             raise SystemExit(1)

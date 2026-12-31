@@ -7,18 +7,24 @@ controls, not a proof that every uncoordinated policy is worse. If it fails, the
 import gzip
 import json
 import numpy as np
-from rn_common import A, CFG, E, OUT, bundles, code_id, encoder, sha, write, assert_same, pairs
+from rn_common import H, A, CFG, E, OUT, bundles, code_id, encoder, sha, write, assert_same, pairs
 from rn_world import Bank, Network, TRAP, COLLECT, WorldRules, stress_rules
 
 RULES = ('ordinary', 'fixed_1', 'fixed_2', 'fixed_3', 'fixed_4', 'fixed_5',
-         'local_greedy', 'protocol', 'no_handoffs', 'no_requests', 'idle_fixed_1', 'idle_local_greedy')
+         'local_greedy', 'protocol', 'no_handoffs', 'no_requests', 'idle_fixed_1', 'idle_local_greedy',
+         'adaptive_collection', 'adaptive_no_handoffs')
 GATE_REFERENCES = ('fixed_1', 'fixed_2', 'fixed_3', 'fixed_4', 'fixed_5', 'local_greedy', 'no_handoffs', 'no_requests')
 # What the corrections changed (diagnostics, never gate references): the same rule in the uncorrected aarf v0.2
 # world, and with one correction removed at a time.
 DIAGNOSTICS = ('protocol@legacy', 'no_handoffs@legacy', 'local_greedy@legacy',
-               'protocol@no_F1', 'protocol@no_F2', 'protocol@no_F3')
+               'protocol@no_F1', 'protocol@no_F2', 'protocol@no_F3', 'protocol@prior_v10')
+class RuleBank:
+    def features(self, logs):
+        return np.zeros(H, np.float32), 1.
+
+
 METRICS = ('E1', 'P1', 'depth', 'cost', 'cost_per_engaged', 'collection_commands', 'handoffs', 'exposure')
-WITHOUT = {'no_F1': {'bait': 'free'}, 'no_F2': {'collection': 'full_image'}, 'no_F3': {'failed_exposure': False}}
+WITHOUT = {'prior_v10': {'collection_persistent': False, 'quality_exposure': False, 'topology_active': False}, 'no_F1': {'bait': 'free'}, 'no_F2': {'collection': 'full_image'}, 'no_F3': {'failed_exposure': False}}
 
 
 def metric_checks(a, b):
@@ -35,6 +41,9 @@ def actions(x, kind, scorer):
         return np.zeros(A, np.int64)
     if kind.startswith('fixed_'):
         return np.full(A, int(kind[-1]), np.int64)
+    adaptive = kind in ('adaptive_collection', 'adaptive_no_handoffs')
+    if adaptive:
+        kind = 'protocol'
     out = []
     for i, row in enumerate(x):
         if kind in ('idle_fixed_1', 'idle_local_greedy') and row[E.O_SIGHTED] <= 0:
@@ -49,7 +58,8 @@ def actions(x, kind, scorer):
             raise ValueError(kind)
         req = row[E.O_WIRED]
         if row[E.O_LOAD] > 0:
-            op = 5
+            lab = tuple(np.flatnonzero(row[E.O_TECH:E.O_TECH + E.NT]))
+            op = max(range(1, 6), key=lambda a: (scorer.response_score(lab, a), -a)) if adaptive and lab else 5
         elif req > .75 and i in COLLECT:
             op = 5
         elif req > 0 and i in TRAP:
@@ -81,7 +91,7 @@ def world_of(kind, rules=None):
 def play(bank, bs, kind, rules=None):
     out = []
     base = kind.split('@')[0]
-    e = Network(bank, handoffs=base != 'no_handoffs', messages=base != 'no_requests', rules=world_of(kind, rules))
+    e = Network(bank, handoffs=base not in ('no_handoffs', 'adaptive_no_handoffs'), messages=base != 'no_requests', rules=world_of(kind, rules))
     for b in bs:
         e.reset(b)
         while not e.done:
@@ -129,12 +139,12 @@ def gate_from(summaries):
 
 def run(rerun=False, bank_of=None):
     """All rules on the SELECT draws of every (fold, seed). rerun: replay and compare byte for byte."""
-    rows = {}; summaries = {}; hashes = {}
+    episodes = 0; summaries = {}; hashes = {}
     saved = json.loads((OUT / 'AUDIT.json').read_text()) if rerun else None
     if rerun and saved['code'] != code_id():
         raise RuntimeError('Stale audit')
     for f, s in pairs():
-        bank = bank_of(f, s) if bank_of else Bank(encoder(f, s)[0])
+        bank = bank_of(f, s) if bank_of else RuleBank()
         bs = bundles(f, s, CFG['select_repeats'])
         for kind in RULES + DIAGNOSTICS:
             key = f'{f}/s{s}/{kind}'; p = OUT / 'audit_rows' / f / f's{s}' / f'{kind}.json.gz'
@@ -145,7 +155,7 @@ def run(rerun=False, bank_of=None):
                 assert_same(fresh, load_rows(p), key)
             else:
                 save_rows(p, fresh)
-            rows[key] = fresh; summaries[key] = aggregate(fresh); hashes[key] = sha(p)
+            episodes += len(fresh); summaries[key] = aggregate(fresh); hashes[key] = sha(p)
         print(f'AUDIT {f}/s{s}: protocol and all controls complete', flush=True)
     gate = gate_from(summaries)
     passed = all(g['pass'] for g in gate.values())
@@ -158,7 +168,7 @@ def run(rerun=False, bank_of=None):
         if rec != saved:
             raise RuntimeError('Audit analysis changed')
         write(OUT / 'AUDIT_VERIFY.json', {'passed': True, 'gate_passed': passed, 'code': code_id(),
-                                         'episodes': sum(len(v) for v in rows.values())})
+                                         'episodes': episodes})
     else:
         write(OUT / 'AUDIT.json', rec)
         (OUT / 'AUDIT.md').write_text(audit_markdown(rec), encoding='utf-8')

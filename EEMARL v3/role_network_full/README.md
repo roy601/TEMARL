@@ -1,99 +1,70 @@
-# Role network, corrected world: full CAM-LDS run
+# Role network v1.1: audit before training
 
-The role-network study of `EEMARL v3/aarf_v1_pilot` (Tushit Roy), rebuilt as a full CAM-LDS run:
+This revision addresses service persistence, quality-dependent detection and physical handoff transport.
+The original three-fold audit margins and K=2 remain unchanged. It does not promise a coordination advantage.
+Old results/ and results_preview/ are preserved. New output is results_v11/ (preview: results_preview_v11/).
+The numbers in REVIEW.md describe v1.0 development, not this revision.
 
-- 3 folds (S2, S3, S6) × seeds 10–19 × 4 arms = 120 cells.
-- Arms: `v1_MAPPO_CF` (EEMARL: MAPPO with counterfactual credit), `v1_IPPO_CF`, `v1_MAPPO`, `v1_IPPO`.
-- The world corrects three shortcuts of v0.2 (free bait, oracle collection, free hold in decoys) and adds
-  evaluation-only stress worlds in the style of CAGE 4. **Read [REVIEW.md](REVIEW.md) first.**
-
-Tushit's folders are not changed; this folder imports nothing from their results. A test replays the
-uncorrected world step for step against Tushit's code (`test_rn_world.LegacyEquivalence`).
-
-## Run on PC 1
+## PC1: audit only
 
 ```powershell
-cd C:\Users\user5\TEMARL
-git pull --no-rebase --no-edit origin main
-powershell -ExecutionPolicy Bypass -File ".\EEMARL v3\role_network_full\Run-PC1.ps1"
+powershell -ExecutionPolicy Bypass -File ".\EEMARL v3\role_network_full\Run-PC1.ps1" -Device cpu -AuditOnly -PushResults
 ```
 
-| Option | Effect |
-|---|---|
-| (none) | Stops after the audit if the coordination gate fails. This is the default, by design. |
-| `-IgnoreGate` | Continues past a failed gate as an **exploratory** run (the study owner's decision; the summary says so). |
-| `-PushResults` | Commits and pushes `results/` without weights (`*.pt` stay on PC 1). |
-| `-Device cpu` | Everything on the CPU. The default is `cuda`. |
-| `-Workers N` | At most N worker processes (default 20; capped by CPU threads − 2 and free memory / 1.5 GB). |
+The wrapper runs all selftests, then all rule evaluations on S2/S3/S6 seeds 10-19, then exact full replay.
+Exit 3 from the audit means the scientific gate failed, not a program error. It publishes the verified audit
+with -PushResults and stops. -AuditOnly also stops after a passing gate. No encoders or PPO are trained.
+Rules use no history embedding: RuleBank supplies zeros, and a regression test perturbs the whole history /
+reliability block for every rule to confirm unchanged actions. No dummy embedding is used for learned training.
 
-The same command resumes after an interruption: finished encoders, clones, cells and updates are kept.
-A different code version, configuration or device stops with "preserve existing output" (`IDENTITY.json`).
-To restart, move `results/` away; never mix versions.
+## Changes
 
-### Stages
+1. Collection admission still needs an engaged lure, a ready receiver and physical transport. After admission,
+   the session remains assigned to that receiver until the trace ends or exposure occurs. Its six-way response
+   is selected before seeing the next command, charged including the hosting floor below, and scored as executed. Switching to ordinary
+   does not teleport the attacker to production: it yields zero engagement and detection risk. An unprepared
+   high service uses the existing low-service fallback. An admitted collector reserves one K slot even while serving a low response; hosting costs at least
+   the high_persona price per tick (max of hosting and chosen-service price, not their sum). An occupied
+   collector cannot admit another session. There is no free best-response capability.
+2. For an engaged command, detection remains beta*(1-rho). For a failed command inside a decoy it is now
+   beta*failed_scale*(1-rho), clipped at one; rho is the selected response's engagement probability.
+   A high-quality stochastic miss is therefore safer than an incompatible service. This is a declared synthetic
+   model, not an empirically calibrated failure rate or an exact reproduction of AARF Equation 5.
+3. A taken lure creates a transfer along a directed physical route from the current host/decoy to the receiver.
+   Each tick it advances at most two edges; each directed edge permits one transfer hop per tick. Opposite
+   directions have independent capacity. Contenders are served in rotating stream order. A queue with no progress
+   for three ticks fails; a disconnected route fails immediately. A ready, unoccupied receiver is required at arrival.
+   Until arrival the attacker continues its recorded commands at the source, retaining all engagement, goal,
+   cost and detection risks. Transit never skips commands or creates protection/engagement points. Routing state
+   is private simulator / central-critic state; both actors retain identical local inputs. Shadow copies preserve
+   parent state and draws. Link capacity describes transfer signalling, not packet-level production traffic.
 
-| Stage | What it does | Output in `results/` |
-|---|---|---|
-| selftest | 41 unit tests, including the step-for-step equivalence with Tushit's world | `SELFTEST.json` |
-| encoders | 30 history encoders for seeds 10–19: unchanged protocol 1.2 recipe, training and validation runs only, CPU | `ENCODERS.json` |
-| preflight | design checks (120 cells, v1 hyperparameters, pilot BC and gate settings); on `cuda`, runs every GPU operation once in deterministic mode | `PREFLIGHT.json` |
-| audit | every rule on the validation SELECT draws, replayed byte for byte; the coordination feasibility gate (exit 3 = FAIL) | `AUDIT.md`, `AUDIT.json` |
-| clone | the protocol cloned on training runs for each fold and seed; the 2% cloning gate | `GATE.md`, `bc/` |
-| gate | cloning gate replay (training labels rebuilt and compared) | `GATE_VERIFY.json` |
-| smoke | a tiny run, interrupted and resumed, that must match exactly | `SMOKE.json` |
-| run | the 120 cells (KL-anchored PPO from the clone; checkpoint chosen on SELECT draws) | `cells/` |
-| verify | every cell replayed exactly; all rules and the stress worlds on the same REPORT draws | `VERIFY.json`, `MATCHED_RULES.json` |
-| timing | parameter counts; inference time on CPU and GPU | `TIMING.json` |
-| summary | mean ± std, paired contrasts, curves, ablations, stress, failure causes, explainability | `SUMMARY.md`, `summary.json`, `figures/` |
+Production traces retain their recorded zone schedule. Synthetic host placement determines the physical source;
+production commands are not blocked or slowed by this graph. Thus topology now causally affects handoffs,
+not a full enterprise-network traffic simulator. Delay is in command ticks; it is not a measured wall-clock latency.
 
-### Time on PC 1 (estimate from a measurement on the development PC)
+## Audit and sensitivity
 
-One full-size update takes:
+The focal protocol, eight gate references and margins are unchanged: E1 +0.5, P1 +0.03, depth +0.5,
+5% lower cost/engaged, all comparisons in every fold, plus active collection via handoffs.
+The gate still tests this protocol, not every possible coordinated policy.
+Adaptive collection and its no-handoff counterpart are additional diagnostic rules: they choose a service
+from last locally observed labels rather than always high_persona after admission. They do not replace the
+focal protocol or lower its gate. protocol@prior_v10 isolates the previous corrected-world assumptions.
+The legacy v0.2 mode remains step-for-step equivalent to the original pilot.
 
-| Arm | World steps on the CPU | PPO update |
-|---|---:|---:|
-| counterfactual arms | 8–9 s (four shadow steps per honeypot per tick) | 1.4–2.8 s |
-| other arms | ~2 s | 1.4–2.8 s |
+Evaluation-only stress worlds include slower transport, cut collection links, the former worst-case failure risk,
+service/persistence coupling, stealth, higher beta, slower deployment and full-image collection. No claim that
+these parameter values are realistic is made. The rule audit is validation-only; no test attackers are opened.
 
-The GPU shortens only the PPO update; most of the speed comes from running many CPU workers. Estimates:
-- default run, which stops at a failed gate: about 15 minutes;
-- full run with `-IgnoreGate`: about 2–4 hours.
+## Later learned comparison
 
-## Encoders
+Without -AuditOnly the wrapper audits first. Only after a passing gate (or explicit -IgnoreGate) does it train
+30 encoders, check the device, clone, and run 120 cells. Arms are v1_MAPPO, v1_IPPO, and both with CF.
+v1_IPPO has shared parameters and endpoint request messages with a local critic; it is not fully independent
+no-communication IPPO. Identical local actor inputs, team reward, K and main-rollout training budgets are used.
+CF's extra simulator work is separately counted. Models remain local unless separately archived; automatic
+publication includes audit/results text and rows but excludes .pt files. Test access remains closed.
 
-New encoders are needed: none exist for seeds 10–19. They are trained here with the unchanged protocol 1.2
-recipe (`registry.adopt`), on the CPU, about 30 s each. The records live in
-`EEMARL v.1/results_standalone/role_network_full/` (not pushed). Hashes, validation scores and parameter
-counts are in `results/ENCODERS.json`.
-
-## Rules of the study
-
-- Evaluation uses the **validation attacks** of each fold with new draws: a re-confirmation on new draws,
-  not a test on unseen attacks.
-- SELECT draws choose checkpoints and run the gates. REPORT draws give every reported number.
-- The test split is closed in code (`rn_common.test_runs`). It opens only after `CRITERIA.md` is frozen (its
-  sha256 in `rn_common.FROZEN_CRITERIA_SHA`, committed) and a separate instruction (`opentest --open`).
-- The draft decision rule is in [CRITERIA_DRAFT.md](CRITERIA_DRAFT.md); the study owner freezes it.
-- The disclosure for the thesis: the device the PPO updates ran on (stack in every `result.json`).
-
-## Development preview
-
-`preview.json` runs the whole command chain on a small plan (2 folds × 2 seeds, 8 PPO updates, the full
-cloning spec) into `results_preview/`, with its own encoder folder. Its numbers are not results.
-
-```bash
-RN_CONFIG=preview.json python run_rn.py selftest --device cpu   # then encoders, preflight, audit, ...
-```
-
-## Files
-
-| File | Content |
-|---|---|
-| `rn_world.py` | the corrected world (`WorldRules`, stress worlds); `legacy` = v0.2 |
-| `rn_rules.py` | rule policies, audit, feasibility gate |
-| `rn_bc.py` | protocol cloning, label copies, cloning gate |
-| `rn_learning.py`, `rn_train.py` | v1 learners, counterfactual credit, PPO, one cell, exact replay |
-| `rn_stats.py`, `rn_report.py` | paired statistics (v3 revision 1 rule), summary, figures, timing |
-| `run_rn.py`, `Run-PC1.ps1` | stages and the PC 1 wrapper |
-| `test_rn_world.py`, `test_rn_pipeline.py` | unit tests |
-| `config.json`, `topology.json` | study configuration; Tushit's topology, unchanged |
+The audit command below uses CPU so missing CUDA cannot block this encoder-free rule audit. Learned CUDA
+training and replay must still be verified on PC1 before accepting learned results.

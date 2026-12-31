@@ -32,7 +32,7 @@ M = T.M
 CONFIG = Path(os.environ.get('RN_CONFIG') or HERE / 'config.json').resolve()
 CFG = json.loads(CONFIG.read_text(encoding='utf-8'))
 PREVIEW = CONFIG != (HERE / 'config.json').resolve()
-if PREVIEW and not (CFG.get('preview') is True and CFG['results_dir'] != 'results'
+if PREVIEW and not (CFG.get('preview') is True and CFG['results_dir'] not in ('results', 'results_v11')
                     and CFG.get('encoder_dir', 'role_network_full') != 'role_network_full'):
     raise RuntimeError('A preview config needs "preview": true and its own results_dir and encoder_dir')
 if not PREVIEW and (CFG.get('preview') or 'hp_override' in CFG or 'encoder_dir' in CFG):
