@@ -1,0 +1,88 @@
+{
+ "version": "role-network-full-1.0-preview",
+ "preview": true,
+ "results_dir": "results_preview",
+ "encoder_dir": "role_network_full_preview",
+ "folds": [
+  "S3",
+  "S6"
+ ],
+ "seeds": [
+  10,
+  11
+ ],
+ "arms": [
+  "v1_MAPPO_CF",
+  "v1_IPPO_CF",
+  "v1_MAPPO",
+  "v1_IPPO"
+ ],
+ "primary_arm": "v1_MAPPO_CF",
+ "budget": 1024,
+ "k": 2,
+ "trap_ticks": 6,
+ "request_ttl": 3,
+ "goal_loss_penalty": 5.0,
+ "select_repeats": 4,
+ "report_repeats": 8,
+ "world": {
+  "bait": "engaged",
+  "collection": "own",
+  "failed_exposure": true,
+  "failed_scale": 1.0,
+  "dead_end_exposure": 0.4,
+  "detect": 1.0,
+  "beta_scale": 1.0,
+  "prep": 1
+ },
+ "legacy_world": {
+  "bait": "free",
+  "collection": "full_image",
+  "failed_exposure": false
+ },
+ "stress": {
+  "stealthy_attacker": {
+   "detect": 0.5
+  },
+  "better_decoy_detection": {
+   "beta_scale": 2.0
+  },
+  "slow_deployment": {
+   "prep": 2
+  },
+  "lenient_identification": {
+   "failed_scale": 0.5
+  },
+  "full_image_collection": {
+   "collection": "full_image"
+  }
+ },
+ "gate": {
+  "E1": 0.5,
+  "P1": 0.03,
+  "depth": 0.5,
+  "cost_per_engaged_relative": 0.05
+ },
+ "bc": {
+  "scale": 0.125,
+  "episodes": 256,
+  "epochs": 120,
+  "batch": 512,
+  "lr": 0.002,
+  "tolerance": 0.02,
+  "warmup": 2,
+  "release_fraction": 0.25,
+  "anchor": 1.0,
+  "p1_loss": 0.02,
+  "label_copies": {
+   "trap": 8,
+   "other": 1
+  }
+ },
+ "scope": "DEVELOPMENT PREVIEW of the whole command chain on a small plan (2 folds x 2 seeds, 8 PPO updates, full cloning spec). Its numbers are not results; the study run uses config.json.",
+ "hp_override": {
+  "n_envs": 8,
+  "rollout_len": 16,
+  "n_evals": 4
+ }
+}
