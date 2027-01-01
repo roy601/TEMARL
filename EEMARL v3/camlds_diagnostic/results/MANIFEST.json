@@ -1,0 +1,568 @@
+{
+ "caveats": [
+  "Previously used attacks; this is not independent confirmatory evidence.",
+  "S4 target uses the inherited unavailable-zone-to-entry mapping.",
+  "S4/S5/S7 each contain one run, so no within-scenario generalisation estimate.",
+  "Endpoint request/ACK metadata is common local control-plane observation; no peer logs.",
+  "MAPPO+CF versus independent IPPO changes credit AND parameter sharing AND critic information."
+ ],
+ "cells": 168,
+ "config": {
+  "diagnostic_conditions": [
+   "primary",
+   "no_handoffs",
+   "no_packets",
+   "failed_exposure_half",
+   "slow_network"
+  ],
+  "encoders": [
+   "allpos",
+   "gru_allpos",
+   "lstm_allpos",
+   "no_history"
+  ],
+  "evaluate_every": 16,
+  "learners": [
+   "MAPPO_CF",
+   "independent_IPPO"
+  ],
+  "n_envs": 16,
+  "report_repeats": 2,
+  "rollout": 64,
+  "rule_controls": [
+   "fixed_1",
+   "fixed_4",
+   "local_greedy",
+   "protocol",
+   "no_handoffs"
+  ],
+  "scenarios": [
+   "1",
+   "2",
+   "3",
+   "4",
+   "5",
+   "6",
+   "7"
+  ],
+  "scope": "Exploratory environment diagnosis, all recorded CAM-LDS scenarios. Not final thesis confirmation.",
+  "seeds": [
+   10,
+   11,
+   12
+  ],
+  "select_repeats": 2,
+  "updates": 128,
+  "version": "all-scenario-diagnostic-1"
+ },
+ "encoders": 63,
+ "hp": {
+  "clip": 0.2,
+  "critic_hidden": 128,
+  "entropy_coef": 0.01,
+  "gae_lambda": 0.95,
+  "gamma": 0.99,
+  "head_hidden": 64,
+  "huber_delta": 10.0,
+  "lr": 0.0005,
+  "max_grad_norm": 10.0,
+  "n_envs": 16,
+  "n_evals": 10,
+  "n_minibatch": 1,
+  "ppo_epochs": 10,
+  "rollout_len": 64
+ },
+ "identity": "c6612e65a73e16872a79478852fc48a91fae42148a15af2b4c9f8d554ff7dc4f",
+ "scenarios": {
+  "1": [
+   "1_autostart_localaccount",
+   "1_autostart_pam",
+   "1_autostart_sshkey",
+   "1_cron_localaccount",
+   "1_cron_pam",
+   "1_cron_sshkey",
+   "1_pwnkit_localaccount",
+   "1_pwnkit_pam",
+   "1_pwnkit_sshkey",
+   "1_racecondition_localaccount",
+   "1_racecondition_pam",
+   "1_racecondition_sshkey",
+   "1_sudo_localaccount",
+   "1_sudo_pam",
+   "1_sudo_sshkey",
+   "1_validaccount_localaccount",
+   "1_validaccount_pam",
+   "1_validaccount_sshkey"
+  ],
+  "2": [
+   "2_cron",
+   "2_rootkit"
+  ],
+  "3": [
+   "3_ssh_apt",
+   "3_ssh_healthcheck",
+   "3_ssh_puppet",
+   "3_vnc_apt",
+   "3_vnc_healthcheck",
+   "3_vnc_puppet"
+  ],
+  "4": [
+   "4"
+  ],
+  "5": [
+   "5"
+  ],
+  "6": [
+   "6_macro_binary",
+   "6_macro_cron",
+   "6_plugin",
+   "6_screensharing_binary",
+   "6_screensharing_cron"
+  ],
+  "7": [
+   "7"
+  ]
+ },
+ "scope": "Exploratory environment diagnosis, all recorded CAM-LDS scenarios. Not final thesis confirmation.",
+ "splits": {
+  "1": {
+   "condition": "main",
+   "family": "exploratory_scenario_holdout",
+   "fold": "DIAG_S1",
+   "test_runs": [
+    "1_autostart_localaccount",
+    "1_autostart_pam",
+    "1_autostart_sshkey",
+    "1_cron_localaccount",
+    "1_cron_pam",
+    "1_cron_sshkey",
+    "1_pwnkit_localaccount",
+    "1_pwnkit_pam",
+    "1_pwnkit_sshkey",
+    "1_racecondition_localaccount",
+    "1_racecondition_pam",
+    "1_racecondition_sshkey",
+    "1_sudo_localaccount",
+    "1_sudo_pam",
+    "1_sudo_sshkey",
+    "1_validaccount_localaccount",
+    "1_validaccount_pam",
+    "1_validaccount_sshkey"
+   ],
+   "train_runs": [
+    "2_rootkit",
+    "3_ssh_healthcheck",
+    "3_ssh_puppet",
+    "3_vnc_apt",
+    "3_vnc_healthcheck",
+    "3_vnc_puppet",
+    "4",
+    "5",
+    "6_macro_cron",
+    "6_plugin",
+    "6_screensharing_binary",
+    "6_screensharing_cron",
+    "7"
+   ],
+   "val_runs": [
+    "2_cron",
+    "3_ssh_apt",
+    "6_macro_binary"
+   ]
+  },
+  "2": {
+   "condition": "main",
+   "family": "exploratory_scenario_holdout",
+   "fold": "DIAG_S2",
+   "test_runs": [
+    "2_cron",
+    "2_rootkit"
+   ],
+   "train_runs": [
+    "1_autostart_pam",
+    "1_autostart_sshkey",
+    "1_cron_localaccount",
+    "1_cron_pam",
+    "1_cron_sshkey",
+    "1_pwnkit_localaccount",
+    "1_pwnkit_pam",
+    "1_pwnkit_sshkey",
+    "1_racecondition_localaccount",
+    "1_racecondition_pam",
+    "1_racecondition_sshkey",
+    "1_sudo_localaccount",
+    "1_sudo_pam",
+    "1_sudo_sshkey",
+    "1_validaccount_localaccount",
+    "1_validaccount_pam",
+    "1_validaccount_sshkey",
+    "3_ssh_healthcheck",
+    "3_ssh_puppet",
+    "3_vnc_apt",
+    "3_vnc_healthcheck",
+    "3_vnc_puppet",
+    "4",
+    "5",
+    "6_macro_cron",
+    "6_plugin",
+    "6_screensharing_binary",
+    "6_screensharing_cron",
+    "7"
+   ],
+   "val_runs": [
+    "1_autostart_localaccount",
+    "3_ssh_apt",
+    "6_macro_binary"
+   ]
+  },
+  "3": {
+   "condition": "main",
+   "family": "exploratory_scenario_holdout",
+   "fold": "DIAG_S3",
+   "test_runs": [
+    "3_ssh_apt",
+    "3_ssh_healthcheck",
+    "3_ssh_puppet",
+    "3_vnc_apt",
+    "3_vnc_healthcheck",
+    "3_vnc_puppet"
+   ],
+   "train_runs": [
+    "1_autostart_pam",
+    "1_autostart_sshkey",
+    "1_cron_localaccount",
+    "1_cron_pam",
+    "1_cron_sshkey",
+    "1_pwnkit_localaccount",
+    "1_pwnkit_pam",
+    "1_pwnkit_sshkey",
+    "1_racecondition_localaccount",
+    "1_racecondition_pam",
+    "1_racecondition_sshkey",
+    "1_sudo_localaccount",
+    "1_sudo_pam",
+    "1_sudo_sshkey",
+    "1_validaccount_localaccount",
+    "1_validaccount_pam",
+    "1_validaccount_sshkey",
+    "2_rootkit",
+    "4",
+    "5",
+    "6_macro_cron",
+    "6_plugin",
+    "6_screensharing_binary",
+    "6_screensharing_cron",
+    "7"
+   ],
+   "val_runs": [
+    "1_autostart_localaccount",
+    "2_cron",
+    "6_macro_binary"
+   ]
+  },
+  "4": {
+   "condition": "main",
+   "family": "exploratory_scenario_holdout",
+   "fold": "DIAG_S4",
+   "test_runs": [
+    "4"
+   ],
+   "train_runs": [
+    "1_autostart_pam",
+    "1_autostart_sshkey",
+    "1_cron_localaccount",
+    "1_cron_pam",
+    "1_cron_sshkey",
+    "1_pwnkit_localaccount",
+    "1_pwnkit_pam",
+    "1_pwnkit_sshkey",
+    "1_racecondition_localaccount",
+    "1_racecondition_pam",
+    "1_racecondition_sshkey",
+    "1_sudo_localaccount",
+    "1_sudo_pam",
+    "1_sudo_sshkey",
+    "1_validaccount_localaccount",
+    "1_validaccount_pam",
+    "1_validaccount_sshkey",
+    "2_rootkit",
+    "3_ssh_healthcheck",
+    "3_ssh_puppet",
+    "3_vnc_apt",
+    "3_vnc_healthcheck",
+    "3_vnc_puppet",
+    "5",
+    "6_macro_binary",
+    "6_macro_cron",
+    "6_plugin",
+    "6_screensharing_binary",
+    "6_screensharing_cron",
+    "7"
+   ],
+   "val_runs": [
+    "1_autostart_localaccount",
+    "2_cron",
+    "3_ssh_apt"
+   ]
+  },
+  "5": {
+   "condition": "main",
+   "family": "exploratory_scenario_holdout",
+   "fold": "DIAG_S5",
+   "test_runs": [
+    "5"
+   ],
+   "train_runs": [
+    "1_autostart_pam",
+    "1_autostart_sshkey",
+    "1_cron_localaccount",
+    "1_cron_pam",
+    "1_cron_sshkey",
+    "1_pwnkit_localaccount",
+    "1_pwnkit_pam",
+    "1_pwnkit_sshkey",
+    "1_racecondition_localaccount",
+    "1_racecondition_pam",
+    "1_racecondition_sshkey",
+    "1_sudo_localaccount",
+    "1_sudo_pam",
+    "1_sudo_sshkey",
+    "1_validaccount_localaccount",
+    "1_validaccount_pam",
+    "1_validaccount_sshkey",
+    "2_rootkit",
+    "3_ssh_healthcheck",
+    "3_ssh_puppet",
+    "3_vnc_apt",
+    "3_vnc_healthcheck",
+    "3_vnc_puppet",
+    "4",
+    "6_macro_binary",
+    "6_macro_cron",
+    "6_plugin",
+    "6_screensharing_binary",
+    "6_screensharing_cron",
+    "7"
+   ],
+   "val_runs": [
+    "1_autostart_localaccount",
+    "2_cron",
+    "3_ssh_apt"
+   ]
+  },
+  "6": {
+   "condition": "main",
+   "family": "exploratory_scenario_holdout",
+   "fold": "DIAG_S6",
+   "test_runs": [
+    "6_macro_binary",
+    "6_macro_cron",
+    "6_plugin",
+    "6_screensharing_binary",
+    "6_screensharing_cron"
+   ],
+   "train_runs": [
+    "1_autostart_pam",
+    "1_autostart_sshkey",
+    "1_cron_localaccount",
+    "1_cron_pam",
+    "1_cron_sshkey",
+    "1_pwnkit_localaccount",
+    "1_pwnkit_pam",
+    "1_pwnkit_sshkey",
+    "1_racecondition_localaccount",
+    "1_racecondition_pam",
+    "1_racecondition_sshkey",
+    "1_sudo_localaccount",
+    "1_sudo_pam",
+    "1_sudo_sshkey",
+    "1_validaccount_localaccount",
+    "1_validaccount_pam",
+    "1_validaccount_sshkey",
+    "2_rootkit",
+    "3_ssh_healthcheck",
+    "3_ssh_puppet",
+    "3_vnc_apt",
+    "3_vnc_healthcheck",
+    "3_vnc_puppet",
+    "4",
+    "5",
+    "7"
+   ],
+   "val_runs": [
+    "1_autostart_localaccount",
+    "2_cron",
+    "3_ssh_apt"
+   ]
+  },
+  "7": {
+   "condition": "main",
+   "family": "exploratory_scenario_holdout",
+   "fold": "DIAG_S7",
+   "test_runs": [
+    "7"
+   ],
+   "train_runs": [
+    "1_autostart_pam",
+    "1_autostart_sshkey",
+    "1_cron_localaccount",
+    "1_cron_pam",
+    "1_cron_sshkey",
+    "1_pwnkit_localaccount",
+    "1_pwnkit_pam",
+    "1_pwnkit_sshkey",
+    "1_racecondition_localaccount",
+    "1_racecondition_pam",
+    "1_racecondition_sshkey",
+    "1_sudo_localaccount",
+    "1_sudo_pam",
+    "1_sudo_sshkey",
+    "1_validaccount_localaccount",
+    "1_validaccount_pam",
+    "1_validaccount_sshkey",
+    "2_rootkit",
+    "3_ssh_healthcheck",
+    "3_ssh_puppet",
+    "3_vnc_apt",
+    "3_vnc_healthcheck",
+    "3_vnc_puppet",
+    "4",
+    "5",
+    "6_macro_binary",
+    "6_macro_cron",
+    "6_plugin",
+    "6_screensharing_binary",
+    "6_screensharing_cron"
+   ],
+   "val_runs": [
+    "1_autostart_localaccount",
+    "2_cron",
+    "3_ssh_apt"
+   ]
+  }
+ },
+ "ticks_per_cell": 131072,
+ "world": {
+  "arms": [
+   "v1_MAPPO_CF",
+   "v1_IPPO_CF",
+   "v1_MAPPO",
+   "v1_IPPO"
+  ],
+  "bc": {
+   "anchor": 1.0,
+   "batch": 512,
+   "episodes": 256,
+   "epochs": 120,
+   "label_copies": {
+    "other": 1,
+    "trap": 8
+   },
+   "lr": 0.002,
+   "p1_loss": 0.02,
+   "release_fraction": 0.25,
+   "scale": 0.125,
+   "tolerance": 0.02,
+   "warmup": 10
+  },
+  "budget": 524288,
+  "folds": [
+   "S2",
+   "S3",
+   "S6"
+  ],
+  "gamma": 0.99,
+  "gate": {
+   "E1": 0.5,
+   "P1": 0.03,
+   "cost_per_engaged_relative": 0.05,
+   "depth": 0.5
+  },
+  "goal_loss_penalty": 5.0,
+  "k": 2,
+  "legacy_world": {
+   "bait": "free",
+   "collection": "full_image",
+   "collection_persistent": false,
+   "failed_exposure": false,
+   "quality_exposure": false,
+   "topology_active": false
+  },
+  "n_envs": 64,
+  "primary_arm": "v1_MAPPO_CF",
+  "report_repeats": 8,
+  "request_ttl": 3,
+  "results_dir": "results_v11",
+  "rollout": 64,
+  "scope": "validation attacks of each fold (the same attacks as development), new draws from seeds 10-19; not a test on unseen attacks",
+  "seeds": [
+   10,
+   11,
+   12,
+   13,
+   14,
+   15,
+   16,
+   17,
+   18,
+   19
+  ],
+  "select_repeats": 4,
+  "stress": {
+   "better_decoy_detection": {
+    "beta_scale": 2.0
+   },
+   "coupled_collection": {
+    "collection_persistent": false
+   },
+   "disconnected_collection": {
+    "blocked_edges": [
+     [
+      "gw_LAN",
+      "gw_Admin"
+     ],
+     [
+      "gw_User",
+      "gw_Admin"
+     ]
+    ]
+   },
+   "full_image_collection": {
+    "collection": "full_image"
+   },
+   "lenient_identification": {
+    "failed_scale": 0.5
+   },
+   "slow_deployment": {
+    "prep": 2
+   },
+   "slow_network": {
+    "edges_per_tick": 1
+   },
+   "stealthy_attacker": {
+    "detect": 0.5
+   },
+   "worst_case_failure": {
+    "quality_exposure": false
+   }
+  },
+  "ticks": 524288,
+  "trap_ticks": 6,
+  "version": "role-network-full-1.1",
+  "world": {
+   "bait": "engaged",
+   "beta_scale": 1.0,
+   "collection": "own",
+   "collection_persistent": true,
+   "dead_end_exposure": 0.4,
+   "detect": 1.0,
+   "edges_per_tick": 2,
+   "failed_exposure": true,
+   "failed_scale": 1.0,
+   "link_capacity": 1,
+   "prep": 1,
+   "quality_exposure": true,
+   "topology_active": true
+  }
+ }
+}
