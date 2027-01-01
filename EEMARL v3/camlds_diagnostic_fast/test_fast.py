@@ -16,10 +16,32 @@ from test_smoke import fixture_encoder
 
 
 def worker_check(dummy):
-    return F.INSTALLED and F.Bank.features is F.cached_features and isinstance(C.registry.T._batches, F.ResidentBatches)
+    return (F.INSTALLED and F.Bank.features is F.cached_features
+            and isinstance(C.registry.T._batches, F.ResidentBatches)
+            and torch.get_num_threads() == int(os.environ.get('PILOT_THREADS', '1'))
+            and torch.are_deterministic_algorithms_enabled()
+            and not torch.backends.cuda.matmul.allow_tf32 and not torch.backends.cudnn.allow_tf32)
+
+
+def worker_verify(args):
+    key, device, root, opts = args
+    # Deliberately no setup call here, just like the production verify_job.
+    return verify_cell(key, device, Path(root), opts, (None, None))['identity']
 
 
 class FastTests(unittest.TestCase):
+    def test_fresh_verification_worker_matches_saved_training_stack(self):
+        C.setup(); device = os.environ.get('FAST_TEST_DEVICE', 'cpu')
+        with tempfile.TemporaryDirectory(prefix='diag_verification_worker_') as temp:
+            root = Path(temp)
+            key = ('4', 10, 'no_history', 'independent_IPPO')
+            opts = dict(updates=1, n_envs=1, rollout=4, evaluate_every=1, conditions=['primary'])
+            train_cell(key, device, root, opts, (None, None))
+            expected = C.read(cell_dir(key, root) / 'result.json')['identity']
+            with ProcessPoolExecutor(max_workers=1, initializer=F.install) as pool:
+                actual = pool.submit(worker_verify, (key, device, str(root), opts)).result()
+            self.assertEqual(expected, actual)
+
     def setUp(self):
         C.setup()
         self.device = os.environ.get('FAST_TEST_DEVICE', 'cpu')

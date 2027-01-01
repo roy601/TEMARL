@@ -1,5 +1,11 @@
 # Exact-cache acceleration for the ongoing CAM-LDS diagnostic study
 
+## Verification-worker setup fix
+
+The first full run reached verification but a fresh worker computed its stack identity before applying the one-thread/deterministic setup used during training. The acceleration worker initializer now applies the same original setup before any cell check. Saved identities and hashes remain unchanged. A new regression trains a temporary cell and fully verifies it in a newly spawned process with no job-local setup call. The fast tests now contain seven tests. CUDA equivalence is still checked on PC1.
+
+For an already completed training stage, use `-VerifyOnly -PushResults` on `Run-Fast-PC1.ps1`. This runs the acceleration checks, then full verification/report/auto-push, without scheduling training, encoder preparation or rule generation. Missing cells still fail verification rather than being invented or silently skipped. The original acceleration provenance remains preserved; verification runtime sources are additionally recorded in `VERIFICATION_RUNTIME.json`. If identity still differs, the launcher prints the cell key and saved/current stack information for diagnosis.
+
 This launcher accelerates the existing study without editing any file under `camlds_diagnostic/`, the v1 encoder/trainer, or the environment. Its original scientific identity, model architecture, optimizer, batch size, sampler, early-stopping rule, random seeds, precision, training budget, worker thread count and evaluation remain intact. Runtime changes are recorded separately in `results/ACCELERATION.json` and included in the ordinary verification hash manifest.
 
 ## Code bottlenecks found

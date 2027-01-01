@@ -74,6 +74,9 @@ def cached_features(self, logs):
 
 def install():
     global INSTALLED
+    # A fresh verification worker does not call train_cell's setup. Match the
+    # saved training stack BEFORE computing cell identity or running inference.
+    Q.C.setup()
     if not INSTALLED:
         Q.C.registry.T._batches = ResidentBatches()
         Bank.features = cached_features

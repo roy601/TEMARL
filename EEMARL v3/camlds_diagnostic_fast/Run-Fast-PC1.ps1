@@ -2,7 +2,8 @@ param(
     [string]$Python = '',
     [ValidateSet('cuda','cpu')][string]$Device = 'cuda',
     [ValidateRange(1,64)][int]$Workers = 4,
-    [switch]$PushResults
+    [switch]$PushResults,
+    [switch]$VerifyOnly
 )
 $ErrorActionPreference = 'Stop'
 $fast = $PSScriptRoot
@@ -26,7 +27,9 @@ try {
     $lock = [System.IO.File]::Open((Join-Path $pilot '.running.lock'), 'OpenOrCreate', 'ReadWrite', 'None')
     & $Python -u $runner fasttest --device $Device
     if ($LASTEXITCODE -ne 0) { throw 'Acceleration equivalence test failed. Original outputs retained; do not run fast mode.' }
-    foreach ($stage in @('selftest','preflight','smoke','encoders','audit','run','verify','report')) {
+    $stages = @('selftest','preflight','smoke','encoders','audit','run','verify','report')
+    if ($VerifyOnly) { $stages = @('verify','report') }
+    foreach ($stage in $stages) {
         Write-Host "`n>>> ALL-SCENARIO DIAGNOSTIC: $stage" -ForegroundColor Cyan
         & $Python -u $runner $stage --device $Device --workers $Workers
         if ($LASTEXITCODE -ne 0) { throw "Stopped at $stage. Keep all files; rerun the same command to resume. Nothing automatically pushed." }

@@ -18,6 +18,14 @@ def parallel(function, keys, device, workers):
             try:
                 print(f'[{n}/{len(keys)}] {future.result()}', flush=True)
             except Exception:
+                key = futures[future]
+                print('FAILED JOB: ' + str(key), flush=True)
+                if isinstance(key, tuple) and len(key) == 4:
+                    record = F.Q.cell_dir(key) / 'result.json'
+                    if record.exists():
+                        saved = F.Q.C.read(record)
+                        print('Saved training stack: ' + str(saved.get('stack')), flush=True)
+                        print('Configured verification stack: ' + str(F.Q.C.stack(device)), flush=True)
                 for pending in futures:
                     pending.cancel()
                 raise
@@ -42,4 +50,8 @@ if __name__ == '__main__':
             F.Q.C.write(F.Q.OUT / 'ACCELERATION.json', dict(version=1, files=files,
                 changes=['64MiB CUDA encoder-array cache per worker', '2048-entry frozen local-history feature cache'],
                 scientific_source_identity=F.Q.identity(), settings_changed=False))
+        if sys.argv[1] == 'verify':
+            F.Q.C.write(F.Q.OUT / 'VERIFICATION_RUNTIME.json', dict(version=2,
+                files={p.name: F.Q.C.paths.sha_lf(p) for p in F.HERE.glob('*.py')},
+                scientific_source_identity=F.Q.identity(), worker_setup='same deterministic setup as training'))
         R.main()
