@@ -1,0 +1,110 @@
+{
+ "version": "camlds-coordination-v3.0-audit",
+ "written": "2027-01-02",
+ "scope": "Exploratory development audit on the diagnostic report bundles of 7de818e22 (all 7 CAM-LDS scenarios, seeds 10-12). These attacks were used in development; this is not a held-out test and not a thesis confirmation.",
+ "disclosure": [
+  "Written after the v2 audit (gate FAIL; camlds_coordination_v2/FINDINGS.md), which used the same bundles.",
+  "Before this file was written, one code smoke run printed E1/cost/return for 11 rules on 40 S1 seed-10 bundles of the direct world with profiles. The rule list and the gate below had been planned before that run and were not changed after it.",
+  "Before freezing, code smoke runs of the learners (1-2 updates; S4 and S6, seed 10) printed validation E1 values. They are code checks only and were not used for any choice in this file.",
+  "No audit outcome of this version had been computed when this file was frozen (AUDIT_SPEC.lock.json)."
+ ],
+ "population": {
+  "scenarios": ["1", "2", "3", "4", "5", "6", "7"],
+  "seeds": [10, 11, 12],
+  "bundles": "camlds_diagnostic common.bundles(scenario, seed, 'report'): every recorded run of the scenario as the focal stream x 3 validation companions x 2 draws; both streams start at tick 0; the same initial states and command-indexed draws for every policy and world",
+  "focal": "the held-out scenario stream (fold test runs); bundle = both streams"
+ },
+ "services": {
+  "catalogue": "primary",
+  "profiles": {"user": ["desktop", "file", "credential"], "server": ["system", "file", "network"], "admin": ["system", "credential", "network"]},
+  "unsupported": "answered by the profile's primary module",
+  "price": "high-host price costs[5] = 0.5 per tick, one of K=2 high slots, prep 1 tick (switching restarts preparation)",
+  "roles": "profiles serve production hosting at any agent and collection (role 2) at COLLECT nodes; the trap role still needs high_environment",
+  "default_collector": "user",
+  "identity": "services.identity() at freeze time (AUDIT_SPEC.lock.json)"
+ },
+ "unchanged": "K=2, original prices, reward coefficients (proposal reward, depth bonus 1, exposure penalty 5, chain bonus 1, goal-loss penalty 5), exposure settings, topology and timing of role_network_ack",
+ "worlds": {
+  "C1_chain": {"role": "primary", "deployable": true, "rules": {}, "v3": {"lease_cleanup": true, "ack_fresh": true, "auto_trap": false, "profiles": "primary"}, "kind": "existing chain production -> trap -> collector, lease and request fixes, profiles available to every policy"},
+  "C2_direct": {"role": "primary", "deployable": true, "rules": {}, "v3": {"lease_cleanup": true, "ack_fresh": true, "auto_trap": false, "direct_redirect": true, "profiles": "primary"}, "kind": "direct redirect production -> collector, lease and request fixes, profiles available to every policy"},
+  "C1_coverage_narrow": {"role": "sensitivity", "base": "C1_chain", "deployable": true, "rules": {}, "v3": {"lease_cleanup": true, "ack_fresh": true, "auto_trap": false, "profiles": "narrow"}},
+  "C1_coverage_wide": {"role": "sensitivity", "base": "C1_chain", "deployable": true, "rules": {}, "v3": {"lease_cleanup": true, "ack_fresh": true, "auto_trap": false, "profiles": "wide"}},
+  "C1_prep2": {"role": "sensitivity", "base": "C1_chain", "deployable": true, "rules": {}, "v3": {"lease_cleanup": true, "ack_fresh": true, "auto_trap": false, "profiles": "primary", "profile_prep": 2}},
+  "C1_slow_network": {"role": "sensitivity", "base": "C1_chain", "deployable": true, "rules": {"edges_per_tick": 1}, "v3": {"lease_cleanup": true, "ack_fresh": true, "auto_trap": false, "profiles": "primary"}},
+  "C1_failed_half": {"role": "sensitivity", "base": "C1_chain", "deployable": true, "rules": {"failed_scale": 0.5}, "v3": {"lease_cleanup": true, "ack_fresh": true, "auto_trap": false, "profiles": "primary"}},
+  "C1_failed_high": {"role": "sensitivity", "base": "C1_chain", "deployable": true, "rules": {"failed_scale": 1.5}, "v3": {"lease_cleanup": true, "ack_fresh": true, "auto_trap": false, "profiles": "primary"}},
+  "C2_coverage_narrow": {"role": "sensitivity", "base": "C2_direct", "deployable": true, "rules": {}, "v3": {"lease_cleanup": true, "ack_fresh": true, "auto_trap": false, "direct_redirect": true, "profiles": "narrow"}},
+  "C2_coverage_wide": {"role": "sensitivity", "base": "C2_direct", "deployable": true, "rules": {}, "v3": {"lease_cleanup": true, "ack_fresh": true, "auto_trap": false, "direct_redirect": true, "profiles": "wide"}},
+  "C2_prep2": {"role": "sensitivity", "base": "C2_direct", "deployable": true, "rules": {}, "v3": {"lease_cleanup": true, "ack_fresh": true, "auto_trap": false, "direct_redirect": true, "profiles": "primary", "profile_prep": 2}},
+  "C2_slow_network": {"role": "sensitivity", "base": "C2_direct", "deployable": true, "rules": {"edges_per_tick": 1}, "v3": {"lease_cleanup": true, "ack_fresh": true, "auto_trap": false, "direct_redirect": true, "profiles": "primary"}},
+  "C2_failed_half": {"role": "sensitivity", "base": "C2_direct", "deployable": true, "rules": {"failed_scale": 0.5}, "v3": {"lease_cleanup": true, "ack_fresh": true, "auto_trap": false, "direct_redirect": true, "profiles": "primary"}},
+  "C2_failed_high": {"role": "sensitivity", "base": "C2_direct", "deployable": true, "rules": {"failed_scale": 1.5}, "v3": {"lease_cleanup": true, "ack_fresh": true, "auto_trap": false, "direct_redirect": true, "profiles": "primary"}},
+  "B2_oracle_collector": {"role": "bound", "base": "C2_direct", "deployable": false, "rules": {"collection": "full_image"}, "v3": {"lease_cleanup": true, "ack_fresh": true, "auto_trap": false, "direct_redirect": true, "profiles": "primary"}, "kind": "non-deployable upper bound: the collector answers the CURRENT command with its best response"}
+ },
+ "local_controls": ["fixed_0", "fixed_1", "fixed_2", "fixed_3", "fixed_4", "fixed_5", "local_greedy", "local_bigram",
+                    "local_profile:user", "local_profile:server", "local_profile:admin", "local_profile:adaptive", "local_profile:adaptive:visited"],
+ "named_local_controls": {"fixed lure_credential": "fixed_3", "fixed lure_file": "fixed_4", "fixed low_network": "fixed_1", "strong past-only local rules": ["local_greedy", "local_bigram"], "local rule with the bounded collector": ["local_profile:user", "local_profile:server", "local_profile:admin", "local_profile:adaptive", "local_profile:adaptive:visited"]},
+ "coordinated_rules": ["coord:lure_file", "coord:greedy", "coord:lure_file+persona_collector",
+                       "coord:lure_file+profile:user", "coord:lure_file+profile:server", "coord:lure_file+profile:admin",
+                       "coord:lure_file+profile:adaptive", "coord:greedy+profile:adaptive", "coord:lure_file+profile:adaptive+always_ready"],
+ "chain_only_rules": ["protocol"],
+ "rule_definitions": {
+  "information": "every rule reads only its own row of world.local() (own labels and request classes of the commands it handled LAST tick, its last executed action or profile, engagement, warning flag, occupancy, clock, endpoint lease fields), its own endpoint packets and its own past log; bigram statistics from the fold's training runs only (rules_v3.py; tested in test_v3.InformationBoundary)",
+  "fixed_k": "every agent plays action k every tick",
+  "local_greedy / local_bigram": "v2 local rules: best single response for the labels handled last tick (greedy) or for the training-run bigram prediction",
+  "local_profile:<p>": "host profile p while I handled a command last tick, else lure_file (4)",
+  "local_profile:adaptive": "as above, the profile that supports most request classes I handled last tick; ties keep the current profile, then catalogue order (user, server, admin); default user",
+  "local_profile:adaptive:visited": "adaptive, triggered by a non-empty own log (sticky) instead of last tick",
+  "coord:<base>": "v2 corrected protocol (rules_v2.Coordinated, identical actions, tested): production plays lure_file (lure_file) or the greedy best response (greedy) and lures only while holding an ACK lease; receivers prepare when warned; collector 'predict' = high_persona while waiting, best single response while hosting",
+  "+persona_collector": "collector fixed high_persona",
+  "+profile:<p>": "collector = bounded profile p while waiting, reserved and hosting",
+  "+profile:adaptive": "collector starts as user; while hosting it switches only when its profile supports none of the hosted session's last request classes (switching restarts preparation and is answered as low_network while unready)",
+  "+always_ready": "timing control: receivers keep their receiving service without reading warnings (direct: agents 1 and 3 run the collector; chain: agent 1 high_environment, agent 3 the collector)",
+  "protocol": "parent role_network_ack protocol (chain worlds only)"
+ },
+ "named_coordinated_rules": {"direct redirect (existing collector)": "C2_direct coord:lure_file, coord:greedy, coord:lure_file+persona_collector", "existing chain": "C1_chain coord:lure_file, coord:greedy and the parent protocol", "chain with the new collector": "C1_chain and C2_direct coord:*+profile:*", "timing control": "coord:lure_file+profile:adaptive+always_ready"},
+ "controls": {
+  "no_handoff": "every coordinated rule is also run with handoffs=False in the same world (matching twin)",
+  "messages_off": "primary worlds only: every coordinated rule is also run with messages=False. This removes warnings, endpoint packets AND the ACK handshake; it is a handshake control, not a pure information intervention",
+  "sensitivity_worlds": "local controls and coordinated rules with handoffs on and off (no messages_off)",
+  "bound_world": "coordinated rules with handoffs on and off; its local frontier is that of C2_direct"
+ },
+ "metrics": {
+  "focal": ["E1", "P1 (eligible streams only; NA if none)", "technique depth", "exposure"],
+  "bundle": ["E1", "P1", "depth", "exposure", "joint protection", "cost per bundle", "cost per engaged command", "team return", "productive collection (engaged collection commands)", "dwell (collection commands per admitted stream)", "handoffs"],
+  "funnel": "requests created -> receiver prepared -> ACK -> lure -> transfer -> admission -> protection; first failure of every request instance with denominators; request-ticks without ACK by reason; dead-end causes; profile handling (supported, fallback, unready)",
+  "aggregation": "macro mean over the 7 scenarios of the seed-pooled scenario mean (P1 over the eligible scenarios); per-scenario tables are reported separately"
+ },
+ "gate": {
+  "frontier": "all local controls of the same world, including the local rules with the bounded collector (matched capability)",
+  "dominance_inputs": "focal E1, focal P1 and focal depth (higher is better) against bundle cost per bundle (lower is better), as in v2",
+  "G1_mechanism_used": {"handoffs_per_bundle_min": 0.25},
+  "G2_handoffs_cause_the_gain": "revision-1 form retained from v2: the handoffs-OFF twin is dominated by the local frontier while the rule with handoffs ON is not. The declared v2 form (team return, E1 and P1 strictly above the twin) is also reported",
+  "G3_not_cost_dominated": "revision-1 form retained from v2: no point or two-rule mixture of local controls has E1, P1 and depth all >= at cost <= the rule. The declared equal-cost form is also reported",
+  "G4_reward_aligned": "team return strictly above every local control in the same world (retained unchanged from v2)",
+  "pass": "at least one deployable coordinated rule with handoffs on in a PRIMARY world passes G1-G4 under the revision-1 forms or under the declared forms. Sensitivity and bound worlds are reported and can never pass",
+  "useful_tradeoff": "reported separately and NOT gating: G1 and G2 and G3 (revision-1 forms), i.e. a non-dominated performance-cost point created by handoffs",
+  "justification": "All v2 margins are retained. The only change is the frontier: it now contains local rules with the same bounded collector, because adding the capability only to the chain would invalidate the comparison.",
+  "on_fail": "results/<machine>/audit/STOP.json with the exact blocker; no training",
+  "on_pass": "the conditional three-arm pilot below"
+ },
+ "verification": "the complete audit is replayed episode by episode; every trace hash and every aggregate must be identical before the gate is read",
+ "pilot": {
+  "runs_only_if": "audit verified AND gate passed",
+  "world": "the primary world containing the passing rule with the highest team return (tie: C2_direct)",
+  "learners": {"MAPPO": "shared actor, centralized critic, standard team GAE actor advantage, no CF branches",
+               "MAPPO_CF": "the same actor/critic architecture and settings, counterfactual actor advantage (one branch per agent with its action set to ordinary)",
+               "IPPO": "four separate actors, local critics, optimizers, value normalizers and minibatch RNGs; no CF, no centralized value"},
+  "encoder": "gru_allpos, frozen; the verified camlds_diagnostic encoder of the same fold and seed (provenance checked); no retraining",
+  "scenarios": ["1", "3", "6"],
+  "scenario_reason": "S1 largest (18 runs), S3 the only scenario that crosses zones before its target, S6 the only scenario where a coordinated rule raised P1 in v2",
+  "seeds": [10, 11, 12],
+  "budget": {"updates": 128, "n_envs": 16, "rollout": 64, "evaluate_every": 16},
+  "selection": "validation bundles only (common.bundles(s, seed, 'select')): highest E1, then P1, then the earliest update; update 0 is never selected",
+  "report": "report bundles (the audit population of the three scenarios); initial, final and selected policies; conditions primary, no_handoffs and no_packets",
+  "saved": "initial/final/selected weights, learning curves, per-update diagnostics (proposed/executed actions, CF branches and overwritten alternatives), evaluation rows with reward components and funnel counts",
+  "questions": ["do the learners acquire coordination: handoffs per bundle of the selected policy, and its primary minus no_handoffs evaluation", "incremental effect of CF: MAPPO_CF minus MAPPO per scenario and seed (9 pairs, descriptive, no significance claim)"],
+  "not_launched": "the 12-combination experiment"
+ },
+ "amendments": []
+}
