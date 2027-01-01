@@ -30,6 +30,8 @@ def main():
     checks['audit_condition_digests_equal'] = d_dev['digests'] == d_pc1['digests']
     g_dev = json.load(open(DEV / 'stage3' / 'GATE.json')); g_pc1 = json.load(open(PC1 / 'stage3' / 'GATE.json'))
     checks['gate_equal'] = g_dev == g_pc1
+    checks['config_equal'] = json.load(open(DEV / 'stage3' / 'audit.json'))['config_sha256'] == \
+        json.load(open(PC1 / 'stage3' / 'audit.json'))['config_sha256'] == lf_sha(HERE / 'config.json')
     v = json.load(open(PC1 / 'stage1' / 'VERIFY_CLAIMS.json'))
     checks['claims_all_agree'] = v['passed'] == v['total'] == json.load(open(DEV / 'stage1' / 'VERIFY_CLAIMS.json'))['total']
     led = json.load(open(PC1 / 'stage1' / 'LEDGER.json'))

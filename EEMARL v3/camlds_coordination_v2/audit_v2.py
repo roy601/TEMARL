@@ -302,7 +302,8 @@ def main():
     bound_pass = [v for v in verdicts if not v['deployable'] and (v['passes'] or v['passes_declared'])]
     gate = dict(passed=bool(deployable_pass), deployable_passing=deployable_pass, bound_passing=bound_pass,
                 runtime_s=round(runtime, 1), episodes=sum(f['bundles'] for f in funnels.values()))
-    result = dict(config_sha256=hashlib.sha256((HERE / 'config.json').read_bytes()).hexdigest(),
+    # line endings normalised so that a CRLF checkout (git core.autocrlf) gives the same identity
+    result = dict(config_sha256=hashlib.sha256((HERE / 'config.json').read_bytes().replace(b'\r\n', b'\n')).hexdigest(),
                   table={f'{w}|{c}': v for (w, c), v in table.items()},
                   per_scenario={f'{w}|{c}': v for (w, c), v in per_scenario.items()},
                   funnels={f'{w}|{c}': v for (w, c), v in funnels.items()}, verdicts=verdicts, gate=gate)
