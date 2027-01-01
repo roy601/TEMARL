@@ -11,6 +11,11 @@ from rn_learning import torch_save, checked_load
 from evaluation import evaluate
 
 
+def exact_weights_equal(actual, saved):
+    """Checkpoint loading maps to CPU; compare exact values on CPU on every stack."""
+    return torch.equal(actual.detach().cpu(), saved.detach().cpu())
+
+
 def settings():
     return dict(updates=CFG['updates'], n_envs=CFG['n_envs'], rollout=CFG['rollout'],
                 evaluate_every=CFG['evaluate_every'], conditions=CFG['diagnostic_conditions'])
@@ -149,7 +154,7 @@ def verify_cell(key, device, root=OUT, opts=None, supplied=None, rerun=True):
         net.load(ck['net'])
         if label == 'initial':
             for k, value in initial_expected['actors'].items():
-                if not torch.equal(value, ck['net']['actors'][k]):
+                if not exact_weights_equal(value, ck['net']['actors'][k]):
                     raise RuntimeError('Wrong initial actor')
         for condition in opts['conditions'] if label == 'selected' else ['primary']:
             rows = load_rows(dest / f'{label}_{condition}.json.gz')

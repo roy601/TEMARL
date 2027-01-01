@@ -1,5 +1,9 @@
 # Implementation review
 
+## PC1 CUDA smoke correction
+
+The first PC1 launch passed 20 selftests but stopped in smoke before protocol encoder fitting or scientific training. Initial actor verification compared a CUDA tensor with the CPU checkpoint loaded by `checked_load`. Exact comparison now moves both tensors to CPU, with no tolerance or skipped check. A smoke-only launch may archive its previous manifest/check metadata and rerun corrected code; existing cell, encoder or audit output prevents this migration. Regression checks cover exact comparison and metadata preservation/refusal. Local CPU checks cannot certify the CUDA stack; the PC1 device smoke remains required.
+
 Scope: environment-development diagnostics, not thesis confirmation. Only this new folder was changed.
 
 ## Decisions after inspecting the existing code

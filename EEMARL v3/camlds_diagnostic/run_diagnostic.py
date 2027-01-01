@@ -17,7 +17,23 @@ def prepare():
     path = OUT / 'MANIFEST.json'
     current = manifest()
     if path.exists():
-        C.assert_same(C.read(path), current, 'study identity')
+        previous = C.read(path)
+        if previous != current:
+            # A smoke-only failed launch has no scientific outputs to mix. Keep its
+            # metadata and permit corrected code to rerun tests. Never migrate cells.
+            if any((OUT / name).exists() for name in ('cells', 'encoders', 'audit')):
+                C.assert_same(previous, current, 'study identity; existing artifacts retained')
+            archive = OUT / 'pretraining_history' / C.sha(path)
+            archive.mkdir(parents=True, exist_ok=True)
+            for name in ('MANIFEST.json', 'selftest.json', 'smoke.json'):
+                source = OUT / name
+                if source.exists():
+                    target = archive / name
+                    if target.exists():
+                        C.assert_same(C.read(target), C.read(source), 'archived launch metadata')
+                    else:
+                        shutil.copy2(source, target)
+            C.write(path, current)
     else:
         C.write(path, current)
     return current

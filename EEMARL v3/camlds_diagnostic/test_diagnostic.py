@@ -11,6 +11,33 @@ from evaluation import evaluate, COST_GROUPS
 
 
 class DiagnosticTests(unittest.TestCase):
+    def test_checkpoint_comparison_is_exact_and_device_independent(self):
+        from train import exact_weights_equal
+        x = torch.tensor([1., 2.])
+        self.assertTrue(exact_weights_equal(x, x.clone()))
+        self.assertFalse(exact_weights_equal(x, x + .001))
+        if torch.cuda.is_available():
+            self.assertTrue(exact_weights_equal(x.cuda(), x))
+            self.assertFalse(exact_weights_equal(x.cuda(), x + .001))
+
+    def test_smoke_only_manifest_upgrade_preserves_old_launch_and_refuses_cells(self):
+        import tempfile
+        from pathlib import Path
+        import run_diagnostic as runner
+        with tempfile.TemporaryDirectory() as temp, patch.object(runner, 'OUT', Path(temp)), patch.object(runner, 'manifest', lambda: {'identity': 'new'}):
+            root = Path(temp)
+            C.write(root / 'MANIFEST.json', {'identity': 'old'})
+            C.write(root / 'smoke.json', {'passed': False})
+            runner.prepare()
+            self.assertEqual(C.read(root / 'MANIFEST.json'), {'identity': 'new'})
+            archived = list((root / 'pretraining_history').glob('*/smoke.json'))
+            self.assertEqual(len(archived), 1)
+            self.assertFalse(C.read(archived[0])['passed'])
+            (root / 'cells').mkdir()
+            with patch.object(runner, 'manifest', lambda: {'identity': 'another'}):
+                with self.assertRaises(RuntimeError):
+                    runner.prepare()
+
     @classmethod
     def setUpClass(cls):
         C.setup()
