@@ -1,0 +1,179 @@
+{
+ "version": "camlds-coordination-v2.0",
+ "parent": {
+  "commit": "7de818e22",
+  "study": "camlds_diagnostic (all-scenario-diagnostic-1)",
+  "physics": "role_network_ack/ack_world.py"
+ },
+ "scope": "Exploratory development audit on the diagnostic report bundles (all 7 scenarios, seeds 10-12). Not a held-out test and not a thesis confirmation.",
+ "population": {
+  "scenarios": [
+   "1",
+   "2",
+   "3",
+   "4",
+   "5",
+   "6",
+   "7"
+  ],
+  "seeds": [
+   10,
+   11,
+   12
+  ],
+  "bundles": "camlds_diagnostic common.bundles(s, seed, 'report'): every focal run x 3 validation companions x 2 draws; both streams start at tick 0"
+ },
+ "worlds": {
+  "W0_parent": {
+   "rules": {},
+   "v2": {},
+   "deployable": true,
+   "kind": "parent physics, unchanged (hash-checked against the saved PC 1 audit)"
+  },
+  "W1_lease_fix": {
+   "rules": {},
+   "v2": {
+    "lease_cleanup": true
+   },
+   "deployable": true,
+   "kind": "correction: stale ACK leases released"
+  },
+  "W2_lease_fix_no_auto_trap": {
+   "rules": {},
+   "v2": {
+    "lease_cleanup": true,
+    "auto_trap": false
+   },
+   "deployable": true,
+   "kind": "correction + declared model choice: traps start only through a handoff"
+  },
+  "W3_direct_redirect": {
+   "rules": {},
+   "v2": {
+    "lease_cleanup": true,
+    "auto_trap": false,
+    "direct_redirect": true
+   },
+   "deployable": true,
+   "kind": "declared single-hop alternative: production lure -> collector"
+  },
+  "U0_parent_oracle_collector": {
+   "rules": {
+    "collection": "full_image"
+   },
+   "v2": {},
+   "deployable": false,
+   "kind": "upper bound: the collector answers the CURRENT command with its best response (needs the unseen command)"
+  },
+  "U3_direct_oracle_collector": {
+   "rules": {
+    "collection": "full_image"
+   },
+   "v2": {
+    "lease_cleanup": true,
+    "auto_trap": false,
+    "direct_redirect": true
+   },
+   "deployable": false,
+   "kind": "upper bound on W3"
+  },
+  "S3_failed_half": {
+   "rules": {
+    "failed_scale": 0.5
+   },
+   "v2": {
+    "lease_cleanup": true,
+    "auto_trap": false,
+    "direct_redirect": true
+   },
+   "deployable": false,
+   "kind": "assumption sensitivity on W3: failed-decoy exposure halved"
+  },
+  "S3_failed_zero": {
+   "rules": {
+    "failed_scale": 0.0
+   },
+   "v2": {
+    "lease_cleanup": true,
+    "auto_trap": false,
+    "direct_redirect": true
+   },
+   "deployable": false,
+   "kind": "assumption sensitivity on W3: failed decoy responses never expose (free riskless holding)"
+  },
+  "S3_fast_network": {
+   "rules": {
+    "edges_per_tick": 4
+   },
+   "v2": {
+    "lease_cleanup": true,
+    "auto_trap": false,
+    "direct_redirect": true
+   },
+   "deployable": false,
+   "kind": "assumption sensitivity on W3: 4 edges per tick (no in-flight command)"
+  },
+  "S2_failed_zero": {
+   "rules": {
+    "failed_scale": 0.0
+   },
+   "v2": {
+    "lease_cleanup": true,
+    "auto_trap": false
+   },
+   "deployable": false,
+   "kind": "assumption sensitivity on W2"
+  }
+ },
+ "local_controls": [
+  "fixed_0",
+  "fixed_1",
+  "fixed_2",
+  "fixed_3",
+  "fixed_4",
+  "fixed_5",
+  "local_greedy",
+  "local_bigram"
+ ],
+ "coordinated_rules": [
+  "coord:lure_file",
+  "coord:greedy",
+  "coord:bigram",
+  "coord:lure_file+persona_collector",
+  "coord:lure_file+lure_trap",
+  "coord:lure_file+always_ready"
+ ],
+ "communication_controls": {
+  "rules": [
+   "coord:lure_file",
+   "coord:greedy",
+   "coord:bigram"
+  ],
+  "note": "messages=False removes warnings, packets AND the ACK handshake; it is not a pure information intervention"
+ },
+ "parent_protocol_worlds": [
+  "W0_parent",
+  "W1_lease_fix",
+  "W2_lease_fix_no_auto_trap",
+  "U0_parent_oracle_collector"
+ ],
+ "gate": {
+  "statement": "Useful coordination is demonstrated only if at least one deployable coordinated rule with handoffs ON, in a deployable world, meets G1-G4 on the macro mean over the 7 scenarios (P1 over the 6 eligible scenarios), on the same draws.",
+  "G1_mechanism_used": {
+   "handoffs_per_bundle_min": 0.25
+  },
+  "G2_handoffs_cause_the_gain": "team return, E1 and P1 strictly above the same rule with handoffs OFF in the same world",
+  "G3_not_cost_dominated": "no local control and no cost-matched mixture of two local controls has E1, P1 and depth all >= at cost/bundle <= the rule",
+  "G4_reward_aligned": "team return strictly above every local control in the same world (otherwise both learners are expected to converge to local play, as in 7de818e22)",
+  "bounds": "U*/S* worlds are non-deployable or assumption changes; they are reported as bounds and can never pass the gate",
+  "on_fail": "write results/stage3/STOP.json with the exact blocker; Stage 4 (pilot) and Stage 5 (12-combination run) are not built or launched",
+  "declared_after": "exploratory probes on these same development bundles; a FAIL is conservative, a PASS would only open a small matched pilot",
+  "revision_1": {
+   "when": "2027-01-01, after the first full audit run (same code, same draws); recorded, not hidden",
+   "G2": "the same rule with handoffs OFF is dominated by the local frontier while the rule with handoffs ON is not (handoffs lift it above the frontier). Declared G2 (return, E1 and P1 all above the handoffs-off twin) is still reported.",
+   "G3": "stricter: dominated also by any CHEAPER two-rule mixture, not only one at exactly equal cost. Declared G3 is still reported.",
+   "effect": "the gate result is reported under both definitions; G4 is unchanged"
+  }
+ },
+ "final_experiment_design": "MANIFEST_12.json (blocked until the gate passes)"
+}

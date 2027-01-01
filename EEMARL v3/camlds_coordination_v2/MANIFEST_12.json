@@ -1,0 +1,38 @@
+{
+ "name": "CAM-LDS final comparison, 12 combinations (4 actor inputs x 3 learners)",
+ "status": "BLOCKED",
+ "blocked_by": "results/stage3/STOP.json (Stage 3 gate FAIL, 2027-01-01): no deployable coordinated behaviour is useful and reward-aligned in any declared world",
+ "runnable": false,
+ "unblock_requires": [
+  "a world (current or newly declared and justified) whose Stage 3 gate passes on development data",
+  "a passing small matched learning pilot (Stage 4) with the same three learners",
+  "an explicit owner instruction to freeze and launch"
+ ],
+ "actor_inputs": {
+  "Transformer": {"encoder_key": "allpos", "frozen_from": "camlds_diagnostic encoders (reuse if the observation layout is unchanged; world_v2 keeps it)"},
+  "GRU": {"encoder_key": "gru_allpos", "frozen_from": "same"},
+  "LSTM": {"encoder_key": "lstm_allpos", "frozen_from": "same"},
+  "NoHistory": {"encoder_key": "no_history", "note": "no sequence embedding; keeps last observed labels and operational fields"}
+ },
+ "learners": {
+  "plain_MAPPO": {"actor": "one shared actor for the 4 agents", "critic": "one centralized critic (same global state as MAPPO_CF)", "actor_advantage": "team GAE", "cf_branches": 0,
+                   "implementation": "NOT BUILT. camlds_diagnostic/learning.py ties central critic and CF together (line 31: self.central = self.cf = name == 'MAPPO_CF'); a variant with central=True, cf=False is required"},
+  "MAPPO_CF": {"actor": "identical to plain_MAPPO", "critic": "identical to plain_MAPPO", "actor_advantage": "one-step counterfactual credit r - r_alt + gamma[(1-d)V(s') - (1-d_alt)V(s'_alt)], ordinary alternative per agent per tick", "cf_branches": "ticks x 4",
+               "only_difference_from_plain_MAPPO": "the actor advantage"},
+  "independent_IPPO": {"actor": "4 separate actors", "critic": "4 separate local critics", "optimizers": "4 actor/critic pairs", "value_normalizers": 4, "minibatch_rng": "4 separate streams", "cf_branches": 0, "central_information": "none"}
+ },
+ "matching_rules": [
+  "identical local actor information for all learners (same 7 endpoint fields); only MAPPO critics see global state",
+  "identical team reward, world, bundles, budgets (on-policy ticks), seeds, evaluation and selection rule",
+  "report parameter counts, sharing (1 vs 4 networks) and simulator work (CF branches) per learner",
+  "no BC teacher, curriculum or extra tuning for one learner only",
+  "handle CF branches overwritten by reservations (FINDINGS F10): log them; do not count them as interventions"
+ ],
+ "evaluation": {"population": "frozen before the run; development bundles may not be reused as a confirmatory test", "endpoints": ["E1", "P1 (NA preserved)", "depth", "cost/bundle", "cost per engaged", "team return"], "statistics": "sampling hierarchy attacks > scenarios > seeds > draws; no draws counted as attacks"},
+ "engineering": {
+  "checkpoints": "immutable versioned payload + verified manifest pointer; keep the previous valid generation; interruption test between every write/rename",
+  "replay": "exact full replay verification of every cell before any push; stack identity enforced",
+  "push": "results and weights pushed automatically only after verification passes; pull --no-rebase first",
+  "pc1_command": "not issued while blocked"
+ }
+}
