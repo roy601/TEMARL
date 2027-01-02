@@ -3,9 +3,9 @@
 A third, independent Linux-CTF corpus to **verify** the CasinoLimit result: the KYPO shell-command dataset
 (Švábenský, Vykopal, Seda, Čeleda, *Data in Brief* 38:107398, 2021; Zenodo record **8136017**, CC BY 4.0).
 
-**Step 3a (this folder) is built and self-tested. The labelling protocol is still a DRAFT — freeze it before any
-model, split or score.** See [`LABELING_PROTOCOL.md`](LABELING_PROTOCOL.md) for the full specification and the measured
-coverage.
+**Step 3a (this folder) is built, self-tested, and the labelling protocol is FROZEN (2027‑01‑02).** See
+[`LABELING_PROTOCOL.md`](LABELING_PROTOCOL.md) for the full specification, the pinned file hashes, and the measured
+coverage. Step 3b (step builder, split, world) may now be built against it.
 
 ## Get the data (not committed; 402 KB)
 
@@ -32,10 +32,10 @@ argument.
 | File | What it does |
 |---|---|
 | `kypo_source.py` | reads the zip: integrity check, topology check, UTC time order, zone by IP. Reads only. |
-| `kypo_label.py` | the rule labeller (command → set of CasinoLimit's 66 ATT&CK techniques). DRAFT. |
+| `kypo_label.py` | the rule labeller (command → set of CasinoLimit's 66 ATT&CK techniques). FROZEN 1.0. |
 | `kypo_audit.py` | label-coverage audit, the stratified 400-command sample, and Cohen's κ. |
 | `test_kypo.py` | 25-check self-test (determinism, zone rule, vocabulary, κ maths, sample size). |
-| `LABELING_PROTOCOL.md` | the protocol to freeze. |
+| `LABELING_PROTOCOL.md` | the frozen protocol (status, pinned hashes, revision log). |
 
 ## Not built yet (Step 3b+, after the protocol is frozen)
 

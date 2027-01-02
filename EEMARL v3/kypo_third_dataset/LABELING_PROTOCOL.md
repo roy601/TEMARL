@@ -1,9 +1,22 @@
-# KYPO third-dataset labelling protocol (EEMARL v3, Step 3) — DRAFT
+# KYPO third-dataset labelling protocol (EEMARL v3, Step 3) — FROZEN
 
-**Status: DRAFT.** This document must be reviewed and frozen (a committed SHA, like CRITERIA_v3) **before** any model,
-split, or score is computed on KYPO. It defines how raw KYPO shell commands become the same kind of labelled,
-zoned, time-ordered step corpus as `casinolimit_real/out/steps.jsonl`, so the frozen CL‑D1.0 world and encoder read it
-unchanged.
+**Status: FROZEN 2027‑01‑02.** This document and the rule labeller it governs are fixed. Any change from here on is a
+new, separately recorded revision (noted in Section 9) — never a silent edit. It defines how raw KYPO shell commands
+become the same kind of labelled, zoned, time-ordered step corpus as `casinolimit_real/out/steps.jsonl`, so the frozen
+CL‑D1.0 world and encoder read it unchanged.
+
+**Frozen artifacts** (SHA‑256 over LF‑normalised bytes, so the hash is independent of Git's line-ending checkout):
+
+| File | SHA‑256 (LF-normalised) |
+|---|---|
+| `kypo_source.py` | `04f71d5db1732798407eb904ff949a2dd277ffdd5ccfb7c2bb21cf65717fc509` |
+| `kypo_label.py`  | `df530d37a42e398c0f65f308b024d761395bc53ade0ffa25faf1b32ded747679` |
+| `kypo_audit.py`  | `8614b2619ec70c069dd5962255bbab8d34c41012cf6221cdb952a14eb4a7c8ba` |
+| `test_kypo.py`   | `937e3da9bf73810f9b6ed42ba1071248a78e8ff958f2cd3dced914e3d89b8333` |
+
+Verify with: `python -I -c "import hashlib; print(hashlib.sha256(open('kypo_label.py','rb').read().replace(b'\r\n',b'\n')).hexdigest())"`.
+The self-test (`test_kypo.py`) passed 25/25 at freeze time. The coverage numbers in Section 5 were measured against the
+pinned `data.zip` (Section 2) at freeze time and do not change unless a Section 9 revision re-measures them.
 
 Written for: the thesis committee and the two human labellers (Apurba Roy and Tushit Roy).
 
@@ -32,7 +45,8 @@ primary result. Its labels being thesis-made, not author-provided, is the reason
   anything else.
 * Citation (required by CC BY): V. Švábenský, J. Vykopal, P. Seda, P. Čeleda. *Dataset of shell commands used by
   participants of hands-on cybersecurity training.* Data in Brief 38:107398, 2021. doi:10.1016/j.dib.2021.107398.
-* 275 sandbox files, 21,108 command records, 7 training scenarios (House of cards, Junior hacker, Junior hacker
+* 267 sandbox command files (plus 7 `topology.yml` and 1 readme = 275 zip entries), 21,108 command records, 7 training
+  scenarios (House of cards, Junior hacker, Junior hacker
   adaptive, Locust 3302, SQL injection, Secret laboratory, Webmin exploit practice).
 
 ## 3. Unit, order and zone (`kypo_source.py`)
@@ -72,9 +86,9 @@ This is the "যে যন্ত্রে চলেছে" (the machine it ran o
 
 `kypo_label.verify()` checks that every technique any rule can emit is one of the 66.
 
-## 5. Measured coverage (rule labeller 0.1 DRAFT, for review — not a frozen number)
+## 5. Measured coverage (rule labeller 1.0, frozen 2027‑01‑02)
 
-On all 21,108 commands:
+On all 21,108 commands of the pinned `data.zip`:
 
 * **labelled 13,918 (65.9 %)**; labels per command 0:7,190 · 1:10,291 · 2:3,604 · 3:23.
 * the rules use **30 of the 66** techniques on KYPO (KYPO is a narrower Linux‑CTF corpus than CasinoLimit).
@@ -96,9 +110,9 @@ trace a coherent CTF kill chain, consistent with CasinoLimit.
    trainings driven from bash scripts rather than Metasploit. Declared, not hidden.
 4. **Pasted multi-line content** (SSH keys, base64) appears as separate pseudo-commands and inflates run length. A
    future cleanup may collapse it; the frozen step builder (Step 3b) will state whether it did.
-5. **Timezone/clock skew** between hosts: 33 of 275 files have at least one out-of-order pair across hosts; UTC
-   conversion plus the line-order tie-break fixes ordering within a host. A handful of target-host clocks drift up to a
-   few minutes from the attacker's; this can misorder adjacent cross-host commands but not the overall sequence.
+5. **Timezone/clock skew** between hosts: 33 of the 267 command files have at least one out-of-order pair across hosts;
+   UTC conversion plus the line-order tie-break fixes ordering within a host. A handful of target-host clocks drift up to
+   a few minutes from the attacker's; this can misorder adjacent cross-host commands but not the overall sequence.
 
 ## 7. Human double-labelling (Apurba + Tushit)
 
@@ -122,5 +136,14 @@ trace a coherent CTF kill chain, consistent with CasinoLimit.
 | `test_kypo.py` | self-test (determinism, zone rule, vocabulary, κ maths, sample size). |
 | `LABELING_PROTOCOL.md` | this document. |
 
-Not built yet (Step 3b, after this protocol is frozen): the KYPO step builder (writes `out/steps.jsonl` + `vocab.json`
-in the CasinoLimit format), the split (by trainee, stratified by training), and the v3 world wrapper.
+Not built yet (Step 3b, now that this protocol is frozen): the KYPO step builder (writes `out/steps.jsonl` +
+`vocab.json` in the CasinoLimit format), the split (by trainee, stratified by training), and the v3 world wrapper.
+
+## 9. Revision log
+
+A frozen protocol is not edited silently. Each change is a dated entry here with what changed and why; code-file
+changes re-pin the Section-header SHA table.
+
+* **2027‑01‑02 — freeze (rule labeller 1.0).** Initial freeze. Corrected the file count to 267 sandbox command files
+  (275 zip entries = 267 command files + 7 `topology.yml` + 1 readme) from an earlier "275 sandbox files" wording; no
+  rule or measured number changed. SHA table pinned.

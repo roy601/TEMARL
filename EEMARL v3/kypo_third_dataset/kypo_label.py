@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Rule labeller for KYPO shell commands (EEMARL v3, Step 3). DRAFT until LABELING_PROTOCOL.md is frozen.
+"""Rule labeller for KYPO shell commands (EEMARL v3, Step 3). FROZEN with LABELING_PROTOCOL.md (2027-01-02).
 
 CasinoLimit ships its own reviewed ATT&CK labels (the dataset's output/system_labels/); KYPO ships none. So KYPO's
 labels are made here, and every labelling decision is a rule written down in LABELING_PROTOCOL.md and checked against
@@ -30,7 +30,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parent.parent
 VOCAB_PATH = REPO / "casinolimit_real" / "out" / "vocab.json"
-VERSION = "kypo labeller 0.1 DRAFT (2027-01-02)"
+VERSION = "kypo labeller 1.0 (frozen 2027-01-02)"
 
 
 def vocab() -> list:
