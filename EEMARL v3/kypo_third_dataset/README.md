@@ -50,8 +50,25 @@ argument.
 
 Build: `python -I kt_build.py PATH/TO/data.zip out` — then `python -I test_kt.py PATH/TO/data.zip`.
 
-## Not built yet (Step 3b-ii+)
+### Step 3b-ii — deployable-headroom gate (built, smoke-tested)
 
-The deployable-headroom gate (run the frozen `cl_world.env` + `baselines_cmd` on the KYPO runs: is there headroom over
-the best fixed rule, G1; is P1 off the floor), then — only on instruction — a frozen confirmation opened once, like
-CasinoLimit.
+`kt_headroom.py` runs the frozen CL-D1.0 headroom ladder (`Temarl_Test_v1_L1/baselines_cmd.ladder / .headroom`)
+UNCHANGED on the KYPO runs — no training, no frozen file edited. Per fold it fits the deployable `best_fixed` joint on
+the select runs and evaluates every rung (null, static_best, random, best_fixed, reactive, clairvoyant_local,
+clairvoyant_coord) on the test runs; `headroom = clairvoyant_coord (privileged, sees the command + coordinates) −
+best_fixed (deployable floor)`, and `coordination_value = clairvoyant_coord − clairvoyant_local`. The privileged
+ceiling is an upper bound, not a deployable policy, so positive headroom marks a ceiling gap, not a guaranteed
+learner gain. The world has no attacker goal (like CasinoLimit's frozen world), so there is no P1 here — the P1 gate
+needs a trace-grounded goal and is a separate step.
+
+    python -I kt_headroom.py --smoke                 # 1 fold, 8+8 runs, ~7 s (local check)
+    python -I kt_headroom.py --fold K1 --out results_headroom   # one fold -> jobs/K1.json (heavy: 6^4 joint search)
+    python -I kt_headroom.py --aggregate --out results_headroom # the 5 jobs -> KT_HEADROOM.json / .md
+
+The full per-fold run is heavy (best_fixed searches 6^4 = 1296 joints on each fold's select runs); run the five folds
+across PC 1 / PC 2, then aggregate.
+
+## Not built yet
+
+The P1 gate (a trace-grounded goal applied to KYPO, as `v3_goal` does for CasinoLimit), and — only on instruction — a
+frozen confirmation opened once, like CasinoLimit.
