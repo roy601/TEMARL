@@ -32,7 +32,8 @@ argument.
 | File | What it does |
 |---|---|
 | `kypo_source.py` | reads the zip: integrity check, topology check, UTC time order, zone by IP. Reads only. |
-| `kypo_label.py` | the rule labeller (command → set of CasinoLimit's 66 ATT&CK techniques). FROZEN 1.0. |
+| `kypo_label.py` | the rule labeller (command → set of CasinoLimit's 66 ATT&CK techniques). FROZEN 1.1. |
+| `kypo_crosscheck.py` | independent AI cross-check of the rule (exploratory, NOT frozen, NOT human κ). |
 | `kypo_audit.py` | label-coverage audit, the stratified 400-command sample, and Cohen's κ. |
 | `test_kypo.py` | 25-check self-test (determinism, zone rule, vocabulary, κ maths, sample size). |
 | `LABELING_PROTOCOL.md` | the frozen protocol (status, pinned hashes, revision log). |

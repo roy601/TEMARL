@@ -30,7 +30,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parent.parent
 VOCAB_PATH = REPO / "casinolimit_real" / "out" / "vocab.json"
-VERSION = "kypo labeller 1.0 (frozen 2027-01-02)"
+VERSION = "kypo labeller 1.1 (frozen 2027-01-02)"
 
 
 def vocab() -> list:
@@ -145,13 +145,15 @@ def label(cmd: str, cmd_type: str = "bash-command", machine: str = "attacker") -
     head = _head(c)
     out = set()
     if cmd_type == "msf-command":
-        # inside Metasploit: 'use exploit/... ' / 'exploit' / 'run' are exploitation; 'search'/'show'/'info' are recon;
-        # 'set'/'back'/'sessions'/'options' carry no technique on their own.
-        if re.match(r"(use\s+.*exploit|exploit\b|run\b|rexploit\b)", low):
+        # inside Metasploit (labeller 1.1): using/firing an exploit or auth-bypass module is exploitation of a remote
+        # service; 'db_nmap' literally runs nmap so it is a network scan; everything else -- browsing the module
+        # database ('search'/'show'/'info'/'check'), listing the workspace ('hosts'/'services'), and
+        # configuration/navigation ('set'/'use auxiliary'/'sessions'/'options'/'back') -- carries no ATT&CK technique.
+        if re.match(r"(use\s+.*(exploit|backdoor|auth[_ ]?bypass|libssh|webmin|cve)|exploit\b|run\b|rexploit\b)", low):
             out |= {"T1210"}                                               # exploitation of a remote service
-        elif re.match(r"(search|show|info|check|db_nmap|hosts|services|analyze)\b", low):
-            out |= {"T1046", "T1595"}
-        # everything else inside msf (set/use auxiliary/sessions/...) -> empty by design
+        elif re.match(r"db_nmap\b", low):
+            out |= {"T1046", "T1595"}                                      # db_nmap runs nmap: a real network scan
+        # search/show/info/check/hosts/services/analyze/set/... -> empty by design (1.1: was T1046+T1595)
         return frozenset(t for t in out if t in _VOCAB)
     if head == "sudo" and re.match(r"sudo\s+su\b", low):
         out |= HEAD["sudo su"]
