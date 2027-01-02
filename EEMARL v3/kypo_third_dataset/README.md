@@ -68,6 +68,21 @@ needs a trace-grounded goal and is a separate step.
 The full per-fold run is heavy (best_fixed searches 6^4 = 1296 joints on each fold's select runs); run the five folds
 across PC 1 / PC 2, then aggregate.
 
+### Step 3b-ii (option b) — deployable learner capture (built, smoke-tested)
+
+`kt_train.py` trains the frozen CL-D1.0 MAPPO / IPPO learner (`mappo_cmd`, via `cl_world`) on KYPO, arm `NoHistory`
+(no encoder — KYPO has no pretrained CL-1.0 encoder), and measures how much of the privileged ceiling a DEPLOYABLE
+policy reaches: `capture = (learner_dwell − best_fixed) / (clairvoyant_coord − best_fixed)`, on the **validation**
+split only (the test split is NOT opened; the references come from the committed `results_headroom/jobs/K*.json`).
+MAPPO has a central critic (coordination); IPPO does not. Heavy (RL) — run on PC 1 / PC 2 GPU.
+
+    python -I kt_train.py --smoke                                          # tiny CPU check, ~8 s
+    python -I kt_train.py --fold K1 --learner MAPPO --seed 0 --env-steps 500000 --device cuda --out results_learner
+    python -I kt_train.py --capture --out results_learner                  # cells -> CAPTURE.md / .json
+
+`cl_ladder.py` runs the same headroom ladder on CasinoLimit's own runs (the apples-to-apples comparator for
+`kt_headroom`); see `results_cl_ladder/KT_HEADROOM.md`.
+
 ## Not built yet
 
 The P1 gate (a trace-grounded goal applied to KYPO, as `v3_goal` does for CasinoLimit), and — only on instruction — a
